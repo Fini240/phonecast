@@ -821,13 +821,28 @@ struct PhotosView: View {
             }
         }
         .onAppear { if store.photos.isEmpty { store.loadPhotos() } }
+        // new photos on the phone show up by themselves while this pane is open
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(4))
+                if !Task.isCancelled { store.checkNewPhotos() }
+            }
+        }
         .toolbar {
             ToolbarItemGroup {
-                Text("\(store.photos.count) photos and videos\(store.photosDone ? "" : "+")").foregroundStyle(.secondary)
                 if !selection.isEmpty {
                     Button("Save \(selection.count) to Downloads") { save(Array(selection)) }
                 }
-                Button { store.loadPhotos() } label: { Label("Refresh", systemImage: "arrow.clockwise") }.help("Refresh")
+                Button { store.loadPhotos() } label: {
+                    HStack(spacing: 6) {
+                        Text(tr("%@ photos and videos", "\(store.photos.count)\(store.photosDone ? "" : "+")"))
+                            .lineLimit(1).fixedSize()
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .padding(.horizontal, 6)
+                    .contentShape(Rectangle())
+                }
+                .help("Reload all photos (new ones also appear by themselves)")
             }
         }
     }

@@ -278,14 +278,36 @@ final class Store: ObservableObject {
         if !more { photos = []; photosDone = false }
         guard !loading.contains("photos"), !photosDone else { return }
         load("photos", "photos", ["offset": photos.count, "limit": 60]) { d in
-            let page = (d as? [[String: Any]] ?? []).map { o in
-                PhonePhoto(uri: o["uri"] as? String ?? "", name: o["name"] as? String ?? "", video: o["video"] as? Bool ?? false,
-                           date: Self.date(o["date"]), size: (o["size"] as? NSNumber)?.int64Value ?? 0,
-                           thumb: (o["thumb"] as? String).flatMap { Data(base64Encoded: $0) }.flatMap { NSImage(data: $0) })
-            }
-            self.photos += page
+            let page = (d as? [[String: Any]] ?? []).map(Self.photo)
+            let have = Set(self.photos.map(\.uri))
+            self.photos += page.filter { !have.contains($0.uri) }   // new photos shift the paging by one or two
             if page.count < 60 { self.photosDone = true }
         }
+    }
+
+    /// Photos taken since the grid loaded: asks for the newest few and puts the unknown ones on top.
+    /// Runs every few seconds while the Photos pane is open (quietly: no spinner, no error banner).
+    func checkNewPhotos() {
+        guard connected, !photos.isEmpty, !loading.contains("photos") else { return }
+        hub.request("photos", ["offset": 0, "limit": 4]) { r in
+            guard case .success(let d) = r else { return }
+            let top = (d as? [[String: Any]] ?? []).map(Self.photo).filter { !$0.uri.isEmpty }
+            let have = Set(self.photos.map(\.uri)), now = Set(top.map(\.uri))
+            // deleted on the phone: anything we show that is at least as new as the phone's newest few but no longer among them
+            // (the phone sorts by date modified and reports that date; strictly newer, so same-second bursts are safe)
+            if let oldest = top.map(\.date).min() {
+                let gone = self.photos.filter { $0.date > oldest && !now.contains($0.uri) }.map(\.uri)
+                if !gone.isEmpty { self.photos.removeAll { gone.contains($0.uri) } }
+            }
+            let fresh = top.filter { !have.contains($0.uri) }
+            if !fresh.isEmpty { self.photos.insert(contentsOf: fresh, at: 0) }
+        }
+    }
+
+    private static func photo(_ o: [String: Any]) -> PhonePhoto {
+        PhonePhoto(uri: o["uri"] as? String ?? "", name: o["name"] as? String ?? "", video: o["video"] as? Bool ?? false,
+                   date: date(o["date"]), size: (o["size"] as? NSNumber)?.int64Value ?? 0,
+                   thumb: (o["thumb"] as? String).flatMap { Data(base64Encoded: $0) }.flatMap { NSImage(data: $0) })
     }
 
     func loadFiles(_ path: String) {

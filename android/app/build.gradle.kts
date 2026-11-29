@@ -10,8 +10,8 @@ android {
         applicationId = "de.finn.phonecast"
         minSdk = 30
         targetSdk = 35
-        versionCode = 45
-        versionName = "0.11.2"
+        versionCode = 46
+        versionName = "0.11.3"
     }
     buildTypes {
         release {
