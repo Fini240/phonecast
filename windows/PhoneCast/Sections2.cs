@@ -436,6 +436,7 @@ sealed class SettingsSection : Section
         sec.Controls.Add(Ui.Button(tr("Forget phone key (after reinstalling PhoneCast on the phone)"), () => { S.Link.ForgetPhoneKey(); Fill(); }));
 
         var notif = new CardPanel(tr("Notifications"), Glyph.Bell);
+        notif.Controls.Add(Ui.Check(tr("Show them as Windows notifications (Action Center, Focus assist)"), Toasts.Wanted, on => Toasts.Wanted = on));
         notif.Controls.Add(Ui.Check(tr("Show banners"), !S.MuteAll, on => { if (!filling) S.MuteAll = !on; }));
         notif.Controls.Add(Ui.Check(tr("Play a sound"), S.NotifSound, on => S.NotifSound = on));
         notif.Controls.Add(Ui.Check(tr("Quiet while the phone is on Do Not Disturb"), S.FollowPhoneDnd, on => S.FollowPhoneDnd = on));

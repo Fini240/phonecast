@@ -115,7 +115,7 @@ icon) after you close it. Turn on **Open PhoneCast at login** in Settings so it'
 |---|---|
 | Overview | Phone and Mac battery, heat, CPU, memory, link latency; now playing; **Find phone**; other machines (edit the list in Settings) |
 | Mirror | Asks the phone to share its screen and opens the mirror window |
-| Notifications | History of phone notifications; reply, clear, open on phone; right-click to silence an app |
+| Notifications | History of phone notifications; reply, clear, open on phone; right-click to silence an app. New ones arrive as real macOS / Windows notifications (Notification Centre, Action Center, Focus) with Reply, Open on phone and Clear; PhoneCast's own banners stay as the fallback |
 | Messages | SMS conversations: read, reply, start new ones. WhatsApp/Signal/RCS chats are answered from Notifications |
 | Calls | Call log, dial a number, answer/decline incoming calls (the call itself stays on the phone) |
 | Contacts | Search, call, text |

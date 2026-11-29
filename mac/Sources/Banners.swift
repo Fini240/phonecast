@@ -18,6 +18,7 @@ final class Banners {
     // MARK: kinds
 
     func show(_ n: PhoneNotif, icon: NSImage?) {
+        if NativeNotify.shared.active { NativeNotify.shared.phone(n, icon: icon, sound: Store.shared.notifSound); return }
         if Store.shared.notifSound { NSSound(named: "Tink")?.play() }
         present(key: n.key, sticky: false) { close in
             NotificationBanner(n: n, icon: icon, close: close)
@@ -35,6 +36,7 @@ final class Banners {
     func endCall() { remove("call") }
 
     func file(_ url: URL, from phone: String) {
+        if NativeNotify.shared.active { NativeNotify.shared.file(url, from: phone); return }
         present(key: UUID().uuidString, sticky: false) { close in
             SimpleBanner(symbol: "arrow.down.doc.fill", title: tr("From %@: %@", phone, url.lastPathComponent),
                          text: tr("Saved in Downloads"), buttons: [
@@ -47,6 +49,7 @@ final class Banners {
     func clipboard(_ text: String, from phone: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let link = URL(string: t).flatMap { $0.scheme?.hasPrefix("http") == true ? $0 : nil }
+        if NativeNotify.shared.active { NativeNotify.shared.clipboard(t, from: phone, link: link); return }
         present(key: UUID().uuidString, sticky: false) { close in
             SimpleBanner(symbol: link == nil ? "doc.on.clipboard.fill" : "link", title: link == nil ? tr("Copied from %@", phone) : tr("Link from %@", phone),
                          text: String(t.prefix(240)), buttons: link.map { u in [("Open link", { NSWorkspace.shared.open(u) })] } ?? [], close: close)
@@ -54,6 +57,7 @@ final class Banners {
     }
 
     func info(_ title: String, _ text: String) {
+        if NativeNotify.shared.active { NativeNotify.shared.info(title, text); return }
         present(key: UUID().uuidString, sticky: false) { close in
             SimpleBanner(symbol: "smartphone", title: title, text: text, buttons: [], close: close)
         }
@@ -106,6 +110,7 @@ final class Banners {
     }
 
     func remove(_ key: String) {
+        NativeNotify.shared.remove(key)
         guard let idx = items.firstIndex(where: { $0.key == key }) else { return }
         let i = items.remove(at: idx)
         i.hideWork?.cancel()
@@ -116,7 +121,7 @@ final class Banners {
         layout()
     }
 
-    func removeAll() { items.map(\.key).forEach(remove) }
+    func removeAll() { items.map(\.key).forEach(remove); NativeNotify.shared.removeAll() }
 
     private func layout(animatedNew: NSPanel? = nil) {
         guard let screen = NSScreen.main?.visibleFrame else { return }

@@ -122,6 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
         AutoLock.shared.start()
         LidAwake.shared.start()
         AwdlGuard.shared.start()
+        NativeNotify.shared.start()
         view.onDropFiles = { urls in Hub.shared.sendFiles(urls) }
         Recorder.shared.onState = { [weak self] _ in self?.refreshMenu(); self?.updateTitle() }
         Gamepad.shared.view = view

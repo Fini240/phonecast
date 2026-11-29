@@ -15,7 +15,12 @@ static class Banners
 
     static void OnUi(Action a) { if (Ui.OnUiThread) a(); else Ui.Post(a); }
 
-    public static void Show(Store.Notif n, Image icon) => OnUi(() =>
+    public static void Show(Store.Notif n, Image icon)
+    {
+        if (Toasts.Active) { Toasts.Phone(n, icon, Store.Shared.NotifSound); return; }
+        ShowOwn(n, icon);
+    }
+    static void ShowOwn(Store.Notif n, Image icon) => OnUi(() =>
     {
         var b = new BannerForm(n.Key, icon, n.App, n.Title, n.Text, sticky: false);
         b.BodyClick = () => { MainForm.Open("notifications"); b.Close(); };
@@ -40,7 +45,12 @@ static class Banners
 
     public static void EndCall() => OnUi(() => shown.Find(x => x.Key == "call")?.Close());
 
-    public static void File(string path, string from) => OnUi(() =>
+    public static void File(string path, string from)
+    {
+        if (Toasts.Active) { Toasts.File(path, from); return; }
+        FileOwn(path, from);
+    }
+    static void FileOwn(string path, string from) => OnUi(() =>
     {
         var b = new BannerForm("file:" + path, null, from, Path.GetFileName(path), tr("Saved in Downloads\\PhoneCast"), sticky: false, glyph: Glyph.Download);
         b.BodyClick = () => { Ui.Shell(path); b.Close(); };
@@ -49,15 +59,20 @@ static class Banners
         Present(b, sound: false);
     });
 
-    public static void Info(string title, string text, Action click = null) => OnUi(() =>
+    public static void Info(string title, string text, Action click = null)
+    {
+        if (Toasts.Active && click == null) { Toasts.Info(title, text); return; }
+        InfoOwn(title, text, click);
+    }
+    static void InfoOwn(string title, string text, Action click) => OnUi(() =>
     {
         var b = new BannerForm(null, null, "PhoneCast", title, text ?? "", sticky: false, glyph: Glyph.Phone, life: 5);
         if (click != null) b.BodyClick = () => { click(); b.Close(); };
         Present(b, sound: false);
     });
 
-    public static void Remove(string key) => OnUi(() => { foreach (var b in shown.Where(x => x.Key == key).ToList()) b.Close(); });
-    public static void RemoveAll() => OnUi(() => { foreach (var b in shown.ToList()) if (b.Key != "call") b.Close(); });
+    public static void Remove(string key) => OnUi(() => { Toasts.Remove(key); foreach (var b in shown.Where(x => x.Key == key).ToList()) b.Close(); });
+    public static void RemoveAll() => OnUi(() => { Toasts.RemoveAll(); foreach (var b in shown.ToList()) if (b.Key != "call") b.Close(); });
 
     static void Present(BannerForm b, bool sound)
     {

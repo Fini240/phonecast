@@ -19,6 +19,7 @@ static class Program
         App.StartInTray = args.Contains("--tray") || args.Contains("--send");
         if (!Single.Claim(args)) return;     // PhoneCast already runs: it got the files / shows its window
         App.StartArgs = args;
+        Toasts.Start();                       // clicks and replies on Windows notifications
         try { new App().Run(); }
         catch (Exception e)
         {

@@ -1265,6 +1265,7 @@ struct SettingsView: View {
             if unpaired { pairSection.topic(.pair) }   // a new Mac starts here
             Section("Notifications") {
                 Toggle("Show banners", isOn: Binding(get: { !store.muteAll }, set: { store.muteAll = !$0 }))
+                Toggle("Show them as macOS notifications (Notification Centre, Focus)", isOn: Binding(get: { NativeNotify.shared.wanted }, set: { NativeNotify.shared.wanted = $0 }))
                 Toggle("Play a sound", isOn: $store.notifSound)
                 Toggle("Quiet while the phone is on Do Not Disturb", isOn: $store.followPhoneDnd)
                 Toggle("Quiet hours", isOn: $store.quietHours)
