@@ -39,7 +39,7 @@ sealed class Desk
     /// Ctrl+Alt+L here / ⌃⌥L on the Mac: keep the pointer on the screen it's on.
     public volatile bool Locked, PeerLocked;
     /// Switching rules and speeds, set on the Mac (M.options), the same both ways.
-    public sealed class Opts { public int delay; public bool doubleTap; public int corner; public bool needCtrl, dim; public double pcSpeed = 1, macSpeed = 1, pcScroll = 1, macScroll = 1; }
+    public sealed class Opts { public int delay; public bool doubleTap; public int corner; public bool needCtrl, dim; public double pcSpeed = 1, macSpeed = 1, pcScroll = 1, macScroll = 1; public bool invertMac = true; }
     public volatile Opts O = new();
 
     byte[] key;
@@ -344,7 +344,8 @@ sealed class Desk
                     double D(string k) => (double?)j[k] ?? 1;
                     O = new Opts { delay = (int?)j["delay"] ?? 0, doubleTap = (bool?)j["doubleTap"] ?? false, corner = (int?)j["corner"] ?? 0,
                         needCtrl = (bool?)j["needCtrl"] ?? false, dim = (bool?)j["dim"] ?? false,
-                        pcSpeed = D("pcSpeed"), macSpeed = D("macSpeed"), pcScroll = D("pcScroll"), macScroll = D("macScroll") };
+                        pcSpeed = D("pcSpeed"), macSpeed = D("macSpeed"), pcScroll = D("pcScroll"), macScroll = D("macScroll"),
+                        invertMac = (bool?)j["invertMac"] ?? true };
                     if (State != St.Sending) Dim(false);
                 } catch (Exception e) { App.Log("desk: bad options " + e.Message); }
                 break;
@@ -592,8 +593,9 @@ sealed class Desk
                         case 0x0207: case 0x0208: Shared.Send(Button, 2, (byte)(msg == 0x0207 ? 1 : 0)); break;
                         case 0x020B: case 0x020C:
                             Shared.Send(Button, (byte)((m.mouseData >> 16) == 1 ? 3 : 4), (byte)(msg == 0x020B ? 1 : 0)); break;
-                        case 0x020A: Shared.Send(new byte[] { Wheel }.Concat(I16(0)).Concat(I16((int)((short)(m.mouseData >> 16) * Shared.O.macScroll))).ToArray()); break;
-                        case 0x020E: Shared.Send(new byte[] { Wheel }.Concat(I16((int)(-(short)(m.mouseData >> 16) * Shared.O.macScroll))).Concat(I16(0)).ToArray()); break;
+                        // scroll speed and the "turn round" option (set on the Mac) are applied here, on the sending side
+                        case 0x020A: Shared.Send(new byte[] { Wheel }.Concat(I16(0)).Concat(I16((int)((short)(m.mouseData >> 16) * Shared.O.macScroll * (Shared.O.invertMac ? -1 : 1)))).ToArray()); break;
+                        case 0x020E: Shared.Send(new byte[] { Wheel }.Concat(I16((int)(-(short)(m.mouseData >> 16) * Shared.O.macScroll * (Shared.O.invertMac ? -1 : 1)))).Concat(I16(0)).ToArray()); break;
                     }
                     return (IntPtr)1;   // swallowed: the pointer is on the Mac
                 }

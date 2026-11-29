@@ -62,6 +62,17 @@ final class Desk: ObservableObject {
         var pcSpeed = 1.0        // the Mac's mouse on the PC
         var macSpeed = 1.0       // the PC's mouse on the Mac
         var pcScroll = 1.0, macScroll = 1.0
+        var invertMac = true     // the PC's wheel on the Mac turned the other way round (natural scrolling)
+        var invertPc = false     // this Mac's scrolling on the PC turned round
+        init() {}
+        // settings saved by an older version miss the newer keys: keep the defaults for those
+        init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self)
+            func v<T: Decodable>(_ k: CodingKeys, _ def: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? def }
+            delay = v(.delay, 0); doubleTap = v(.doubleTap, false); corner = v(.corner, 0); needCtrl = v(.needCtrl, false); dim = v(.dim, false)
+            pcSpeed = v(.pcSpeed, 1); macSpeed = v(.macSpeed, 1); pcScroll = v(.pcScroll, 1); macScroll = v(.macScroll, 1)
+            invertMac = v(.invertMac, true); invertPc = v(.invertPc, false)
+        }
     }
     @Published var options: Options = (UserDefaults.standard.data(forKey: "deskOptions")).flatMap { try? JSONDecoder().decode(Options.self, from: $0) } ?? Options() {
         didSet {
@@ -623,7 +634,7 @@ final class Desk: ObservableObject {
         case .scrollWheel:
             // pixels (content direction) -> wheel units, 120 = one notch ≈ 40 px
             let dy = ev.getDoubleValueField(.scrollWheelEventPointDeltaAxis1), dx = ev.getDoubleValueField(.scrollWheelEventPointDeltaAxis2)
-            let k = 3 * opts.pcScroll
+            let k = 3 * opts.pcScroll * (opts.invertPc ? -1 : 1)
             send(Data([M.wheel.rawValue]) + Self.i16(Int(dx * k)) + Self.i16(Int(dy * k)))
         case .keyDown, .keyUp:
             if let hid = DeskKeys.hid(mac: Int(ev.getIntegerValueField(.keyboardEventKeycode))) {

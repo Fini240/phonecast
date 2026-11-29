@@ -1232,9 +1232,37 @@ struct SettingsView: View {
         }.joined(separator: " ")
     }
 
+    @State private var tops: [SettingsTopic: CGFloat] = [:]
+    @State private var picked: (SettingsTopic, Date)?
+
     var body: some View {
+        HStack(spacing: 0) {
+            SettingsIndex(topics: SettingsTopic.allCases.filter { $0 != .pair || unpaired }, current: current) { t in
+                picked = (t, Date())
+                SettingsScroll.shared.jump(to: t, order: SettingsTopic.allCases, tops: { tops })
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { picked = nil }
+            }
+            Divider()
+            form
+        }
+    }
+
+    /// The topic at the top of the page (or the one just clicked, which may sit too low to reach the top).
+    private var current: SettingsTopic {
+        if let (t, at) = picked, Date().timeIntervalSince(at) < 1.2 { return t }
+        let order = SettingsTopic.allCases.filter { tops[$0] != nil }
+        // scrolled to the very end: the last topics can't reach the top, so the last one in view wins
+        if let sv = SettingsScroll.shared.view, let doc = sv.documentView {
+            let clip = sv.contentView.bounds
+            let y = doc.isFlipped ? clip.minY : doc.frame.height - clip.maxY
+            if y >= doc.frame.height - clip.height - 4, let last = order.last(where: { tops[$0]! < clip.height - 40 }) { return last }
+        }
+        return order.last(where: { tops[$0]! <= 60 }) ?? order.first ?? .notifications
+    }
+
+    private var form: some View {
         Form {
-            if unpaired { pairSection }   // a new Mac starts here
+            if unpaired { pairSection.topic(.pair) }   // a new Mac starts here
             Section("Notifications") {
                 Toggle("Show banners", isOn: Binding(get: { !store.muteAll }, set: { store.muteAll = !$0 }))
                 Toggle("Play a sound", isOn: $store.notifSound)
@@ -1255,12 +1283,12 @@ struct SettingsView: View {
                         }
                     }
                 }
-            }
+            }.topic(.notifications)
             Section("Clipboard") {
                 Toggle("Copy to the phone automatically when I copy on the Mac", isOn: $store.autoClipboard)
                 Text("From the phone: Share → “PhoneCast to Mac”, or the “Clipboard to Mac” Quick Settings tile. Android doesn't let apps read the clipboard in the background.")
                     .font(.caption).foregroundStyle(.secondary)
-            }
+            }.topic(.clipboard)
             Section("This Mac") {
                 Toggle("Open PhoneCast at login", isOn: Binding(get: { login }, set: { Hub.loginEnabled = $0; login = Hub.loginEnabled }))
                 Perm(ok: screenOK, title: "Screen Recording", why: "lets the phone see this Mac") {
@@ -1271,9 +1299,9 @@ struct SettingsView: View {
                     _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
                 }
-            }
-            LidAwakeSection()
-            DeskSection()
+            }.topic(.thisMac)
+            LidAwakeSection().topic(.awake)
+            DeskSection().topic(.desk)
             Section("Phone") {
                 ForEach([("notifications", "Notifications"), ("sms", "Messages"), ("calls", "Calls"), ("callControl", "Answer & dial"),
                          ("contacts", "Contacts"), ("photos", "Photos"), ("files", "Files"), ("control", "Mouse & keyboard (mirror)")], id: \.0) { k, name in
@@ -1283,7 +1311,7 @@ struct SettingsView: View {
                     }
                 }
                 Text("Missing ones are allowed in the PhoneCast app on the phone.").font(.caption).foregroundStyle(.secondary)
-            }
+            }.topic(.phone)
             Section("Away from home") {
                 Toggle("Connect over the internet when the phone isn't on this Wi-Fi", isOn: $relayOn)
                     .onChange(of: relayOn) { _, on in UserDefaults.standard.set(on, forKey: "relayOn"); Hub.shared.pairingChanged() }
@@ -1292,7 +1320,7 @@ struct SettingsView: View {
                 Text("No Tailscale needed: phone and Mac both connect to the PhoneCast relay (a small Cloudflare server), which passes the data through. Works on school Wi-Fi and mobile data. Pair once at home first. Everything is encrypted end to end, so the relay can't see the picture or the link, and it can't log in. Where both have public IPv6, the Mac connects directly instead. Over the internet the mirror uses a lighter quality (8 Mbit/s, 1600 px); the cable stays the fastest.")
                     .font(.caption).foregroundStyle(.secondary)
                 }
-            }
+            }.topic(.away)
             if !unpaired { pairSection }
             Section("Security") {
                 LabeledContent("Phone's link key") {
@@ -1306,7 +1334,7 @@ struct SettingsView: View {
                     UserDefaults.standard.removeObject(forKey: "phoneKey"); UserDefaults.standard.removeObject(forKey: "mirrorKey")
                     Hub.shared.reconnect()
                 }
-            }
+            }.topic(.security)
             Section("Lock this Mac when the phone leaves") {
                 Toggle("Lock the Mac when the phone is gone and nobody is using the Mac", isOn: $store.autoLock)
                 Picker("After", selection: $store.autoLockMinutes) {
@@ -1315,7 +1343,7 @@ struct SettingsView: View {
                 .disabled(!store.autoLock)
                 Text("Locks only when the phone's link has been gone that long AND the Mac's keyboard and mouse haven't been touched for that long, so it never locks while you work. Needs Accessibility (below).")
                     .font(.caption).foregroundStyle(.secondary)
-            }
+            }.topic(.autolock)
             Section("PC (Hermes dashboard)") {
                 TextField("Dashboard address, e.g. http://100.x.y.z:8765 (empty = no PC page)", text: $dashURL)
                 HStack {
@@ -1323,17 +1351,113 @@ struct SettingsView: View {
                     Spacer()
                     Button("Save") { PcDashboard.shared.base = dashURL.trimmingCharacters(in: .whitespaces); PcDashboard.shared.objectWillChange.send() }
                 }
-            }
+            }.topic(.pc)
             Section("Devices to watch") {
                 TextEditor(text: $devices).font(.system(.body, design: .monospaced)).frame(height: 90)
                 HStack { Text("One per line: name, then host:port").font(.caption).foregroundStyle(.secondary); Spacer(); Button("Save") { Hub.shared.probes.config = devices } }
-            }
-            AdvancedSection()
+            }.topic(.devices)
+            AdvancedSection().topic(.advanced)
         }
         .formStyle(.grouped)
+        .coordinateSpace(name: "settings")
+        .onPreferenceChange(TopicTops.self) { tops = $0 }
         .onReceive(Timer.publish(every: 2, on: .main, in: .common).autoconnect()) { _ in
             axOK = AXIsProcessTrusted(); screenOK = CGPreflightScreenCaptureAccess()
         }
+    }
+}
+
+/// The topics of the Settings page, listed in its sidebar (click to jump; follows the scrolling).
+enum SettingsTopic: String, CaseIterable, Hashable {
+    case pair, notifications, clipboard, thisMac, awake, desk, phone, away, security, autolock, pc, devices, advanced
+    var title: String {
+        switch self {
+        case .pair: "Pair a phone"; case .notifications: "Notifications"; case .clipboard: "Clipboard"; case .thisMac: "This Mac"
+        case .awake: "Stay awake"; case .desk: "Keyboard & mouse"; case .phone: "Phone"; case .away: "Away from home"
+        case .security: "Security"; case .autolock: "Auto-lock"; case .pc: "PC dashboard"; case .devices: "Devices"; case .advanced: "Advanced"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .pair: "qrcode"; case .notifications: "bell"; case .clipboard: "doc.on.clipboard"; case .thisMac: "laptopcomputer"
+        case .awake: "cup.and.saucer"; case .desk: "keyboard"; case .phone: "iphone"; case .away: "globe"
+        case .security: "lock.shield"; case .autolock: "lock"; case .pc: "pc"; case .devices: "dot.radiowaves.left.and.right"; case .advanced: "wrench.and.screwdriver"
+        }
+    }
+}
+
+/// Where each topic's rows sit in the Settings page (smallest y per topic).
+struct TopicTops: PreferenceKey {
+    static var defaultValue: [SettingsTopic: CGFloat] = [:]
+    static func reduce(value: inout [SettingsTopic: CGFloat], nextValue: () -> [SettingsTopic: CGFloat]) { value.merge(nextValue()) { min($0, $1) } }
+}
+
+extension View {
+    /// Marks a Settings section: a scroll target for the sidebar, and it reports where it is.
+    func topic(_ t: SettingsTopic) -> some View {
+        background(GeometryReader { g in Color.clear.preference(key: TopicTops.self, value: [t: g.frame(in: .named("settings")).minY]) })
+            .background(ScrollFinder())
+    }
+}
+
+/// The grouped Form's own NSScrollView (SwiftUI's scrollTo does nothing inside a macOS Form), scrolled by hand.
+final class SettingsScroll {
+    static let shared = SettingsScroll()
+    weak var view: NSScrollView?
+
+    /// Brings [t] to the top. Sections far away aren't laid out yet (no position): page towards them until they are.
+    func jump(to t: SettingsTopic, order: [SettingsTopic], tops: @escaping () -> [SettingsTopic: CGFloat], tries: Int = 12) {
+        guard let sv = view, let doc = sv.documentView else { return }
+        let clip = sv.contentView
+        let maxY = max(0, doc.frame.height - clip.bounds.height)
+        func go(_ y: CGFloat, animated: Bool) {
+            let p = NSPoint(x: clip.bounds.origin.x, y: min(max(0, y), maxY))
+            if animated {
+                NSAnimationContext.runAnimationGroup { $0.duration = 0.25; clip.animator().setBoundsOrigin(p) } completionHandler: { sv.reflectScrolledClipView(clip) }
+            } else { clip.setBoundsOrigin(p); sv.reflectScrolledClipView(clip) }
+        }
+        let dir: CGFloat = doc.isFlipped ? 1 : -1
+        if let y = tops()[t] {
+            go(clip.bounds.origin.y + dir * (y - 8), animated: true)
+            return
+        }
+        guard tries > 0 else { return }
+        // which way: compare with the topics we can see
+        let known = tops().keys.compactMap { order.firstIndex(of: $0) }
+        let down = (order.firstIndex(of: t) ?? 0) > (known.max() ?? 0)
+        go(clip.bounds.origin.y + dir * (down ? 1 : -1) * clip.bounds.height * 0.9, animated: false)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.jump(to: t, order: order, tops: tops, tries: tries - 1) }
+    }
+}
+
+private struct ScrollFinder: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { let v = NSView(); find(v); return v }
+    func updateNSView(_ v: NSView, context: Context) { find(v) }
+    private func find(_ v: NSView) { DispatchQueue.main.async { if let s = v.enclosingScrollView { SettingsScroll.shared.view = s } } }
+}
+
+struct SettingsIndex: View {
+    let topics: [SettingsTopic]
+    let current: SettingsTopic
+    let pick: (SettingsTopic) -> Void
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(topics, id: \.self) { t in
+                    Button { pick(t) } label: {
+                        Label(tr(t.title), systemImage: t.symbol)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(t == current ? Color.accentColor.opacity(0.22) : .clear))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(t == current ? Color.primary : Color.secondary)
+                }
+            }
+            .padding(10)
+        }
+        .frame(width: 190)
     }
 }
 
@@ -1398,6 +1522,8 @@ struct DeskSection: View {
                 DeskSpeed(title: "The PC's mouse on this Mac", value: $desk.options.macSpeed)
                 DeskSpeed(title: "Scrolling on the PC", value: $desk.options.pcScroll)
                 DeskSpeed(title: "Scrolling on this Mac", value: $desk.options.macScroll)
+                Toggle("Turn the PC's scroll wheel round on this Mac", isOn: $desk.options.invertMac)
+                Toggle("Turn this Mac's scrolling round on the PC", isOn: $desk.options.invertPc)
                 Text("These apply both ways and the PC uses them too. Shortcuts on either computer: ⌃⌥J (Ctrl+Alt+J) jumps to the other one and back, ⌃⌥L (Ctrl+Alt+L) keeps the pointer on the screen it's on until you press it again.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -1427,10 +1553,11 @@ struct DeskSpeed: View {
     let title: LocalizedStringKey
     @Binding var value: Double
     var body: some View {
-        HStack {
-            Text(title)
-            Slider(value: $value, in: 0.25...3, step: 0.25).frame(maxWidth: 220)
-            Text(verbatim: "\(Int((value * 100).rounded())) %").monospacedDigit().foregroundStyle(.secondary).frame(width: 48, alignment: .trailing)
+        LabeledContent(title) {   // value column lines up with the toggles and pickers
+            HStack {
+                Slider(value: $value, in: 0.25...3, step: 0.25).frame(width: 200)
+                Text(verbatim: "\(Int((value * 100).rounded())) %").monospacedDigit().foregroundStyle(.secondary).frame(width: 48, alignment: .trailing)
+            }
         }
     }
 }

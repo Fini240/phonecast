@@ -389,3 +389,12 @@
 "It crosses at the screen edge again." = "Er wechselt am Bildschirmrand wieder.";
 "Stop Wi-Fi lag spikes while the PC is connected" = "WLAN-Ruckler stoppen, solange der PC verbunden ist";
 "Turns off AWDL, the radio behind AirDrop, Universal Control, Sidecar and AirPlay to this Mac, until the PC disconnects. On this Mac's Wi-Fi it caused a 40–115 ms stall every half second. macOS asks for your password once." = "Schaltet AWDL aus, den Funk hinter AirDrop, Universal Control, Sidecar und AirPlay auf diesen Mac, bis der PC sich trennt. Im WLAN dieses Macs hat er jede halbe Sekunde 40–115 ms Stocken verursacht. macOS fragt einmal nach deinem Passwort.";
+"Turn the PC's scroll wheel round on this Mac" = "Scrollrad des PCs auf diesem Mac umdrehen";
+"Turn this Mac's scrolling round on the PC" = "Scrollen dieses Macs auf dem PC umdrehen";
+"Pair a phone" = "Handy koppeln";
+"Stay awake" = "Wach bleiben";
+"Keyboard & mouse" = "Tastatur & Maus";
+"Auto-lock" = "Automatisch sperren";
+"PC dashboard" = "PC-Dashboard";
+"Devices" = "Geräte";
+"Advanced" = "Erweitert";
