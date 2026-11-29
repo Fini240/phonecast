@@ -25,11 +25,16 @@ final class Desk: ObservableObject {
         switch state {
         case .off: return tr("Off")
         case .waiting: return tr("Waiting for the PC")
-        case .local: return tr("Connected to %@", peerName)
-        case .sending: return tr("Keyboard and mouse are on %@", peerName)
-        case .receiving: return tr("%@'s keyboard and mouse are on this Mac", peerName)
+        case .local: return tr("Connected to %@", peerName) + extra
+        case .sending: return tr("Keyboard and mouse are on %@", peerName) + extra
+        case .receiving: return tr("%@'s keyboard and mouse are on this Mac", peerName) + extra
         }
     }
+    private var extra: String {
+        (rttMs.map { " · " + tr("%d ms", $0) } ?? "") + (locked || peerLocked ? " · " + tr("pointer locked to this screen") : "")
+    }
+    /// Round trip to the PC over the desk link (pings every second), for Settings.
+    private(set) var rttMs: Int?
     var onChange: (() -> Void)?
 
     var enabled: Bool {
@@ -46,7 +51,32 @@ final class Desk: ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: "deskSwap"); sendHello() }
     }
 
-    private let q = DispatchQueue(label: "phonecast.desk")
+    /// Switching rules and speeds, the way Synergy/Deskflow, ShareMouse and Mouse Without Borders offer them.
+    /// They live on the Mac and go to the PC (M.options), so both directions behave the same.
+    struct Options: Codable, Equatable {
+        var delay = 0            // ms the pointer has to stay pushed against the edge (0 = switch at once)
+        var doubleTap = false    // or: tap the edge twice quickly
+        var corner = 0           // px at each screen corner where the pointer never switches
+        var needCtrl = false     // only switch while Ctrl (⌃) is held
+        var dim = false          // dim the screens of the computer that isn't in use
+        var pcSpeed = 1.0        // the Mac's mouse on the PC
+        var macSpeed = 1.0       // the PC's mouse on the Mac
+        var pcScroll = 1.0, macScroll = 1.0
+    }
+    @Published var options: Options = (UserDefaults.standard.data(forKey: "deskOptions")).flatMap { try? JSONDecoder().decode(Options.self, from: $0) } ?? Options() {
+        didSet {
+            guard options != oldValue else { return }
+            UserDefaults.standard.set(try? JSONEncoder().encode(options), forKey: "deskOptions")
+            opts = options; sendOptions()
+        }
+    }
+    private var opts = Options()   // the copy the tap thread reads
+    /// Scroll Lock-style "keep the pointer on this screen" (⌃⌥L here, Ctrl+Alt+L on the PC).
+    private(set) var locked = false, peerLocked = false
+
+    private let q = DispatchQueue(label: "phonecast.desk", qos: .userInteractive)
+    /// Injection runs here, not on the main thread (SwiftUI work there made the PC's mouse stutter on the Mac).
+    private let inj = DispatchQueue(label: "phonecast.desk.inject", qos: .userInteractive)
     private var key: SymmetricKey?
     private var listener: NWListener?
     private var conn: NWConnection?
@@ -65,6 +95,7 @@ final class Desk: ObservableObject {
 
     private var screensObserver: Any?
     func apply() {
+        opts = options
         if screensObserver == nil {
             refreshGeometry()
             screensObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -80,7 +111,10 @@ final class Desk: ObservableObject {
     private func startListener() {
         guard listener == nil else { return }
         do {
-            let l = try NWListener(using: .tcp, on: NWEndpoint.Port(rawValue: Self.port)!)
+            // Nagle off: every mouse move is a tiny write, and Nagle + the PC's delayed ACK held them back up to ~200 ms
+            let tcp = NWProtocolTCP.Options()
+            tcp.noDelay = !UserDefaults.standard.bool(forKey: "deskNagle")   // deskNagle: only for before/after measurements
+            let l = try NWListener(using: NWParameters(tls: nil, tcp: tcp), on: NWEndpoint.Port(rawValue: Self.port)!)
             l.newConnectionHandler = { [weak self] c in self?.accept(c) }
             l.stateUpdateHandler = { s in if case .failed(let e) = s { dlog("desk: listener failed \(e)") } }
             l.start(queue: q)
@@ -120,13 +154,16 @@ final class Desk: ObservableObject {
                 self.session = SymmetricKey(data: Data(HMAC<SHA256>.authenticationCode(for: Data("session".utf8) + nP + nM, using: key)))
                 self.sendCounter = 0; self.recvCounter = 0
                 self.conn = c
+                self.lastRecv = CACurrentMediaTime(); self.peerPings = false; self.rttMs = nil
+                self.peerLocked = false; self.minSkew = nil
+                self.startPinging()
                 self.peerName = name.isEmpty ? "PC" : name
                 c.stateUpdateHandler = { [weak self] s in
                     switch s { case .failed, .cancelled: self?.q.async { if self?.conn === c { self?.drop("closed") } } default: break }
                 }
                 dlog("desk: \(self.peerName) connected")
-                DispatchQueue.main.async { self.refreshGeometry(); self.state = .local; self.changed(); self.startTap() }
-                self.sendHello()
+                DispatchQueue.main.async { self.refreshGeometry(); self.state = .local; self.changed(); self.startTap(); AwdlGuard.shared.peer(connected: true) }
+                self.sendHello(); self.sendOptions(); self.sendLock()
                 self.readFrame(c)
             }
         }
@@ -134,10 +171,13 @@ final class Desk: ObservableObject {
 
     private func drop(_ why: String) {
         conn?.cancel(); conn = nil; session = nil
+        pinger?.cancel(); pinger = nil; rttMs = nil
         let was = state
+        inj.async { self.releaseAll() }
         DispatchQueue.main.async {
             if was == .sending { self.unpin(); }
-            self.releaseAll()
+            self.dimScreens(false)
+            AwdlGuard.shared.peer(connected: false)
             if self.state != .off { self.state = self.listener != nil ? .waiting : .off }
             self.changed()
         }
@@ -161,15 +201,18 @@ final class Desk: ObservableObject {
                 guard let box = try? AES.GCM.SealedBox(combined: nonce + body), let plain = try? AES.GCM.open(box, using: session) else {
                     self.drop("bad frame"); return
                 }
-                DispatchQueue.main.async { self.handle(plain) }
+                self.lastRecv = CACurrentMediaTime()
+                self.inj.async { self.handle(plain) }
                 self.readFrame(c)
             }
         }
     }
 
     /// Any thread.
-    private func send(_ msg: Data) {
-        q.async {
+    private func send(_ msg: Data) { q.async { if self.movePending { self.flushMove() }; self.sendNow(msg) } }   // a click never overtakes a move
+    /// Desk queue.
+    private func sendNow(_ msg: Data) {
+        do {
             guard let c = self.conn, let session = self.session else { return }
             var nonce = Data([1, 0, 0, 0]); withUnsafeBytes(of: self.sendCounter.bigEndian) { nonce.append(contentsOf: $0) }
             self.sendCounter += 1
@@ -180,7 +223,56 @@ final class Desk: ObservableObject {
     }
 
     // message types
-    private enum M: UInt8 { case hello = 0, enter = 1, leave = 2, move = 3, button = 4, wheel = 5, key = 6, releaseAll = 7, layout = 8, screens = 9, setOrigin = 10 }
+    private enum M: UInt8 { case hello = 0, enter = 1, leave = 2, move = 3, button = 4, wheel = 5, key = 6, releaseAll = 7, layout = 8, screens = 9, setOrigin = 10,
+                            ping = 11, pong = 12, lock = 14, options = 15, home = 16 }
+
+    // MARK: ping / heartbeat (desk queue)
+
+    private var pinger: DispatchSourceTimer?
+    private var lastRecv: CFTimeInterval = 0
+    private var peerPings = false     // the PC answers pings (0.11.5+): only then a silent link counts as dead
+    private func startPinging() {
+        pinger?.cancel()
+        let t = DispatchSource.makeTimerSource(queue: q)
+        t.schedule(deadline: .now() + 1, repeating: 1)
+        t.setEventHandler { [weak self] in
+            guard let self, self.conn != nil else { return }
+            // a peer that vanished (Wi-Fi gone, PC asleep) is noticed in seconds, not minutes: nothing stays pressed
+            if self.peerPings, CACurrentMediaTime() - self.lastRecv > 5 { self.drop("no answer for 5 s"); return }
+            self.send(Data([M.ping.rawValue]) + Self.u64(DispatchTime.now().uptimeNanoseconds))
+        }
+        t.resume(); pinger = t
+    }
+    /// Milliseconds on this Mac's clock (wraps), sent with every move: the receiver sees how late each one arrived.
+    private static func stamp() -> Data { withUnsafeBytes(of: UInt32(truncatingIfNeeded: DispatchTime.now().uptimeNanoseconds / 1_000_000).bigEndian) { Data($0) } }
+    private static func u64(_ v: UInt64) -> Data { withUnsafeBytes(of: v.bigEndian) { Data($0) } }
+    private static func readU64(_ b: [UInt8], _ o: Int) -> UInt64 { (0..<8).reduce(UInt64(0)) { $0 << 8 | UInt64(b[o + $1]) } }
+
+    // move stats: how evenly the moves arrive (logged every 5 s while they flow)
+    private var statN = 0, statLate = 0, statLate50 = 0, statLast: CFTimeInterval = 0, statSince: CFTimeInterval = 0
+    private var minSkew: Int64?          // smallest (arrival - send stamp) seen: the clock offset plus the best-case delay
+    private func noteMove(_ b: [UInt8]) {
+        let now = CACurrentMediaTime()
+        if now - statLast > 1 { statSince = now; statN = 0; statLate = 0; statLate50 = 0 }
+        statLast = now; statN += 1
+        if b.count >= 9 {   // the PC's send time (ms, wraps): how much later than the best case this move arrived
+            let sent = Int64(UInt32(b[5]) << 24 | UInt32(b[6]) << 16 | UInt32(b[7]) << 8 | UInt32(b[8]))
+            let skew = (Int64(now * 1000) - sent) & 0xFFFF_FFFF
+            if minSkew == nil || skew < minSkew! { minSkew = skew }
+            let late = Int(skew - minSkew!)
+            statLate = max(statLate, late); if late > 50 { statLate50 += 1 }
+        }
+        if now - statSince >= 5 {
+            dlog("desk: \(statN) moves from \(peerName) in 5 s, latest \(statLate) ms over the best case, \(statLate50) over 50 ms, rtt \(rttMs.map(String.init) ?? "?") ms")
+            statSince = now; statN = 0; statLate = 0; statLate50 = 0
+        }
+    }
+
+    private func sendOptions() {
+        guard let j = try? JSONEncoder().encode(opts) else { return }
+        send(Data([M.options.rawValue]) + j)
+    }
+    private func sendLock() { send(Data([M.lock.rawValue, locked ? 1 : 0])) }
 
     /// Layout and options for the PC (u8 side of the Mac the PC is on: 0 left, 1 right; u8 swap).
     private func sendHello() { send(Data([M.hello.rawValue, pcSide == "left" ? 0 : 1, swapCmdCtrl ? 1 : 0])); sendLayout() }
@@ -283,40 +375,59 @@ final class Desk: ObservableObject {
     }
     private static func readI16(_ d: Data, _ o: Int) -> Int { let b = [UInt8](d); return Int(Int16(bitPattern: UInt16(b[o]) << 8 | UInt16(b[o + 1]))) }
 
-    // MARK: messages from the PC (main thread)
+    // MARK: messages from the PC (injection queue)
 
     private func handle(_ m: Data) {
         let b = [UInt8](m)
         guard let t = b.first.flatMap(M.init) else { return }
         switch t {
+        case .ping where b.count >= 9: send(Data([M.pong.rawValue]) + m.dropFirst())
+        case .pong where b.count >= 9:
+            peerPings = true
+            let ms = Int((DispatchTime.now().uptimeNanoseconds &- Self.readU64(b, 1)) / 1_000_000)
+            // the readout only refreshes the UI when it really moved (not every second)
+            if rttMs == nil || abs(ms - rttMs!) >= 5 { rttMs = ms; changed() } else { rttMs = ms }
+        case .lock where b.count >= 2:
+            peerLocked = b[1] == 1; changed()
+        case .home:   // the PC took its keyboard and mouse back (its jump hotkey)
+            if state == .receiving { state = .local; releaseAll(); changed() }
+            else if state == .sending { state = .local; DispatchQueue.main.async { self.unpin(); self.dimScreens(false) }; changed() }
         case .enter where b.count >= 9:   // the PC's pointer came over (at a point on the plane): this Mac is driven by the PC now
             dlog("desk: \(peerName)'s pointer came over")
-            if state == .sending { unpin() }
+            if state == .sending { DispatchQueue.main.async { self.unpin(); self.dimScreens(false) } }
             state = .receiving
             pos = onMac(fromPlane(CGPoint(x: Self.readI32(b, 1), y: Self.readI32(b, 5))))
+            gateBack.reset()
+            backArmed = false; backFrom = pos     // no bouncing straight back from the edge it came in at
             warp(pos)
             changed()
         case .leave where b.count >= 9:   // our pointer came back from the PC
             guard state == .sending else { return }
             dlog("desk: pointer back from \(peerName)")
             state = .local
-            unpin(at: onMac(fromPlane(CGPoint(x: Self.readI32(b, 1), y: Self.readI32(b, 5)))))
+            let at = onMac(fromPlane(CGPoint(x: Self.readI32(b, 1), y: Self.readI32(b, 5))))
+            DispatchQueue.main.async { self.unpin(at: at); self.dimScreens(false) }
             changed()
         case .setOrigin where b.count >= 9:   // rearranged in the PC's editor
-            macOrigin = CGPoint(x: Self.readI32(b, 1), y: Self.readI32(b, 5))
+            DispatchQueue.main.async { self.macOrigin = CGPoint(x: Self.readI32(b, 1), y: Self.readI32(b, 5)) }
         case .screens where b.count >= 2:   // the PC's monitors
             let n = Int(b[1])
             guard b.count >= 2 + n * 16 else { return }
-            pcScreens = (0..<n).map { i in
+            let rects = (0..<n).map { i in
                 let o = 2 + i * 16
                 return CGRect(x: Self.readI32(b, o), y: Self.readI32(b, o + 4), width: Self.readI32(b, o + 8), height: Self.readI32(b, o + 12))
             }
-            UserDefaults.standard.set(pcScreens.map { [Double($0.minX), Double($0.minY), Double($0.width), Double($0.height)] }, forKey: "deskPcScreens")
-            refreshGeometry(); sendLayout(); objectWillChange.send()
+            DispatchQueue.main.async {
+                self.pcScreens = rects
+                UserDefaults.standard.set(rects.map { [Double($0.minX), Double($0.minY), Double($0.width), Double($0.height)] }, forKey: "deskPcScreens")
+                self.refreshGeometry(); self.sendLayout(); self.objectWillChange.send()
+            }
         case .move where state == .receiving && b.count >= 5:
-            injectMove(dx: Double(Self.readI16(m, 1)), dy: Double(Self.readI16(m, 3)))
+            noteMove(b)
+            injectMove(dx: Double(Self.readI16(m, 1)), dy: Double(Self.readI16(m, 3)))   // the PC applied macSpeed
         case .button where state == .receiving && b.count >= 3: injectButton(Int(b[1]), down: b[2] == 1)
-        case .wheel where state == .receiving && b.count >= 5: injectWheel(dx: Self.readI16(m, 1), dy: Self.readI16(m, 3))
+        case .wheel where state == .receiving && b.count >= 5:
+            injectWheel(dx: Self.readI16(m, 1), dy: Self.readI16(m, 3))   // the PC applied macScroll
         case .key where b.count >= 4: if state == .receiving { injectKey(hid: Int(b[1]) << 8 | Int(b[2]), down: b[3] == 1) }
         case .releaseAll: releaseAll()
         default: break
@@ -365,12 +476,23 @@ final class Desk: ObservableObject {
 
     /// Runs on the tap thread; must be quick. Returns nil to swallow.
     private var tapState: State { state }
+    private var tapMods: CGEventFlags = []
     private func tapped(_ type: CGEventType, _ ev: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(ev)
         }
         if ev.getIntegerValueField(.eventSourceUserData) == Self.mark { return Unmanaged.passUnretained(ev) }
+        // ⌃⌥L keeps the pointer on this screen, ⌃⌥J jumps to the other computer (and back). The modifiers are
+        // tracked from flagsChanged here: while sending those are swallowed, so later events' flags can't be trusted.
+        if type == .flagsChanged { tapMods = ev.flags.intersection([.maskControl, .maskAlternate, .maskCommand, .maskShift]) }
+        if type == .keyDown, conn != nil, tapMods == [.maskControl, .maskAlternate] {
+            switch ev.getIntegerValueField(.keyboardEventKeycode) {
+            case 37: DispatchQueue.main.async { self.toggleLock() }; return nil
+            case 38: DispatchQueue.main.async { self.jump() }; return nil
+            default: break
+            }
+        }
         let st = tapState
         if st == .sending { forward(type, ev); return nil }
         if st == .local, conn != nil, type == .mouseMoved || type == .leftMouseDragged || type == .rightMouseDragged || type == .otherMouseDragged {
@@ -381,8 +503,16 @@ final class Desk: ObservableObject {
             // a few pixels further in the direction of the push: off every Mac display and onto a PC monitor?
             let P = toPlane(p)
             let q = CGPoint(x: P.x + (dx > 0 ? 3 : dx < 0 ? -3 : 0), y: P.y + (dy > 0 ? 3 : dy < 0 ? -3 : 0))
+            var entry: CGPoint?
             if q != P, !macPlane.contains(where: { $0.contains(q) }), let screen = pcScreens.first(where: { $0.contains(q) }) {
-                let entry = Self.clamp(q, into: screen)
+                entry = Self.clamp(q, into: screen)
+            }
+            let o = opts
+            let pushing = entry != nil && !locked
+                && type == .mouseMoved                                  // never in the middle of a drag (no file drag across)
+                && (!o.needCtrl || ev.flags.contains(.maskControl))
+                && !inCorner(p, o.corner)
+            if gate.pass(pushing: pushing, o, CACurrentMediaTime()), let entry {
                 DispatchQueue.main.async { self.beginSending(at: entry) }
                 return nil
             }
@@ -390,9 +520,50 @@ final class Desk: ObservableObject {
         return Unmanaged.passUnretained(ev)
     }
 
+    /// Within [size] points of a corner of the display that holds [p] (Synergy's dead corners).
+    private func inCorner(_ p: CGPoint, _ size: Int) -> Bool {
+        guard size > 0, let r = macRects.first(where: { $0.insetBy(dx: -2, dy: -2).contains(p) }) else { return false }
+        let c = CGFloat(size)
+        return (p.x - r.minX < c || r.maxX - p.x < c) && (p.y - r.minY < c || r.maxY - p.y < c)
+    }
+
+    private var gate = EdgeGate()        // tap thread: this Mac's pointer to the PC
+    private var gateBack = EdgeGate()    // injection queue: the PC's pointer back to the PC
+    private var backArmed = true, backFrom = CGPoint.zero
+
+    func toggleLock() {
+        locked.toggle()
+        sendLock(); changed()
+        Banners.shared.info(locked ? tr("Pointer locked to this screen") : tr("Pointer unlocked"),
+                            locked ? tr("It won't cross to the other computer until you press ⌃⌥L again.") : tr("It crosses at the screen edge again."))
+    }
+
+    /// ⌃⌥J: straight to the other computer (the middle of its main screen), or back home.
+    func jump() {
+        switch state {
+        case .local:
+            guard let sc = pcScreens.first(where: { $0.minX == 0 && $0.minY == 0 }) ?? pcScreens.first else { return }
+            beginSending(at: CGPoint(x: sc.midX, y: sc.midY))
+        case .sending:
+            state = .local
+            send(Data([M.home.rawValue]))
+            let main = macRects.first ?? macUnion
+            unpin(at: CGPoint(x: main.midX, y: main.midY)); dimScreens(false)
+            changed()
+        case .receiving:   // the PC's mouse was here: take this Mac back
+            state = .local
+            send(Data([M.home.rawValue]))
+            inj.async { self.releaseAll() }
+            changed()
+        default: break
+        }
+    }
+
     private func beginSending(at entry: CGPoint) {
         guard state == .local else { return }
         state = .sending
+        remX = 0; remY = 0
+        dimScreens(opts.dim)
         dlog("desk: pointer -> \(peerName)")
         CGAssociateMouseAndMouseCursorPosition(0)    // hold the arrow still while the mouse drives the PC
         send(Data([M.enter.rawValue]) + point(entry))
@@ -413,11 +584,37 @@ final class Desk: ObservableObject {
     private var held = Set<Int>()
     private func sendHeldKeysUp() { send(Data([M.releaseAll.rawValue])); held.removeAll() }
 
+    private var remX = 0.0, remY = 0.0
+
+    // Moves are bundled to at most one every 4 ms (a 1000 Hz mouse made one Wi-Fi packet per report); the flush runs
+    // on the desk queue, so a click or key sent after a move still goes out after it.
+    private var pendX = 0, pendY = 0, movePending = false, lastMoveAt: UInt64 = 0
+    private func addMove(_ dx: Int, _ dy: Int) {
+        q.async {
+            self.pendX += dx; self.pendY += dy
+            guard !self.movePending else { return }
+            self.movePending = true
+            let since = (DispatchTime.now().uptimeNanoseconds &- self.lastMoveAt) / 1_000_000
+            let wait = since >= 4 ? 0 : Int(4 - since)
+            self.q.asyncAfter(deadline: .now() + .milliseconds(wait)) { self.flushMove() }
+        }
+    }
+    private func flushMove() {   // desk queue
+        let x = pendX, y = pendY
+        pendX = 0; pendY = 0; movePending = false
+        lastMoveAt = DispatchTime.now().uptimeNanoseconds
+        if x != 0 || y != 0 { sendNow(Data([M.move.rawValue]) + Self.i16(x) + Self.i16(y) + Self.stamp()) }
+    }
+
     private func forward(_ type: CGEventType, _ ev: CGEvent) {
         switch type {
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
-            let dx = Int(ev.getDoubleValueField(.mouseEventDeltaX).rounded()), dy = Int(ev.getDoubleValueField(.mouseEventDeltaY).rounded())
-            if dx != 0 || dy != 0 { send(Data([M.move.rawValue]) + Self.i16(dx) + Self.i16(dy)) }
+            // speed setting, keeping the fractions (rounding every event made slow moves jumpy)
+            remX += ev.getDoubleValueField(.mouseEventDeltaX) * opts.pcSpeed
+            remY += ev.getDoubleValueField(.mouseEventDeltaY) * opts.pcSpeed
+            let dx = Int(remX), dy = Int(remY)
+            remX -= Double(dx); remY -= Double(dy)
+            if dx != 0 || dy != 0 { addMove(dx, dy) }
         case .leftMouseDown, .leftMouseUp: send(Data([M.button.rawValue, 0, type == .leftMouseDown ? 1 : 0]))
         case .rightMouseDown, .rightMouseUp: send(Data([M.button.rawValue, 1, type == .rightMouseDown ? 1 : 0]))
         case .otherMouseDown, .otherMouseUp:
@@ -426,7 +623,8 @@ final class Desk: ObservableObject {
         case .scrollWheel:
             // pixels (content direction) -> wheel units, 120 = one notch ≈ 40 px
             let dy = ev.getDoubleValueField(.scrollWheelEventPointDeltaAxis1), dx = ev.getDoubleValueField(.scrollWheelEventPointDeltaAxis2)
-            send(Data([M.wheel.rawValue]) + Self.i16(Int(dx * 3)) + Self.i16(Int(dy * 3)))
+            let k = 3 * opts.pcScroll
+            send(Data([M.wheel.rawValue]) + Self.i16(Int(dx * k)) + Self.i16(Int(dy * k)))
         case .keyDown, .keyUp:
             if let hid = DeskKeys.hid(mac: Int(ev.getIntegerValueField(.keyboardEventKeycode))) {
                 if type == .keyDown { held.insert(hid) } else { held.remove(hid) }
@@ -469,16 +667,22 @@ final class Desk: ObservableObject {
             // off this Mac's displays: onto a PC monitor goes back to the PC, anywhere else stays at the edge
             let q = toPlane(p)
             if let screen = pcScreens.first(where: { $0.contains(q) }) {
-                state = .local
-                disarm(pos)
-                releaseAll()
-                send(Data([M.leave.rawValue]) + point(Self.clamp(q, into: screen)))
-                changed()
-                return
-            }
+                let o = opts
+                let pushing = backArmed && !peerLocked && buttons.isEmpty && !inCorner(pos, o.corner)
+                    && (!o.needCtrl || !flags.intersection([.maskControl, .maskCommand]).isEmpty)   // the PC's Ctrl may arrive as ⌘
+                if gateBack.pass(pushing: pushing, o, CACurrentMediaTime()) {
+                    state = .local
+                    disarm(pos)
+                    releaseAll()
+                    send(Data([M.leave.rawValue]) + point(Self.clamp(q, into: screen)))
+                    changed()
+                    return
+                }
+            } else { _ = gateBack.pass(pushing: false, opts, CACurrentMediaTime()) }
             p = Self.clamp(p, into: macRects.first(where: { $0.contains(pos) }) ?? macUnion)
-        }
+        } else { _ = gateBack.pass(pushing: false, opts, CACurrentMediaTime()) }
         pos = p
+        if !backArmed, hypot(p.x - backFrom.x, p.y - backFrom.y) > 20 { backArmed = true }
         let type: CGEventType = buttons.contains(0) ? .leftMouseDragged : buttons.contains(1) ? .rightMouseDragged : buttons.isEmpty ? .mouseMoved : .otherMouseDragged
         let e = CGEvent(mouseEventSource: src, mouseType: type, mouseCursorPosition: p, mouseButton: .left)
         e?.setDoubleValueField(.mouseEventDeltaX, value: dx); e?.setDoubleValueField(.mouseEventDeltaY, value: dy)
@@ -535,7 +739,28 @@ final class Desk: ObservableObject {
         buttons.removeAll()
     }
 
+    // MARK: dim the screens that aren't in use (ShareMouse), main thread
+
+    private var dimWindows: [NSWindow] = []
+    func dimScreens(_ on: Bool) {
+        if !on { dimWindows.forEach { $0.orderOut(nil) }; dimWindows = []; return }
+        guard dimWindows.isEmpty else { return }
+        for sc in NSScreen.screens {
+            let w = NSWindow(contentRect: sc.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            w.isOpaque = false; w.hasShadow = false; w.ignoresMouseEvents = true
+            w.backgroundColor = NSColor.black.withAlphaComponent(0.45)
+            w.level = .screenSaver
+            w.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+            w.isReleasedWhenClosed = false
+            w.alphaValue = 0
+            w.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { $0.duration = 0.2; w.animator().alphaValue = 1 }
+            dimWindows.append(w)
+        }
+    }
+
     func stopOnQuit() {
+        dimScreens(false)
         if state == .sending { CGAssociateMouseAndMouseCursorPosition(1) }
         q.sync { conn?.cancel() }
     }
@@ -585,5 +810,25 @@ enum DeskKeys {
     /// ⌘ <-> Ctrl (left and right).
     static func swap(_ hid: Int) -> Int {
         switch hid { case 0xE0: return 0xE3; case 0xE3: return 0xE0; case 0xE4: return 0xE7; case 0xE7: return 0xE4; default: return hid }
+    }
+}
+
+/// When a push against the shared edge may switch: at once, after the pointer stayed pushed for `delay` ms,
+/// or on a quick second tap (Synergy's switchDelay / switchDoubleTap; either one is enough when both are on).
+struct EdgeGate {
+    private var pushSince: CFTimeInterval?
+    private var lastPushEnd: CFTimeInterval = 0
+    mutating func reset() { pushSince = nil; lastPushEnd = 0 }
+    mutating func pass(pushing: Bool, _ o: Desk.Options, _ now: CFTimeInterval) -> Bool {
+        guard pushing else {
+            if pushSince != nil { lastPushEnd = now; pushSince = nil }
+            return false
+        }
+        let fresh = pushSince == nil
+        if fresh { pushSince = now }
+        if o.delay <= 0 && !o.doubleTap { return true }
+        if o.doubleTap, fresh, lastPushEnd > 0, now - lastPushEnd < 0.5 { reset(); return true }
+        if o.delay > 0, now - pushSince! >= Double(o.delay) / 1000 { reset(); return true }
+        return false
     }
 }

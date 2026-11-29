@@ -29,10 +29,18 @@ sealed class Desk
     {
         St.Off => tr("Off"),
         St.Waiting => tr("Looking for the Mac…"),
-        St.Local => tr("Connected to {0}", MacName),
-        St.Sending => tr("Keyboard and mouse are on {0}", MacName),
-        _ => tr("{0}'s keyboard and mouse are on this PC", MacName),
+        St.Local => tr("Connected to {0}", MacName) + Extra,
+        St.Sending => tr("Keyboard and mouse are on {0}", MacName) + Extra,
+        _ => tr("{0}'s keyboard and mouse are on this PC", MacName) + Extra,
     };
+    string Extra => (RttMs is int ms ? " · " + tr("{0} ms", ms) : "") + (Locked || PeerLocked ? " · " + tr("pointer locked to this screen") : "");
+    /// Round trip to the Mac (pings every second).
+    public volatile object RttMs;
+    /// Ctrl+Alt+L here / ⌃⌥L on the Mac: keep the pointer on the screen it's on.
+    public volatile bool Locked, PeerLocked;
+    /// Switching rules and speeds, set on the Mac (M.options), the same both ways.
+    public sealed class Opts { public int delay; public bool doubleTap; public int corner; public bool needCtrl, dim; public double pcSpeed = 1, macSpeed = 1, pcScroll = 1, macScroll = 1; }
+    public volatile Opts O = new();
 
     byte[] key;
     string[] macAddrs = Array.Empty<string>();
@@ -43,6 +51,9 @@ sealed class Desk
     readonly object sendLock = new();
     bool swap = true;
     Thread loop;
+    readonly BlockingCollection<byte[]> outbox = new(new ConcurrentQueue<byte[]>());
+    Thread sender;
+    volatile bool peerPings;
 
     // ---------- setup ----------
 
@@ -67,12 +78,18 @@ sealed class Desk
     void Start()
     {
         if (loop != null) return;
-        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => SendScreens();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => { screens = Screen.AllScreens.Select(x => x.Bounds).ToArray(); SendScreens(); };
+        // encryption and the socket write happen here, never inside the low-level hooks (a slow write there stalls
+        // every mouse move on the PC, and Windows drops hooks that take too long); also the 1 s ping
+        timeBeginPeriod(1);   // Sleep(1..4) otherwise waits a whole 15.6 ms tick: the move bundling ran at ~64 Hz
+        sender = new Thread(SendLoop) { IsBackground = true, Name = "desk-send", Priority = ThreadPriority.AboveNormal };
+        sender.Start();
         loop = new Thread(Loop) { IsBackground = true, Name = "desk" };
         loop.Start();
     }
 
     void Changed() => Ui.Post(() => Store.Shared.Fire("pc"));
+    [DllImport("winmm")] static extern uint timeBeginPeriod(uint ms);
 
     void Loop()
     {
@@ -112,10 +129,13 @@ sealed class Desk
         aes = new AesGcm(Mac("session", nP, nM), 16);
         sendCounter = recvCounter = 0;
         ns.ReadTimeout = Timeout.Infinite;
+        peerPings = false; RttMs = null; PeerLocked = false;
+        while (outbox.TryTake(out _)) { }
         App.Log($"desk: connected to {MacName} at {addr}");
         State = St.Local; Changed();
         Capture.Start();
         SendScreens();
+        Send(LockMsg, (byte)(Locked ? 1 : 0));
         while (true)
         {
             var h = ReadN(2);
@@ -146,8 +166,54 @@ sealed class Desk
         if (was != St.Waiting && was != St.Off) { App.Log("desk: disconnected"); Changed(); }
     }
 
-    /// Any thread.
-    void Send(params byte[] msg)
+    /// Any thread: queued for the sender thread.
+    void Send(params byte[] msg) { if (ns != null) outbox.Add(msg); }
+
+    // Mouse moves are bundled: a gaming mouse reports ~1000 times a second, and one Wi-Fi packet per report made the
+    // link (and the Mac) queue up. At most one combined move every 4 ms (250 a second); nothing is lost, and a click
+    // or key queued after a move still goes out after it.
+    static readonly byte[] MoveMarker = { 0xFF };
+    readonly object moveLock = new();
+    int pendX, pendY; bool movePending; long lastMoveTicks;
+    public void AddMove(int dx, int dy)
+    {
+        if (ns == null) return;
+        lock (moveLock)
+        {
+            pendX += dx; pendY += dy;
+            if (movePending) return;
+            movePending = true;
+        }
+        outbox.Add(MoveMarker);
+    }
+    void FlushMove()
+    {
+        long wait = 4 - (Environment.TickCount64 - lastMoveTicks);
+        if (wait > 0) Thread.Sleep((int)wait);
+        int x, y;
+        lock (moveLock) { x = pendX; y = pendY; pendX = pendY = 0; movePending = false; }
+        lastMoveTicks = Environment.TickCount64;
+        if (x != 0 || y != 0) Write(new byte[] { Move }.Concat(I16(x)).Concat(I16(y)).Concat(Stamp()).ToArray());
+    }
+
+    void SendLoop()
+    {
+        long lastPing = 0;
+        while (true)
+        {
+            if (outbox.TryTake(out var m, 250)) { if (ReferenceEquals(m, MoveMarker)) FlushMove(); else Write(m); }
+            long now = Environment.TickCount64;
+            if (ns != null && now - lastPing >= 1000)
+            {
+                lastPing = now;
+                // the Mac answers (0.11.5+): from then on a link that stays silent for 5 s is dead, and nothing stays pressed
+                if (peerPings && ns != null) try { ns.ReadTimeout = 5000; } catch { }
+                Write(new byte[] { Ping }.Concat(BitConverter.GetBytes(System.Diagnostics.Stopwatch.GetTimestamp()).Reverse()).ToArray());
+            }
+        }
+    }
+
+    void Write(byte[] msg)
     {
         lock (sendLock)
         {
@@ -163,13 +229,35 @@ sealed class Desk
     }
 
     // message types (same as Desk.swift)
-    const byte Hello = 0, Enter = 1, Leave = 2, Move = 3, Button = 4, Wheel = 5, Key = 6, ReleaseAllMsg = 7, Layout = 8, Screens = 9, SetOrigin = 10;
+    const byte Hello = 0, Enter = 1, Leave = 2, Move = 3, Button = 4, Wheel = 5, Key = 6, ReleaseAllMsg = 7, Layout = 8, Screens = 9, SetOrigin = 10,
+        Ping = 11, Pong = 12, LockMsg = 14, Options = 15, Home = 16;
+
+    // moves from the Mac: how evenly they arrive (logged every 5 s while they flow)
+    int statN, statLate50; long statLate, statLast, statSince; long? minSkew;
+    void NoteMove(byte[] m)
+    {
+        long now = Environment.TickCount64;
+        if (now - statLast > 1000) { statSince = now; statN = 0; statLate = 0; statLate50 = 0; }
+        statLast = now; statN++;
+        if (m.Length >= 9)   // the Mac's send time (ms, wraps): how much later than the best case this move arrived
+        {
+            long sent = (long)((uint)m[5] << 24 | (uint)m[6] << 16 | (uint)m[7] << 8 | m[8]);
+            long skew = (now - sent) & 0xFFFFFFFF;
+            if (minSkew == null || skew < minSkew) minSkew = skew;
+            long late = skew - minSkew.Value;
+            statLate = Math.Max(statLate, late); if (late > 50) statLate50++;
+        }
+        if (now - statSince >= 5000) { App.Log($"desk: {statN} moves from the Mac in 5 s, latest {statLate} ms over the best case, {statLate50} over 50 ms, rtt {RttMs ?? "?"} ms"); statSince = now; statN = 0; statLate = 0; statLate50 = 0; }
+    }
+    static byte[] Stamp() { uint t = (uint)Environment.TickCount64; return new[] { (byte)(t >> 24), (byte)(t >> 16), (byte)(t >> 8), (byte)t }; }
 
     // ---------- layout: this PC's monitors and the Mac's displays on one plane (this PC's pixels) ----------
 
     /// The Mac's displays on the plane (from the Mac; remembered for the editor while it's offline).
     public List<System.Drawing.Rectangle> MacRects = LoadRects();
-    public static List<System.Drawing.Rectangle> PcScreens() => Screen.AllScreens.Select(x => x.Bounds).ToList();
+    /// Cached (Screen.AllScreens allocates; it ran on every mouse move inside the hook), refreshed on display changes.
+    static volatile System.Drawing.Rectangle[] screens = Screen.AllScreens.Select(x => x.Bounds).ToArray();
+    public static List<System.Drawing.Rectangle> PcScreens() => screens.ToList();
 
     static List<System.Drawing.Rectangle> LoadRects()
     {
@@ -238,6 +326,32 @@ sealed class Desk
             case Hello when m.Length >= 3:
                 swap = m[2] == 1;
                 break;
+            case Ping when m.Length >= 9: Send(new[] { Pong }.Concat(m[1..]).ToArray()); break;
+            case Pong when m.Length >= 9:
+                {
+                    peerPings = true;
+                    long t = 0; for (int i = 1; i < 9; i++) t = t << 8 | m[i];
+                    int ms = (int)((System.Diagnostics.Stopwatch.GetTimestamp() - t) * 1000 / System.Diagnostics.Stopwatch.Frequency);
+                    // the readout only refreshes the UI when it really moved (not every second)
+                    if (RttMs is not int old || Math.Abs(old - ms) >= 5) { RttMs = ms; Changed(); } else RttMs = ms;
+                    break;
+                }
+            case LockMsg when m.Length >= 2: PeerLocked = m[1] == 1; Changed(); break;
+            case Options:
+                try
+                {
+                    var j = System.Text.Json.Nodes.JsonNode.Parse(Encoding.UTF8.GetString(m, 1, m.Length - 1));
+                    double D(string k) => (double?)j[k] ?? 1;
+                    O = new Opts { delay = (int?)j["delay"] ?? 0, doubleTap = (bool?)j["doubleTap"] ?? false, corner = (int?)j["corner"] ?? 0,
+                        needCtrl = (bool?)j["needCtrl"] ?? false, dim = (bool?)j["dim"] ?? false,
+                        pcSpeed = D("pcSpeed"), macSpeed = D("macSpeed"), pcScroll = D("pcScroll"), macScroll = D("macScroll") };
+                    if (State != St.Sending) Dim(false);
+                } catch (Exception e) { App.Log("desk: bad options " + e.Message); }
+                break;
+            case Home:   // the Mac took its keyboard and mouse back (its jump hotkey)
+                if (State == St.Receiving) { State = St.Local; ReleaseAll(); Changed(); }
+                else if (State == St.Sending) { State = St.Local; Capture.Release(null); Dim(false); Changed(); }
+                break;
             case Layout when m.Length >= 2 && m.Length >= 2 + m[1] * 16:
                 {
                     var l = new List<System.Drawing.Rectangle>();
@@ -250,9 +364,11 @@ sealed class Desk
             case Enter when m.Length >= 9:   // the Mac's pointer came over (at a point on the plane): this PC is driven by the Mac now
                 {
                     App.Log("desk: the Mac's pointer came over");
-                    if (State == St.Sending) Capture.Release(null);
+                    if (State == St.Sending) { Capture.Release(null); Dim(false); }
                     State = St.Receiving;
+                    backGate.Reset(); remX = remY = 0;
                     var p = OnPc(new System.Drawing.Point(ReadI32(m, 1), ReadI32(m, 5)));
+                    backArmed = false; backFrom = p;   // no bouncing straight back from the edge it came in at
                     Inject.MoveTo(p.X, p.Y);
                     Changed();
                     break;
@@ -263,12 +379,13 @@ sealed class Desk
                     App.Log("desk: pointer back from the Mac");
                     State = St.Local;
                     Capture.Release(OnPc(new System.Drawing.Point(ReadI32(m, 1), ReadI32(m, 5))));
+                    Dim(false);
                     Changed();
                     break;
                 }
-            case Move when State == St.Receiving && m.Length >= 5: InjectMove(ReadI16(m, 1), ReadI16(m, 3)); break;
+            case Move when State == St.Receiving && m.Length >= 5: NoteMove(m); InjectMove(ReadI16(m, 1), ReadI16(m, 3)); break;
             case Button when State == St.Receiving && m.Length >= 3: Inject.Button(m[1], m[2] == 1); break;
-            case Wheel when State == St.Receiving && m.Length >= 5: Inject.Wheel(ReadI16(m, 1), ReadI16(m, 3)); break;
+            case Wheel when State == St.Receiving && m.Length >= 5: Inject.Wheel(ReadI16(m, 1), ReadI16(m, 3)); break;   // the Mac applies its scroll speed
             case Key when State == St.Receiving && m.Length >= 4:
                 {
                     int hid = m[1] << 8 | m[2];
@@ -292,18 +409,26 @@ sealed class Desk
     }
 
     /// Mac points -> pixels here (a little faster, the PC's desktop is wider).
+    double remX, remY;
+    readonly EdgeGate backGate = new();
+    bool backArmed = true; System.Drawing.Point backFrom;
     void InjectMove(int dx, int dy)
     {
-        double gain = 1.5;
+        // 1.5 px per Mac point; the fractions are kept (rounding each move made slow moves jumpy)
+        remX += dx * 1.5; remY += dy * 1.5;
+        int mx = (int)remX, my = (int)remY; remX -= mx; remY -= my;
         Inject.GetCursorPos(out var cur);
         var now = new System.Drawing.Point(cur.X, cur.Y);
-        var p = new System.Drawing.Point(cur.X + (int)Math.Round(dx * gain), cur.Y + (int)Math.Round(dy * gain));
-        var screens = PcScreens();
+        var p = new System.Drawing.Point(cur.X + mx, cur.Y + my);
+        var screens = Desk.screens;
         if (!screens.Any(r => r.Contains(p)))
         {
             // off this PC's monitors: onto the Mac goes back to the Mac, anywhere else stays at the edge
             var mac = MacRects.FirstOrDefault(r => r.Contains(p));
-            if (!mac.IsEmpty)
+            var o = O;
+            bool pushing = !mac.IsEmpty && backArmed && !PeerLocked && !Inject.AnyButton && !InCorner(now, o.corner)
+                && (!o.needCtrl || Inject.CtrlOrWin);   // the Mac's ⌃ arrives as Ctrl, or as Win with the swap
+            if (backGate.Pass(pushing, o))
             {
                 App.Log("desk: the Mac's pointer went back");
                 State = St.Local;
@@ -315,7 +440,81 @@ sealed class Desk
             }
             p = Clamp(p, screens.FirstOrDefault(r => r.Contains(now), Desktop()));
         }
+        else backGate.Pass(false, O);
+        if (!backArmed && Math.Abs(p.X - backFrom.X) + Math.Abs(p.Y - backFrom.Y) > 20) backArmed = true;
         Inject.MoveTo(p.X, p.Y);
+    }
+
+    /// Within [size] px of a corner of the monitor that holds [p] (Synergy's dead corners).
+    static bool InCorner(System.Drawing.Point p, int size)
+    {
+        if (size <= 0) return false;
+        var r = screens.FirstOrDefault(x => { var g = x; g.Inflate(2, 2); return g.Contains(p); });
+        if (r.IsEmpty) return false;
+        return (p.X - r.Left < size || r.Right - p.X < size) && (p.Y - r.Top < size || r.Bottom - p.Y < size);
+    }
+
+    /// Ctrl+Alt+L (hook thread): keep the pointer on this screen until pressed again.
+    void ToggleLock()
+    {
+        Locked = !Locked;
+        Send(LockMsg, (byte)(Locked ? 1 : 0));
+        App.Log($"desk: pointer {(Locked ? "locked" : "unlocked")}");
+        Changed();
+    }
+
+    /// Ctrl+Alt+J (hook thread): straight to the Mac (the middle of its main display), or back home.
+    void Jump()
+    {
+        switch (State)
+        {
+            case St.Local:
+                if (MacRects.Count == 0) return;
+                var r = MacRects[0];
+                Capture.BeginAt(new System.Drawing.Point(r.Left + r.Width / 2, r.Top + r.Height / 2));
+                break;
+            case St.Sending:
+                State = St.Local;
+                Send(Home);
+                var b = Screen.PrimaryScreen.Bounds;
+                Capture.Release(new System.Drawing.Point(b.Left + b.Width / 2, b.Top + b.Height / 2));
+                Dim(false);
+                Changed();
+                break;
+            case St.Receiving:   // the Mac's mouse was here: take this PC back
+                State = St.Local;
+                Send(Home);
+                ReleaseAll();
+                Changed();
+                break;
+        }
+    }
+
+    // ---------- dim the monitors that aren't in use (ShareMouse) ----------
+    readonly List<Form> dims = new();
+    void Dim(bool on) => Ui.Post(() =>
+    {
+        if (!on) { foreach (var f in dims) f.Close(); dims.Clear(); return; }
+        if (dims.Count > 0) return;
+        foreach (var sc in Screen.AllScreens)
+        {
+            var f = new DimForm(sc.Bounds);
+            f.Show();
+            dims.Add(f);
+        }
+    });
+    sealed class DimForm : Form
+    {
+        public DimForm(System.Drawing.Rectangle b)
+        {
+            FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual;
+            Bounds = b; BackColor = System.Drawing.Color.Black; Opacity = 0.45; TopMost = true;
+        }
+        protected override bool ShowWithoutActivation => true;
+        protected override CreateParams CreateParams
+        {   // click-through, no taskbar button, never takes focus
+            get { var c = base.CreateParams; c.ExStyle |= 0x80000 /* LAYERED */ | 0x20 /* TRANSPARENT */ | 0x80 /* TOOLWINDOW */ | 0x08000000 /* NOACTIVATE */ | 0x8 /* TOPMOST */; return c; }
+        }
     }
 
     void ReleaseAll() => Inject.ReleaseAll();
@@ -325,6 +524,7 @@ sealed class Desk
     void BeginSending(System.Drawing.Point entry)
     {
         State = St.Sending;
+        Dim(O.dim);
         App.Log("desk: pointer -> the Mac");
         Send(new byte[] { Enter }.Concat(Pt(entry)).ToArray());
         Changed();
@@ -381,7 +581,10 @@ sealed class Desk
                                 int dx = m.x - parked.X, dy = m.y - parked.Y;
                                 // a position from before the pointer was parked: not a movement
                                 if (Math.Abs(dx) > 400 || Math.Abs(dy) > 400) break;
-                                if (dx != 0 || dy != 0) Shared.Send(new byte[] { Move }.Concat(I16(dx)).Concat(I16(dy)).ToArray());
+                                // the speed setting, keeping the fractions
+                                accX += dx * Shared.O.macSpeed; accY += dy * Shared.O.macSpeed;
+                                int sx = (int)accX, sy = (int)accY; accX -= sx; accY -= sy;
+                                if (sx != 0 || sy != 0) Shared.AddMove(sx, sy);
                                 break;
                             }
                         case 0x0201: case 0x0202: Shared.Send(Button, 0, (byte)(msg == 0x0201 ? 1 : 0)); break;
@@ -389,8 +592,8 @@ sealed class Desk
                         case 0x0207: case 0x0208: Shared.Send(Button, 2, (byte)(msg == 0x0207 ? 1 : 0)); break;
                         case 0x020B: case 0x020C:
                             Shared.Send(Button, (byte)((m.mouseData >> 16) == 1 ? 3 : 4), (byte)(msg == 0x020B ? 1 : 0)); break;
-                        case 0x020A: Shared.Send(new byte[] { Wheel }.Concat(I16(0)).Concat(I16((short)(m.mouseData >> 16))).ToArray()); break;
-                        case 0x020E: Shared.Send(new byte[] { Wheel }.Concat(I16(-(short)(m.mouseData >> 16))).Concat(I16(0)).ToArray()); break;
+                        case 0x020A: Shared.Send(new byte[] { Wheel }.Concat(I16(0)).Concat(I16((int)((short)(m.mouseData >> 16) * Shared.O.macScroll))).ToArray()); break;
+                        case 0x020E: Shared.Send(new byte[] { Wheel }.Concat(I16((int)(-(short)(m.mouseData >> 16) * Shared.O.macScroll))).Concat(I16(0)).ToArray()); break;
                     }
                     return (IntPtr)1;   // swallowed: the pointer is on the Mac
                 }
@@ -403,9 +606,25 @@ sealed class Desk
             if (code >= 0)
             {
                 var k = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(l);
+                bool isDown = (int)w == 0x0100 || (int)w == 0x0104;
+                // modifiers tracked here: GetAsyncKeyState doesn't see keys this hook swallowed (while sending)
+                if (!Ours(k.dwExtraInfo)) switch (k.vkCode)
+                {
+                    case 0xA2: case 0xA3: case 0x11: ctrl = isDown; break;
+                    case 0xA4: case 0xA5: case 0x12: alt = isDown; break;
+                    case 0xA0: case 0xA1: case 0x10: shift = isDown; break;
+                    case 0x5B: case 0x5C: win = isDown; break;
+                }
+                // Ctrl+Alt+L locks the pointer to this screen, Ctrl+Alt+J jumps to the Mac and back
+                if (!Ours(k.dwExtraInfo) && isDown && Shared.ns != null && (k.vkCode == 0x4C || k.vkCode == 0x4A)
+                    && ctrl && alt && !shift && !win)
+                {
+                    if (k.vkCode == 0x4C) Shared.ToggleLock(); else Shared.Jump();
+                    return (IntPtr)1;
+                }
                 if (!Ours(k.dwExtraInfo) && Shared.State == St.Sending)
                 {
-                    bool down = (int)w == 0x0100 || (int)w == 0x0104;
+                    bool down = isDown;
                     int sc = (int)k.scanCode | ((k.flags & 1) != 0 ? 0xE000 : 0);
                     if (k.vkCode == 0x5B) sc = 0xE05B; else if (k.vkCode == 0x5C) sc = 0xE05C;
                     if (DeskKeys.Hid(sc) is int hid)
@@ -419,6 +638,11 @@ sealed class Desk
             return CallNextHookEx(IntPtr.Zero, code, w, l);
         }
 
+        static bool Down(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+        static bool ctrl, alt, shift, win;
+        [DllImport("user32")] static extern short GetAsyncKeyState(int vk);
+        static double accX, accY;
+        static readonly EdgeGate gate = new();
         static int lastX = int.MinValue, lastY, edgeHits;
         public static bool armed = true;
         static System.Drawing.Point parked;
@@ -437,7 +661,7 @@ sealed class Desk
             bool stuck = Math.Abs(x - lastX) <= 2 && Math.Abs(y - lastY) <= 2;
             lastX = x; lastY = y;
             System.Drawing.Point? entry = null;
-            var screens = PcScreens();
+            var screens = Desk.screens;
             foreach (var (ox, oy) in new[] { (-3, 0), (3, 0), (0, -3), (0, 3) })
             {
                 var q = new System.Drawing.Point(x + ox, y + oy);
@@ -446,15 +670,27 @@ sealed class Desk
                 if (!mac.IsEmpty) { entry = Clamp(q, mac); break; }
             }
             if (entry != null && stuck) edgeHits++; else edgeHits = 0;
-            if (edgeHits >= 2 && Shared.ns != null)
+            var o = Shared.O;
+            bool pushing = edgeHits >= 2 && Shared.ns != null && !Shared.Locked
+                && !Down(0x01) && !Down(0x02) && !Down(0x04)        // never in the middle of a drag (no file drag across)
+                && (!o.needCtrl || ctrl)
+                && !InCorner(new System.Drawing.Point(x, y), o.corner);
+            if (gate.Pass(pushing, o) && entry != null)
             {
                 edgeHits = 0;
-                Shared.BeginSending(entry.Value);
-                // park the pointer in the middle of the main screen: half a screen of room in every direction
-                var b = Screen.PrimaryScreen.Bounds;
-                parked = new System.Drawing.Point(b.Left + b.Width / 2, b.Top + b.Height / 2);
-                Inject.MoveTo(parked.X, parked.Y);
+                BeginAt(entry.Value);
             }
+        }
+
+        /// Hand the pointer to the Mac at [entry] (plane point) and park it here.
+        public static void BeginAt(System.Drawing.Point entry)
+        {
+            accX = accY = 0;
+            Shared.BeginSending(entry);
+            // park the pointer in the middle of the main screen: half a screen of room in every direction
+            var b = Screen.PrimaryScreen.Bounds;
+            parked = new System.Drawing.Point(b.Left + b.Width / 2, b.Top + b.Height / 2);
+            Inject.MoveTo(parked.X, parked.Y);
         }
 
         /// Raw mouse movement (hook thread).
@@ -531,6 +767,8 @@ sealed class Desk
         public static readonly IntPtr Mark = (IntPtr)0x50434453;   // "PCDS": our own SendInput, so our hooks let it pass
         static readonly HashSet<int> keys = new();
         static readonly HashSet<int> buttons = new();
+        public static bool AnyButton => buttons.Count > 0;
+        public static bool CtrlOrWin => keys.Contains(0xE0) || keys.Contains(0xE4) || keys.Contains(0xE3) || keys.Contains(0xE7);
 
         public static void MoveTo(int x, int y)
         {
@@ -607,4 +845,23 @@ static class DeskKeys
     static readonly Dictionary<int, int> toHid = toScan.ToDictionary(kv => kv.Value, kv => kv.Key);
     public static int? Scan(int hid) => toScan.TryGetValue(hid, out var s) ? s : null;
     public static int? Hid(int scan) => toHid.TryGetValue(scan, out var h) ? h : null;
+}
+
+/// When a push against the shared edge may switch: at once, after staying pushed for `delay` ms, or on a quick
+/// second tap (Synergy's switchDelay / switchDoubleTap; either is enough when both are on). Same as Desk.swift.
+sealed class EdgeGate
+{
+    long? pushSince; long lastPushEnd;
+    public void Reset() { pushSince = null; lastPushEnd = 0; }
+    public bool Pass(bool pushing, Desk.Opts o)
+    {
+        long now = Environment.TickCount64;
+        if (!pushing) { if (pushSince != null) { lastPushEnd = now; pushSince = null; } return false; }
+        bool fresh = pushSince == null;
+        if (fresh) pushSince = now;
+        if (o.delay <= 0 && !o.doubleTap) return true;
+        if (o.doubleTap && fresh && lastPushEnd > 0 && now - lastPushEnd < 500) { Reset(); return true; }
+        if (o.delay > 0 && now - pushSince >= o.delay) { Reset(); return true; }
+        return false;
+    }
 }

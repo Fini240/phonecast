@@ -470,6 +470,7 @@ sealed class SettingsSection : Section
         deskLayout.Width = w; deskLayout.Height = LogicalToDeviceUnits(220);
         desk.Controls.Add(deskLayout);
         desk.Controls.Add(Note(tr("Drag the Mac next to any edge of a monitor. Push the pointer over that border and this PC's keyboard and mouse work the Mac; push it back to come home. It works the other way round too. The Mac and this PC talk directly on your network, encrypted with a key only your phone hands out; the clipboard is shared too. The ⌘/Ctrl swap is set on the Mac.")));
+        desk.Controls.Add(Note(tr("Ctrl+Alt+J jumps to the Mac and back, Ctrl+Alt+L keeps the pointer on the screen it's on until you press it again (⌃⌥J / ⌃⌥L on the Mac). Switch delay, double-tap, dead corners, hold Ctrl to switch, dimming and the mouse and scroll speeds are set on the Mac (Settings → Shared keyboard & mouse → Switching and speed) and apply here too.")));
 
         var awake = new CardPanel(tr("Stay awake"), Glyph.Power);
         awake.Controls.Add(awakeState);

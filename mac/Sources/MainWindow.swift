@@ -1383,10 +1383,54 @@ struct DeskSection: View {
             Text("Drag the Mac next to any edge of a PC monitor. The pointer crosses over exactly where they touch, both ways.")
                 .font(.caption).foregroundStyle(.secondary)
             Toggle("Swap ⌘ and Ctrl (⌘C copies on the PC)", isOn: Binding(get: { desk.swapCmdCtrl }, set: { desk.swapCmdCtrl = $0; desk.objectWillChange.send() }))
+            DisclosureGroup("Switching and speed") {
+                Picker("Switch after pushing against the edge for", selection: $desk.options.delay) {
+                    Text("No wait").tag(0); Text("150 ms").tag(150); Text("300 ms").tag(300); Text("500 ms").tag(500); Text("1 s").tag(1000)
+                }
+                Toggle("Or tap the edge twice quickly", isOn: $desk.options.doubleTap)
+                Picker("Don't switch in the screen corners", selection: $desk.options.corner) {
+                    Text("Off").tag(0); Text("Small corners").tag(40); Text("Large corners").tag(120)
+                }
+                Toggle("Only switch while holding Ctrl (⌃)", isOn: $desk.options.needCtrl)
+                Toggle("Dim the screens of the computer you're not using", isOn: $desk.options.dim)
+                DeskAwdlToggle()
+                DeskSpeed(title: "This Mac's mouse on the PC", value: $desk.options.pcSpeed)
+                DeskSpeed(title: "The PC's mouse on this Mac", value: $desk.options.macSpeed)
+                DeskSpeed(title: "Scrolling on the PC", value: $desk.options.pcScroll)
+                DeskSpeed(title: "Scrolling on this Mac", value: $desk.options.macScroll)
+                Text("These apply both ways and the PC uses them too. Shortcuts on either computer: ⌃⌥J (Ctrl+Alt+J) jumps to the other one and back, ⌃⌥L (Ctrl+Alt+L) keeps the pointer on the screen it's on until you press it again.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             DisclosureGroup("How it works") {
                 Text("Push the pointer over the screen edge that faces the PC, and this Mac's keyboard and mouse work the PC; push it back to come home. The PC's keyboard and mouse cross over to the Mac the same way. The clipboard is shared too. The Mac and the PC talk to each other directly on your network (both need PhoneCast and the phone linked once); everything is encrypted with a key only your phone hands out. Needs Accessibility for PhoneCast.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+        }
+    }
+}
+
+struct DeskAwdlToggle: View {
+    @ObservedObject private var g = AwdlGuard.shared
+    var body: some View {
+        Toggle(isOn: Binding(get: { g.enabled }, set: { g.enabled = $0 })) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Stop Wi-Fi lag spikes while the PC is connected")
+                Text("Turns off AWDL, the radio behind AirDrop, Universal Control, Sidecar and AirPlay to this Mac, until the PC disconnects. On this Mac's Wi-Fi it caused a 40–115 ms stall every half second. macOS asks for your password once.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if !g.lastNote.isEmpty { Text(g.lastNote).font(.caption).foregroundStyle(.orange) }
+            }
+        }
+    }
+}
+
+struct DeskSpeed: View {
+    let title: LocalizedStringKey
+    @Binding var value: Double
+    var body: some View {
+        HStack {
+            Text(title)
+            Slider(value: $value, in: 0.25...3, step: 0.25).frame(maxWidth: 220)
+            Text(verbatim: "\(Int((value * 100).rounded())) %").monospacedDigit().foregroundStyle(.secondary).frame(width: 48, alignment: .trailing)
         }
     }
 }
