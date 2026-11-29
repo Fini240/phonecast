@@ -499,14 +499,23 @@ final class Hub: NSObject, NSMenuDelegate {
     }
 
     /// Ask for a file (photo, file browser item); `then` runs with the downloaded file.
-    func fetchFile(_ m: String, _ p: [String: Any], keep: Bool, then: @escaping (URL) -> Void) {
+    /// `quiet`: no Transfers row and no error banner (background prefetch, e.g. for dragging a photo out).
+    func fetchFile(_ m: String, _ p: [String: Any], keep: Bool, quiet: Bool = false,
+                   failed: (() -> Void)? = nil, then: @escaping (URL) -> Void) {
         let req = nextReq; nextReq += 1
         wanted[req] = then
         if !keep { tempReqs.insert(req) }
+        if quiet { quietReqs.insert(req) }
         var q = p; q["req"] = req
-        request(m, q) { r in if case .failure(let e) = r { Banners.shared.info("Couldn't get it from the phone", e.message) } }
+        request(m, q) { [weak self] r in
+            guard case .failure(let e) = r else { return }
+            self?.wanted[req] = nil; self?.tempReqs.remove(req); self?.quietReqs.remove(req)
+            if !quiet { Banners.shared.info("Couldn't get it from the phone", e.message) }
+            failed?()
+        }
     }
     private var tempReqs = Set<Int>()
+    private var quietReqs = Set<Int>()
 
     // MARK: packets (on the link queue)
 
@@ -591,7 +600,7 @@ final class Hub: NSObject, NSMenuDelegate {
                 let req = o["req"] as? Int ?? 0
                 // unrequested files say what they are for: "screenshot" (new on the phone), "clipimg" (a copied picture)
                 let kind = o["kind"] as? String
-                let tid = store.beginTransfer(name: name, outgoing: false, size: size)
+                let tid = quietReqs.remove(req) != nil ? 0 : store.beginTransfer(name: name, outgoing: false, size: size)
                 incoming[id] = IncomingFile(name: name, size: size, temp: tempReqs.contains(req) || kind == "clipimg") { [weak self] f in
                     self?.store.progress(tid, f)
                 }

@@ -766,6 +766,7 @@ extension Notification.Name { static let openThread = Notification.Name("pc.open
 struct PhotosView: View {
     @EnvironmentObject var store: Store
     @State private var selection = Set<String>()
+    @State private var hoverTask: Task<Void, Never>?
     var body: some View {
         Gate(section: "photos", what: "photos", perm: "photos") {
             VStack(spacing: 0) {
@@ -799,7 +800,18 @@ struct PhotosView: View {
                                     if selection.contains(p.uri) { selection.remove(p.uri) } else { selection.insert(p.uri) }
                                 }
                             }
-                            .help("\(p.name) · \(bytes(p.size)) · \(when(p.date))")
+                            .help("\(p.name) · \(bytes(p.size)) · \(when(p.date)) · drag into a folder or chat")
+                            .onHover { inside in
+                                // fetch the full file while the pointer rests on it, so a drag hands over a real file
+                                hoverTask?.cancel(); hoverTask = nil
+                                if inside { hoverTask = Task { try? await Task.sleep(for: .milliseconds(120)); if !Task.isCancelled { PhotoCache.shared.prefetch(p) } } }
+                            }
+                            .onDrag { PhotoCache.shared.dragItem(p) } preview: {
+                                Group {
+                                    if let t = p.thumb { Image(nsImage: t).resizable().scaledToFill() } else { Rectangle().fill(.quaternary) }
+                                }
+                                .frame(width: 96, height: 96).clipShape(RoundedRectangle(cornerRadius: 6))
+                            }
                             .onAppear { if p.id == store.photos.last?.id { store.loadPhotos(more: true) } }
                         }
                     }
@@ -827,6 +839,84 @@ struct PhotosView: View {
     private func save(_ uris: [String]) {
         for u in uris { Hub.shared.fetchFile("photo.get", ["uri": u], keep: true) { url in if uris.count == 1 { NSWorkspace.shared.activateFileViewerSelecting([url]) } } }
         selection.removeAll()
+    }
+}
+
+/// Full-size copies of phone photos in a temp folder, so they can be dragged out of the Photos grid
+/// into Finder, Mail, a chat or a browser. Hovering prefetches; a drag before the file is here
+/// hands over a file promise that receivers like Finder wait for.
+final class PhotoCache {
+    static let shared = PhotoCache()
+    private var files: [String: URL] = [:]
+    private var waiting: [String: [(URL?) -> Void]] = [:]
+    private var tokens: [String: UUID] = [:]
+    private static let prefetchLimit: Int64 = 60 << 20     // don't pull big videos just because the pointer passed over them
+
+    func cached(_ uri: String) -> URL? {
+        guard let u = files[uri] else { return nil }
+        if FileManager.default.fileExists(atPath: u.path) { return u }
+        files[uri] = nil; return nil
+    }
+
+    func prefetch(_ p: PhonePhoto) {
+        guard p.size <= Self.prefetchLimit || p.size <= 0 else { return }
+        get(p.uri) { _ in }
+    }
+
+    func get(_ uri: String, _ done: @escaping (URL?) -> Void) {
+        if let u = cached(uri) { done(u); return }
+        if waiting[uri] != nil { waiting[uri]!.append(done); return }
+        waiting[uri] = [done]
+        let token = UUID(); tokens[uri] = token
+        let finish: (URL?) -> Void = { [weak self] u in
+            guard let self, self.tokens[uri] == token, let list = self.waiting.removeValue(forKey: uri) else { return }
+            self.tokens[uri] = nil
+            if let u { self.files[uri] = u }
+            list.forEach { $0(u) }
+        }
+        Hub.shared.fetchFile("photo.get", ["uri": uri], keep: false, quiet: true, failed: { finish(nil) }) { u in
+            // HEIC opens fine on the Mac, but most chats and websites refuse it: hand over a JPEG instead
+            guard ["heic", "heif"].contains(u.pathExtension.lowercased()) else { finish(u); return }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let jpg = Self.jpeg(u)
+                DispatchQueue.main.async { finish(jpg ?? u) }
+            }
+        }
+        // a phone that never answers must not leave a drag hanging forever
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { finish(nil) }
+    }
+
+    private static func jpeg(_ src: URL) -> URL? {
+        guard let s = CGImageSourceCreateWithURL(src as CFURL, nil) else { return nil }
+        let dst = src.deletingPathExtension().appendingPathExtension("jpg")
+        guard let d = CGImageDestinationCreateWithURL(dst as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImageFromSource(d, s, 0, [kCGImageDestinationLossyCompressionQuality: 0.92] as CFDictionary)
+        guard CGImageDestinationFinalize(d) else { return nil }
+        try? FileManager.default.removeItem(at: src)
+        return dst
+    }
+
+    func dragItem(_ p: PhonePhoto) -> NSItemProvider {
+        if let u = cached(p.uri), let item = NSItemProvider(contentsOf: u) {
+            item.suggestedName = u.deletingPathExtension().lastPathComponent
+            return item
+        }
+        let ext = (p.name as NSString).pathExtension
+        let heic = ["heic", "heif"].contains(ext.lowercased())       // arrives converted to JPEG, see get()
+        let type = heic ? .jpeg : UTType(filenameExtension: ext) ?? (p.video ? .movie : .image)
+        let item = NSItemProvider()
+        item.suggestedName = (p.name as NSString).deletingPathExtension
+        item.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { [weak self] done in
+            DispatchQueue.main.async {
+                guard let self else { done(nil, false, nil); return }
+                self.get(p.uri) { u in
+                    done(u, false, u == nil ? NSError(domain: "PhoneCast", code: 1,
+                        userInfo: [NSLocalizedDescriptionKey: "Couldn't get the photo from the phone"]) : nil)
+                }
+            }
+            return nil
+        }
+        return item
     }
 }
 

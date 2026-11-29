@@ -119,7 +119,7 @@ icon) after you close it. Turn on **Open PhoneCast at login** in Settings so it'
 | Messages | SMS conversations: read, reply, start new ones. WhatsApp/Signal/RCS chats are answered from Notifications |
 | Calls | Call log, dial a number, answer/decline incoming calls (the call itself stays on the phone) |
 | Contacts | Search, call, text |
-| Photos | Photo and video grid; click for Quick Look, ⌘-click to select, save to Downloads |
+| Photos | Photo and video grid; click for Quick Look, ⌘-click to select, save to Downloads, or drag a photo straight into a Finder folder, Mail or a chat (HEIC arrives as JPEG) |
 | Files | Browse the phone's storage, Quick Look, download (folders as .zip), drop files to upload, delete |
 | Apps | Opens an app on the phone and shows it in the mirror |
 | Transfers | Drop files to send; list of everything sent and received |
