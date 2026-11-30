@@ -137,7 +137,7 @@ sealed unsafe partial class App
             // started by "Send to" while PhoneCast wasn't running: send once the phone is linked
             if (StartArgs.Contains("--send")) SendWhenLinked(StartArgs, 0);
         });
-        After(5, () => Ui.Post(() => Updater.Check(null, quiet: true)));
+        After(5, () => Ui.Post(Updater.Start));   // now and every 6 hours; a pop-up when there's a new version
         SelfTest();
         ren = Sdl.SDL_CreateRenderer(win, -1, Sdl.RENDERER_ACCELERATED);
         Sdl.SDL_RenderSetVSync(ren, 0);

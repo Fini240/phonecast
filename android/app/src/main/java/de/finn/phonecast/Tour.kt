@@ -26,6 +26,7 @@ class Tour(
     private val u: Ui,
     private val tabs: Map<String, View>,
     private val show: (String) -> Unit,
+    private val onDone: () -> Unit = {},
 ) {
     private data class Step(val tab: String?, val title: String, val text: String)
 
@@ -72,6 +73,7 @@ class Tour(
         overlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
         overlay = null; i = -1
         show("home")
+        onDone()
     }
 
     /** Gone without counting as seen (the UI is being rebuilt). */

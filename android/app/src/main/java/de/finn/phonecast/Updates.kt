@@ -11,8 +11,14 @@ object Updates {
     @Volatile var apkUrl: String? = null
     /** Progress text while downloading/installing, shown on the Home tab. */
     @Volatile var installing: String? = null
+    /** The release's notes (best effort, from GitHub's API). */
+    @Volatile var notes: String = ""
 
-    fun current(c: Context): String = try { c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "0" } catch (_: Exception) { "0" }
+    /** Update tests: adb shell setprop debug.phonecast.fakeversion 0.11.9 (empty = the real one). */
+    private fun fake(): String? = try {
+        (Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.phonecast.fakeversion") as String).ifBlank { null }
+    } catch (_: Exception) { null }
+    fun current(c: Context): String = fake() ?: try { c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "0" } catch (_: Exception) { "0" }
 
     @Volatile private var checking = false
 
@@ -47,7 +53,15 @@ object Updates {
                 val apk = "https://github.com/Fini240/phonecast/releases/download/$tag/PhoneCast.apk"
                 app.getSharedPreferences("ui", Context.MODE_PRIVATE).edit()
                     .putLong("updChecked", now).putString("updLatest", v).putString("updUrl", page).putString("updApk", apk).apply()
-                if (newer(v, current(app))) { latest = v; url = page; apkUrl = apk; tr("PhoneCast {0} is out", v) }
+                if (newer(v, current(app))) {
+                    latest = v; url = page; apkUrl = apk
+                    notes = try {
+                        val api = URL("https://api.github.com/repos/Fini240/phonecast/releases/tags/$tag").openConnection() as HttpURLConnection
+                        api.connectTimeout = 8_000; api.readTimeout = 8_000
+                        org.json.JSONObject(api.inputStream.bufferedReader().readText()).optString("body", "")
+                    } catch (_: Exception) { "" }
+                    tr("PhoneCast {0} is out", v)
+                }
                 else { latest = null; tr("Up to date ({0})", current(app)) }
             } catch (e: Exception) { tr("Couldn't check: {0}. Try again later.", e.message ?: e.javaClass.simpleName) }
             finally { checking = false }

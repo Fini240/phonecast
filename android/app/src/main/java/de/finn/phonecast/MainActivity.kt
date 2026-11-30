@@ -60,6 +60,8 @@ class MainActivity : Activity() {
         HubService.start(this)
         resumeIfAsked(intent)
         openAgentIfAsked(intent)
+        // opened from the "PhoneCast X is available" notification
+        if (intent?.getBooleanExtra(UpdatePrompt.EXTRA, false) == true) { intent.removeExtra(UpdatePrompt.EXTRA); UpdatePrompt.maybeShow(this, u, force = true) }
     }
 
     /** A tapped agent notification: the Agents tab with that chat open. */
@@ -75,6 +77,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.getBooleanExtra(UpdatePrompt.EXTRA, false)) { intent.removeExtra(UpdatePrompt.EXTRA); UpdatePrompt.maybeShow(this, u, force = true) }
         resumeIfAsked(intent)
         openAgentIfAsked(intent)
     }
@@ -86,7 +89,15 @@ class MainActivity : Activity() {
         if (CaptureService.instance == null) toggleCast()
     }
 
-    override fun onResume() { super.onResume(); LauncherIcon.appVisible = true; Updates.check(this); tick() }
+    override fun onResume() {
+        super.onResume(); LauncherIcon.appVisible = true
+        // a new version: the pop-up (once per version) as soon as the check has an answer
+        // (not on top of the first-open tour)
+        val prompt = { if (tour?.running != true && Tour.seen(this)) UpdatePrompt.maybeShow(this, u) }
+        Updates.check(this) { prompt() }
+        prompt()
+        tick()
+    }
     override fun onPause() { super.onPause(); LauncherIcon.appVisible = false; ui.removeCallbacksAndMessages(null); agents?.visible(false) }
     override fun onDestroy() { agents?.destroy(); super.onDestroy() }
 
@@ -168,7 +179,7 @@ class MainActivity : Activity() {
         // the first-open walkthrough (Tour.kt); a rebuild (fold/unfold, dark mode) carries a running tour over
         val restartTour = tour?.running == true
         tour?.dismiss()
-        tour = Tour(this, u, tabViews, ::show).also { if (restartTour) it.start() else it.startIfNew() }
+        tour = Tour(this, u, tabViews, ::show) { UpdatePrompt.maybeShow(this, u) }.also { if (restartTour) it.start() else it.startIfNew() }
         window.statusBarColor = u.bg
         window.navigationBarColor = u.barBg
         if (!u.dark) window.insetsController?.setSystemBarsAppearance(

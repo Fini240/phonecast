@@ -430,3 +430,10 @@
 "Connected · %d ms" = "Verbunden · %d ms";
 "One click for Do Not Disturb, ringing the phone, mirroring and the clipboard, and, with a Windows PC linked, which computer your keyboard and mouse drive." = "Ein Klick für Nicht stören, Handy klingeln lassen, Spiegeln und die Zwischenablage, und mit verbundenem Windows-PC, welchen Computer Tastatur und Maus steuern.";
 "Now playing" = "Läuft gerade";
+"A new version of PhoneCast is available" = "Eine neue Version von PhoneCast ist da";
+"PhoneCast %@ is out — you have %@." = "PhoneCast %@ ist erschienen, du hast %@.";
+"Install updates automatically from now on" = "Updates ab jetzt automatisch installieren";
+"Skip this version" = "Diese Version überspringen";
+"Later" = "Später";
+"Install and restart" = "Installieren und neu starten";
+"Takes a few seconds. PhoneCast keeps its pairing and permissions, and the phone and the PC get their own update." = "Dauert ein paar Sekunden. PhoneCast behält Kopplung und Berechtigungen; Handy und PC bekommen ihr eigenes Update.";

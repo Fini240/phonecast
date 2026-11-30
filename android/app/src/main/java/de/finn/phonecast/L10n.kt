@@ -16,6 +16,17 @@ fun tr(s: String, vararg args: Any?): String {
 }
 
 private val DE = mapOf(
+    // update pop-up (UpdatePrompt.kt)
+    "App updates" to "App-Updates",
+    "PhoneCast {0} is available" to "PhoneCast {0} ist verfügbar",
+    "Tap to update. It takes a few seconds." to "Tippen zum Aktualisieren. Dauert ein paar Sekunden.",
+    "A new version of PhoneCast is available" to "Eine neue Version von PhoneCast ist da",
+    "PhoneCast {0} is out — you have {1}." to "PhoneCast {0} ist erschienen, du hast {1}.",
+    "Later" to "Später",
+    "Install" to "Installieren",
+    "Open the setting" to "Einstellung öffnen",
+    "One step first: Android asks you once to let PhoneCast install its updates. Turn on “Allow from this source”, then come back here." to "Ein Schritt vorher: Android fragt einmal, ob PhoneCast seine Updates installieren darf. Schalte „Aus dieser Quelle zulassen“ ein und komm dann hierher zurück.",
+    "Takes a few seconds. Pairing and settings stay as they are." to "Dauert ein paar Sekunden. Kopplung und Einstellungen bleiben, wie sie sind.",
     // first-open tour (Tour.kt)
     "Show the tour" to "Rundgang zeigen",
     "Skip" to "Überspringen",

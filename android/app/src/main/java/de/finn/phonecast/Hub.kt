@@ -184,6 +184,7 @@ class HubService : Service() {
         nm.createNotificationChannel(NotificationChannel(CHANNEL_FILES, "Files from the Mac", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_CAST, "Cast requests from the Mac", NotificationManager.IMPORTANCE_HIGH))
         Dimmer.restoreLeftover(this)
+        UpdatePrompt.startBackground(this)   // "PhoneCast X is available" as a notification, every 6 hours
     }
 
     /** A link from the Mac when no activity may be started from here: a heads-up to tap. */
