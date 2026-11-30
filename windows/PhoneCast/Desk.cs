@@ -261,6 +261,16 @@ sealed class Desk
 
     /// The Mac's displays on the plane (from the Mac; remembered for the editor while it's offline).
     public List<System.Drawing.Rectangle> MacRects = LoadRects();
+    /// The phone's block on the plane (empty = the pointer can't go there right now). The Mac drives the phone: this
+    /// PC hands its pointer to the Mac at a point inside it, like for the Mac's own displays.
+    public volatile object PhoneRect = System.Drawing.Rectangle.Empty;
+    System.Drawing.Rectangle Phone => (System.Drawing.Rectangle)PhoneRect;
+    /// The Mac's displays and the phone: everything this PC's pointer can be handed to.
+    System.Drawing.Rectangle MacSideAt(System.Drawing.Point q)
+    {
+        var mac = MacRects.FirstOrDefault(r => r.Contains(q));
+        return !mac.IsEmpty ? mac : Phone.Contains(q) ? Phone : System.Drawing.Rectangle.Empty;
+    }
     /// Cached (Screen.AllScreens allocates; it ran on every mouse move inside the hook), refreshed on display changes.
     static volatile System.Drawing.Rectangle[] screens = Screen.AllScreens.Select(x => x.Bounds).ToArray();
     public static List<System.Drawing.Rectangle> PcScreens() => screens.ToList();
@@ -368,6 +378,11 @@ sealed class Desk
                     var l = new List<System.Drawing.Rectangle>();
                     for (int i = 0; i < m[1]; i++) { int o = 2 + i * 16; l.Add(new(ReadI32(m, o), ReadI32(m, o + 4), ReadI32(m, o + 8), ReadI32(m, o + 12))); }
                     MacRects = l;
+                    // then the phone (Mac 0.12+): u8 count, its rect
+                    int po = 2 + m[1] * 16;
+                    PhoneRect = m.Length >= po + 17 && m[po] == 1
+                        ? new System.Drawing.Rectangle(ReadI32(m, po + 1), ReadI32(m, po + 5), ReadI32(m, po + 9), ReadI32(m, po + 13))
+                        : System.Drawing.Rectangle.Empty;
                     Settings.Set("deskMacRects", string.Join(";", l.Select(r => $"{r.X},{r.Y},{r.Width},{r.Height}")));
                     Changed();
                     break;
@@ -440,7 +455,7 @@ sealed class Desk
         if (!screens.Any(r => r.Contains(p)))
         {
             // off this PC's monitors: onto the Mac goes back to the Mac, anywhere else stays at the edge
-            var mac = MacRects.FirstOrDefault(r => r.Contains(p));
+            var mac = MacSideAt(p);
             var o = O;
             bool pushing = !mac.IsEmpty && backArmed && !PeerLocked && !Inject.AnyButton && !InCorner(now, o.corner)
                 && (!o.needCtrl || Inject.CtrlOrWin);   // the Mac's ⌃ arrives as Ctrl, or as Win with the swap
@@ -707,7 +722,7 @@ sealed class Desk
             {
                 var q = new System.Drawing.Point(x + ox, y + oy);
                 if (screens.Any(r => r.Contains(q))) continue;          // still this PC: not an outer edge that way
-                var mac = Shared.MacRects.FirstOrDefault(r => r.Contains(q));
+                var mac = Shared.MacSideAt(q);
                 if (!mac.IsEmpty) { entry = Clamp(q, mac); break; }
             }
             if (entry != null && stuck) edgeHits++; else edgeHits = 0;

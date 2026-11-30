@@ -45,6 +45,11 @@ class InputService : AccessibilityService() {
     }
 
     private val main = Handler(Looper.getMainLooper())
+    /** The Mac's pointer drawn on this phone (Pointer.kt). */
+    val pointer by lazy { PhonePointer(this) }
+    /** Hub thread: a POINTER packet from the Mac. */
+    fun pointerPacket(p: ByteArray) = main.post { try { pointer.packet(p) } catch (e: Exception) { android.util.Log.w("PhoneCastPointer", "packet", e) } }
+    fun pointerLost() = main.post { try { pointer.lost() } catch (_: Exception) {} }
     private val fingers = HashMap<Int, Finger>()
     /** Fingers whose lift hasn't been sent yet but whose id was already reused for a new touch. */
     private val ending = ArrayList<Finger>()
@@ -112,6 +117,15 @@ class InputService : AccessibilityService() {
                 }
             }
             if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, RECEIVER_EXPORTED) else registerReceiver(r, f)
+            // `am broadcast -a de.finn.phonecast.POINTERTEST --es hex 00800080` feeds a POINTER packet (tests without a Mac)
+            val pf = android.content.IntentFilter("de.finn.phonecast.POINTERTEST")
+            val pr = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context?, i: android.content.Intent?) {
+                    val hex = i?.getStringExtra("hex") ?: return
+                    pointerPacket(ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() })
+                }
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(pr, pf, RECEIVER_EXPORTED) else registerReceiver(pr, pf)
         }
     }
 

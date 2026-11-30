@@ -1520,6 +1520,13 @@ struct DeskSection: View {
             DeskLayoutEditor()
             Text("Drag the Mac next to any edge of a PC monitor. The pointer crosses over exactly where they touch, both ways.")
                 .font(.caption).foregroundStyle(.secondary)
+            Toggle(isOn: Binding(get: { desk.phoneEnabled }, set: { desk.phoneEnabled = $0; desk.objectWillChange.send() })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("The pointer can go onto the phone too")
+                    Text("Push it into the green phone (drag it where your phone lies) and an arrow appears on the phone: click to tap, drag to swipe, scroll to scroll, right click = back, and type into the selected field. Works from the PC's mouse too, through this Mac. Needs PhoneCast's accessibility switch on the phone.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Toggle("Swap ⌘ and Ctrl (⌘C copies on the PC)", isOn: Binding(get: { desk.swapCmdCtrl }, set: { desk.swapCmdCtrl = $0; desk.objectWillChange.send() }))
             DisclosureGroup("Switching and speed") {
                 Picker("Switch after pushing against the edge for", selection: $desk.options.delay) {
@@ -1587,14 +1594,16 @@ struct DeskSpeed: View {
 struct DeskLayoutEditor: View {
     @ObservedObject private var desk = Desk.shared
     @State private var drag: CGSize = .zero
+    @State private var phoneDrag: CGSize = .zero
 
     var body: some View {
         GeometryReader { geo in
             let pcs = desk.pcScreens
             let mac = desk.macPlaneRects
             let macU = mac.reduce(CGRect.null) { $0.union($1) }
+            let phone = desk.phonePlaneRect
             // room for the Mac on every side of the PC's monitors
-            let base = pcs.reduce(macU) { $0.union($1) }
+            let base = pcs.reduce(phone.isNull ? macU : macU.union(phone)) { $0.union($1) }
             let bounds = base.insetBy(dx: -max(macU.width, 1) * 0.45, dy: -max(macU.height, 1) * 0.45)
             let sc = min(geo.size.width / max(bounds.width, 1), geo.size.height / max(bounds.height, 1))
             let ox = (geo.size.width - bounds.width * sc) / 2, oy = (geo.size.height - bounds.height * sc) / 2
@@ -1603,8 +1612,22 @@ struct DeskLayoutEditor: View {
             }
             ZStack(alignment: .topLeading) {
                 if pcs.isEmpty {
-                    Text("The PC's monitors show up once the PC is connected.").foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Text("The PC's monitors show up once the PC is connected.").font(.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 6)
+                }
+                if !phone.isNull {
+                    let v = view(phone)
+                    RoundedRectangle(cornerRadius: max(3, v.width * 0.12)).fill(Color.green.opacity(desk.phoneLive ? 0.5 : 0.22))
+                        .overlay(RoundedRectangle(cornerRadius: max(3, v.width * 0.12)).stroke(Color.green, lineWidth: 1.5))
+                        .overlay(Image(systemName: "iphone").font(.caption).foregroundStyle(.white))
+                        .help(desk.phoneLive ? tr("The phone: drag it next to the Mac or a PC monitor") : tr("The phone (not reachable right now)"))
+                        .frame(width: v.width, height: v.height).offset(x: v.minX + phoneDrag.width, y: v.minY + phoneDrag.height)
+                        .gesture(DragGesture()
+                            .onChanged { phoneDrag = $0.translation }
+                            .onEnded { g in
+                                phoneDrag = .zero
+                                desk.placePhone(phone.offsetBy(dx: g.translation.width / sc, dy: g.translation.height / sc))
+                            })
                 }
                 ForEach(Array(pcs.enumerated()), id: \.offset) { i, r in
                     let v = view(r)

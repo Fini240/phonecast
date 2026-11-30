@@ -25,6 +25,7 @@ sealed class DeskLayoutView : Control
         var pcs = Desk.PcScreens();
         var mac = Desk.Shared.MacRects;
         var all = pcs.Concat(mac).ToList();
+        if (Desk.Shared.PhoneRect is Rectangle ph && !ph.IsEmpty) all.Add(ph);
         var u = all.Aggregate(all[0], Rectangle.Union);
         var macU = mac.Count > 0 ? mac.Aggregate(mac[0], Rectangle.Union) : new Rectangle(0, 0, 1600, 1000);
         var b = RectangleF.Inflate(u, macU.Width * 0.45f, macU.Height * 0.45f);
@@ -59,6 +60,15 @@ sealed class DeskLayoutView : Control
             using var tb = new SolidBrush(Ui.Sub);
             g.DrawString(tr("The Mac shows up here once it's connected."), font, tb, new RectangleF(0, Height - 24, Width, 20), center);
             return;
+        }
+        if (Desk.Shared.PhoneRect is Rectangle ph && !ph.IsEmpty)   // the phone (placed on the Mac)
+        {
+            var v = View(ph, m); v.Offset(drag.Width, drag.Height);
+            using var fill = new SolidBrush(Color.FromArgb(130, 60, 180, 90));
+            using var pen = new Pen(Color.FromArgb(60, 180, 90), 2);
+            g.FillRectangle(fill, v); g.DrawRectangle(pen, v.X, v.Y, v.Width, v.Height);
+            using var tb = new SolidBrush(Color.White);
+            g.DrawString(tr("Phone"), font, tb, v, center);
         }
         foreach (var r in mac)
         {

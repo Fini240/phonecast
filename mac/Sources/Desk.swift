@@ -18,7 +18,7 @@ final class Desk: ObservableObject {
     static let shared = Desk()
     static let port: UInt16 = 27196
 
-    enum State { case off, waiting, local, sending, receiving }
+    enum State { case off, waiting, local, sending, receiving, phone }   // phone: this Mac's pointer is on the phone
     private(set) var state: State = .off
     private(set) var peerName = ""
     var summary: String {
@@ -27,7 +27,8 @@ final class Desk: ObservableObject {
         case .waiting: return tr("Waiting for the PC")
         case .local: return tr("Connected to %@", peerName) + extra
         case .sending: return tr("Keyboard and mouse are on %@", peerName) + extra
-        case .receiving: return tr("%@'s keyboard and mouse are on this Mac", peerName) + extra
+        case .receiving: return (phoneBy == .pc ? tr("%@'s keyboard and mouse are on the phone", peerName) : tr("%@'s keyboard and mouse are on this Mac", peerName)) + extra
+        case .phone: return tr("Keyboard and mouse are on the phone") + extra
         }
     }
     private var extra: String {
@@ -108,19 +109,25 @@ final class Desk: ObservableObject {
         let k = (((phoneStatus["desk"] as? [String: Any])?["key"] as? String) ?? UserDefaults.standard.string(forKey: "deskTestKey")).flatMap { Data(base64Encoded: $0) }
         let newKey = k.map { SymmetricKey(data: $0) }
         if newKey?.withUnsafeBytes({ Data($0) }) != key?.withUnsafeBytes({ Data($0) }) { key = newKey; apply() }
+        DispatchQueue.main.async { self.applyPhoneStatus(phoneStatus) }   // STATUS arrives on the hub's queue
     }
 
     private var screensObserver: Any?
     func apply() {
         opts = options
+        watchScreens()
+        if enabled && key != nil { startListener() } else { stopAll() }
+        changed()
+    }
+
+    /// The displays' geometry, kept current (also without the PC: the phone needs it).
+    private func watchScreens() {
         if screensObserver == nil {
             refreshGeometry()
             screensObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.refreshGeometry(); self?.sendLayout(); self?.objectWillChange.send()
             }
         }
-        if enabled && key != nil { startListener() } else { stopAll() }
-        changed()
     }
 
     private func changed() { DispatchQueue.main.async { self.objectWillChange.send(); self.onChange?(); Hub.shared.refreshStatusItem() } }
@@ -144,7 +151,7 @@ final class Desk: ObservableObject {
     private func stopAll() {
         listener?.cancel(); listener = nil
         q.async { self.drop("off") }
-        state = .off
+        if state != .phone { state = .off }
     }
 
     /// The addresses the PC can dial (this Mac's LAN and Tailscale IPv4), for the Mac's STATUS to the phone.
@@ -196,7 +203,8 @@ final class Desk: ObservableObject {
             if was == .sending { self.unpin(); }
             self.dimScreens(false)
             AwdlGuard.shared.peer(connected: false)
-            if self.state != .off { self.state = self.listener != nil ? .waiting : .off }
+            if self.phoneBy == .pc { self.phoneBy = nil; self.phoneHide() }   // the PC's pointer was on the phone
+            if self.state != .off && self.state != .phone { self.state = self.listener != nil ? .waiting : .off }
             self.changed()
         }
         if was != .off { dlog("desk: disconnected (\(why))") }
@@ -340,6 +348,7 @@ final class Desk: ObservableObject {
         let size = CGSize(width: macUnion.width * Self.k, height: macUnion.height * Self.k)
         origin = macOrigin ?? defaultOrigin(macSize: size)
         macPlane = macRects.map { toPlane($0) }
+        phonePlane = phoneRect()
     }
 
     func toPlane(_ p: CGPoint) -> CGPoint { CGPoint(x: origin.x + (p.x - macUnion.minX) * Self.k, y: origin.y + (p.y - macUnion.minY) * Self.k) }
@@ -347,8 +356,9 @@ final class Desk: ObservableObject {
     func fromPlane(_ q: CGPoint) -> CGPoint { CGPoint(x: macUnion.minX + (q.x - origin.x) / Self.k, y: macUnion.minY + (q.y - origin.y) / Self.k) }
     /// The Mac block dropped at [m] (plane): snapped against the nearest PC monitor edge, touching it with at
     /// least 100 px in common and overlapping no monitor. Returns the new top-left.
-    func snap(_ m: CGRect) -> CGPoint {
-        let minOverlap: CGFloat = 100
+    func snap(_ m: CGRect) -> CGPoint { Self.snap(m, to: pcScreens, minOverlap: 100) }
+    /// [m] moved to the nearest spot touching one of [targets] (at least [minOverlap] in common), overlapping none.
+    static func snap(_ m: CGRect, to pcScreens: [CGRect], minOverlap: CGFloat) -> CGPoint {
         var best: (CGPoint, CGFloat)?
         for sc in pcScreens {
             let y = min(max(m.minY, sc.minY - m.height + minOverlap), sc.maxY - minOverlap)
@@ -379,6 +389,10 @@ final class Desk: ObservableObject {
     private func sendLayout() {
         var d = Data([M.layout.rawValue, UInt8(macPlane.count)])
         for r in macPlane { for v in [r.minX, r.minY, r.width, r.height] { d += Self.i32(Int(v.rounded())) } }
+        // then the phone (0.12+; older PCs ignore it): u8 count, its rect, while the pointer can go there
+        let ph = phoneLive ? phonePlane : .null
+        d.append(ph.isNull ? 0 : 1)
+        if !ph.isNull { for v in [ph.minX, ph.minY, ph.width, ph.height] { d += Self.i32(Int(v.rounded())) } }
         send(d)
     }
 
@@ -399,6 +413,16 @@ final class Desk: ObservableObject {
     private func handle(_ m: Data) {
         let b = [UInt8](m)
         guard let t = b.first.flatMap(M.init) else { return }
+        // the PC's pointer is on the phone: its mouse and keys go there
+        if phoneBy == .pc, state == .receiving {
+            switch t {
+            case .move where b.count >= 5: phoneMove(Double(Self.readI16(m, 1)), Double(Self.readI16(m, 3))); return
+            case .button where b.count >= 3: phoneButton(Int(b[1]), down: b[2] == 1); return
+            case .wheel where b.count >= 5: phoneScroll(Double(Self.readI16(m, 1)) / 3, Double(Self.readI16(m, 3)) / 3); return
+            case .key where b.count >= 4: phoneKey(hid: Int(b[1]) << 8 | Int(b[2]), down: b[3] == 1); return
+            default: break
+            }
+        }
         switch t {
         case .ping where b.count >= 9: send(Data([M.pong.rawValue]) + m.dropFirst())
         case .pong where b.count >= 9:
@@ -411,13 +435,19 @@ final class Desk: ObservableObject {
         case .lock where b.count >= 2:
             peerLocked = b[1] == 1; changed()
         case .home:   // the PC took its keyboard and mouse back (its jump hotkey)
-            if state == .receiving { state = .local; releaseAll(); changed() }
+            if state == .receiving { if phoneBy == .pc { phoneBy = nil; phoneHide() }; state = .local; releaseAll(); changed() }
             else if state == .sending { state = .local; DispatchQueue.main.async { self.unpin(); self.dimScreens(false) }; changed() }
         case .enter where b.count >= 9:   // the PC's pointer came over (at a point on the plane): this Mac is driven by the PC now
             dlog("desk: \(peerName)'s pointer came over")
+            let at = CGPoint(x: Self.readI32(b, 1), y: Self.readI32(b, 5))
+            if state == .phone { phoneHide(); DispatchQueue.main.async { self.unpin() } }   // this Mac's own pointer was on the phone
             if state == .sending { DispatchQueue.main.async { self.unpin(); self.dimScreens(false) } }
             state = .receiving
-            pos = onMac(fromPlane(CGPoint(x: Self.readI32(b, 1), y: Self.readI32(b, 5))))
+            if phoneLive, phonePlane.contains(at), !macPlane.contains(where: { $0.contains(at) }) {   // straight onto the phone
+                phoneBy = .pc; phoneEnter(at); changed(); return
+            }
+            phoneBy = nil
+            pos = onMac(fromPlane(at))
             gateBack.reset()
             backArmed = false; backFrom = pos     // no bouncing straight back from the edge it came in at
             warp(pos)
@@ -425,9 +455,16 @@ final class Desk: ObservableObject {
         case .leave where b.count >= 9:   // our pointer came back from the PC
             guard state == .sending else { return }
             dlog("desk: pointer back from \(peerName)")
+            let to = CGPoint(x: Self.readI32(b, 1), y: Self.readI32(b, 5))
+            if phoneLive, phonePlane.contains(to), !macPlane.contains(where: { $0.contains(to) }) {   // from the PC onto the phone
+                state = .phone; phoneBy = .mac
+                sendHeldKeysUp()
+                DispatchQueue.main.async { self.dimScreens(false) }
+                phoneEnter(to); changed(); return
+            }
             state = .local
             keysHome()
-            let at = onMac(fromPlane(CGPoint(x: Self.readI32(b, 1), y: Self.readI32(b, 5))))
+            let at = onMac(fromPlane(to))
             DispatchQueue.main.async { self.unpin(at: at); self.dimScreens(false) }
             changed()
         case .setOrigin where b.count >= 9:   // rearranged in the PC's editor
@@ -511,7 +548,7 @@ final class Desk: ObservableObject {
         // ⌃⌥L keeps the pointer on this screen, ⌃⌥J jumps to the other computer (and back). The modifiers are
         // tracked from flagsChanged here: while sending those are swallowed, so later events' flags can't be trusted.
         if type == .flagsChanged { tapMods = ev.flags.intersection([.maskControl, .maskAlternate, .maskCommand, .maskShift]) }
-        if type == .keyDown, conn != nil, tapMods == [.maskControl, .maskAlternate] {
+        if type == .keyDown, conn != nil || state == .phone, tapMods == [.maskControl, .maskAlternate] {
             switch ev.getIntegerValueField(.keyboardEventKeycode) {
             case 37: DispatchQueue.main.async { self.toggleLock() }; return nil
             case 38: DispatchQueue.main.async { self.jump() }; return nil
@@ -519,11 +556,12 @@ final class Desk: ObservableObject {
             }
         }
         let st = tapState
+        if st == .phone { phoneInput(type, ev); return nil }
         if st == .sending { forward(type, ev); return nil }
         if conn != nil, type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown { clickedHere() }
         if kbdAway, conn != nil, type == .keyDown || type == .keyUp || type == .flagsChanged { forward(type, ev); return nil }
         // also while the PC's pointer is here: this Mac's own mouse can still push over to the PC
-        if st == .local || st == .receiving, conn != nil, type == .mouseMoved || type == .leftMouseDragged || type == .rightMouseDragged || type == .otherMouseDragged {
+        if st != .sending, conn != nil || phoneLive, type == .mouseMoved || type == .leftMouseDragged || type == .rightMouseDragged || type == .otherMouseDragged {
             let dx = ev.getDoubleValueField(.mouseEventDeltaX), dy = ev.getDoubleValueField(.mouseEventDeltaY)
             let p = ev.location
             // just came back: only cross again once the pointer has been away from where it came in
@@ -531,9 +569,10 @@ final class Desk: ObservableObject {
             // a few pixels further in the direction of the push: off every Mac display and onto a PC monitor?
             let P = toPlane(p)
             let q = CGPoint(x: P.x + (dx > 0 ? 3 : dx < 0 ? -3 : 0), y: P.y + (dy > 0 ? 3 : dy < 0 ? -3 : 0))
-            var entry: CGPoint?
-            if q != P, !macPlane.contains(where: { $0.contains(q) }), let screen = pcScreens.first(where: { $0.contains(q) }) {
-                entry = Self.clamp(q, into: screen)
+            var entry: CGPoint?, toPhone = false
+            if q != P, !macPlane.contains(where: { $0.contains(q) }) {
+                if conn != nil, let screen = pcScreens.first(where: { $0.contains(q) }) { entry = Self.clamp(q, into: screen) }
+                else if phoneLive, phonePlane.contains(q) { entry = q; toPhone = true }
             }
             let o = opts
             let pushing = entry != nil && !locked
@@ -541,7 +580,7 @@ final class Desk: ObservableObject {
                 && (!o.needCtrl || ev.flags.contains(.maskControl))
                 && !inCorner(p, o.corner)
             if gate.pass(pushing: pushing, o, CACurrentMediaTime()), let entry {
-                DispatchQueue.main.async { self.beginSending(at: entry) }
+                if toPhone { beginPhone(at: entry) } else { DispatchQueue.main.async { self.beginSending(at: entry) } }
                 return nil
             }
         }
@@ -583,6 +622,9 @@ final class Desk: ObservableObject {
     /// ⌃⌥J: straight to the other computer (the middle of its main screen), or back home.
     func jump() {
         switch state {
+        case .phone:   // back to the middle of this Mac's main display
+            let main = macRects.first ?? macUnion
+            phoneExitToMac(toPlane(CGPoint(x: main.midX, y: main.midY)))
         case .local:
             guard let sc = pcScreens.first(where: { $0.minX == 0 && $0.minY == 0 }) ?? pcScreens.first else { return }
             beginSending(at: CGPoint(x: sc.midX, y: sc.midY))
@@ -594,6 +636,7 @@ final class Desk: ObservableObject {
             unpin(at: CGPoint(x: main.midX, y: main.midY)); dimScreens(false)
             changed()
         case .receiving:   // the PC's mouse was here: take this Mac back
+            if phoneBy == .pc { phoneBy = nil; phoneHide() }
             state = .local
             send(Data([M.home.rawValue]))
             inj.async { self.releaseAll() }
@@ -606,6 +649,7 @@ final class Desk: ObservableObject {
         guard state == .local || state == .receiving else { return }
         // the PC's pointer was here and this Mac's own mouse pushed over: the PC's pointer stays on the PC
         if state == .receiving { inj.async { self.releaseAll() } }
+        if phoneBy == .pc { phoneBy = nil; phoneHide() }   // the PC's pointer was on the phone
         kbdAway = false
         state = .sending
         remX = 0; remY = 0
@@ -712,6 +756,12 @@ final class Desk: ObservableObject {
         if !macRects.contains(where: { $0.contains(p) }) {
             // off this Mac's displays: onto a PC monitor goes back to the PC, anywhere else stays at the edge
             let q = toPlane(p)
+            if phoneLive, buttons.isEmpty, backArmed, !peerLocked, phonePlane.contains(q) {   // the PC's pointer onto the phone
+                phoneBy = .pc
+                phoneEnter(q)
+                changed()
+                return
+            }
             if let screen = pcScreens.first(where: { $0.contains(q) }) {
                 let o = opts
                 let pushing = backArmed && !peerLocked && buttons.isEmpty && !inCorner(pos, o.corner)
@@ -783,6 +833,346 @@ final class Desk: ObservableObject {
         keysDown.removeAll(); flags = []
         for b in buttons { injectButton(b, down: false) }
         buttons.removeAll()
+    }
+
+    // MARK: the phone as one more screen in the layout
+    //
+    // Push the pointer into the phone's block (next to the Mac, placed in Settings) and an arrow shows up on the
+    // phone: click = tap, drag = swipe, wheel/trackpad = scroll, right click = back, middle = home, typing goes into
+    // the focused field. It all travels over the hub link (HT.pointer) into the phone's accessibility service, so it
+    // works without mirroring and without the PC. The PC's pointer gets there through this Mac: the phone's block
+    // is part of the layout the PC knows, the PC hands its pointer to the Mac as usual, and the Mac drives the phone.
+
+    enum PhoneBy { case mac, pc }
+    /// Whose pointer is on the phone right now (nil = nobody's).
+    private(set) var phoneBy: PhoneBy?
+    var phoneEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: "deskPhone") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "deskPhone"); refreshGeometry(); sendLayout(); changed() }
+    }
+    /// The phone's screen in pixels (from its STATUS; remembered for the editor).
+    @Published private(set) var phoneScreen: CGSize? = {
+        let d = UserDefaults.standard
+        return d.double(forKey: "deskPhoneW") > 0 ? CGSize(width: d.double(forKey: "deskPhoneW"), height: d.double(forKey: "deskPhoneH")) : nil
+    }()
+    private var phoneControl = false, phoneSeen: CFTimeInterval = -100
+    /// The pointer can go to the phone now: linked, its accessibility service on, switched on here.
+    var phoneLive: Bool { phoneEnabled && phoneControl && phoneScreen != nil && CACurrentMediaTime() - phoneSeen < 6 }
+    /// The phone's block on the plane, relative to the Mac's top-left (nil = the default spot).
+    private var phoneOffset: CGPoint? {
+        get { let d = UserDefaults.standard; return d.object(forKey: "deskPhoneDX") == nil ? nil : CGPoint(x: d.double(forKey: "deskPhoneDX"), y: d.double(forKey: "deskPhoneDY")) }
+        set {
+            if let v = newValue { UserDefaults.standard.set(Double(v.x), forKey: "deskPhoneDX"); UserDefaults.standard.set(Double(v.y), forKey: "deskPhoneDY") }
+            else { UserDefaults.standard.removeObject(forKey: "deskPhoneDX"); UserDefaults.standard.removeObject(forKey: "deskPhoneDY") }
+        }
+    }
+    private(set) var phonePlane = CGRect.null
+    /// For the editor: the phone's block (shown even while the phone is away, if its shape is known).
+    var phonePlaneRect: CGRect { phoneEnabled ? phonePlane : .null }
+
+    private func phoneRect() -> CGRect {
+        guard let sz = phoneScreen, sz.width > 0, sz.height > 0, let main = macPlane.first else { return .null }
+        let long = main.height * 0.55
+        let size = sz.height >= sz.width ? CGSize(width: long * sz.width / sz.height, height: long) : CGSize(width: long, height: long * sz.height / sz.width)
+        let macU = macPlane.reduce(CGRect.null) { $0.union($1) }
+        let o: CGPoint
+        if let d = phoneOffset { o = CGPoint(x: origin.x + d.x, y: origin.y + d.y) }
+        else {   // the side of the Mac away from the PC, bottom edges level
+            let pcRight = pcScreens.isEmpty || pcScreens.map(\.midX).reduce(0, +) / CGFloat(pcScreens.count) > macU.midX
+            o = pcRight ? CGPoint(x: macU.minX - size.width, y: macU.maxY - size.height) : CGPoint(x: macU.maxX, y: macU.maxY - size.height)
+        }
+        // folding or turning the phone changes its shape: keep it touching whatever it was next to
+        return CGRect(origin: Self.snap(CGRect(origin: o, size: size), to: macPlane + pcScreens, minOverlap: 60), size: size)
+    }
+
+    /// Dropped in the editor at [r] (plane).
+    func placePhone(_ r: CGRect) {
+        let o = Self.snap(r, to: macPlane + pcScreens, minOverlap: 60)
+        phoneOffset = CGPoint(x: o.x - origin.x, y: o.y - origin.y)
+        refreshGeometry(); sendLayout(); objectWillChange.send()
+    }
+
+    private var axWarned = false
+    private func applyPhoneStatus(_ st: [String: Any]) {
+        watchScreens()
+        let wasLive = phoneLive
+        let sc = (st["screen"] as? [Any])?.compactMap { ($0 as? NSNumber)?.doubleValue }
+        let size = sc?.count == 2 && sc![0] > 0 && sc![1] > 0 ? CGSize(width: sc![0], height: sc![1]) : nil
+        phoneControl = st["control"] as? Bool ?? false
+        phoneSeen = CACurrentMediaTime()
+        if let size, size != phoneScreen {
+            phoneScreen = size
+            UserDefaults.standard.set(Double(size.width), forKey: "deskPhoneW"); UserDefaults.standard.set(Double(size.height), forKey: "deskPhoneH")
+            refreshGeometry(); sendLayout()
+        }
+        refreshKeyLayout()
+        if phoneLive != wasLive {
+            sendLayout(); changed()
+            if phoneLive {
+                if AXIsProcessTrusted() { startTap() }
+                else if !axWarned { axWarned = true; startTap() }   // says once that Accessibility is needed
+            }
+        }
+        if phoneBy != nil || state == .phone { startPhoneWatch() }
+    }
+
+    // the phone side, on its own queue (fed from the tap thread and from the PC's messages)
+    private let pq = DispatchQueue(label: "phonecast.desk.phone", qos: .userInteractive)
+    private var psz = CGSize(width: 1080, height: 2400)
+    private var ppos = CGPoint.zero, pFrom = CGPoint.zero, pArmed = false
+    private var pdown = false, scrolling = false, sPos = CGPoint.zero, scrollGen = 0, atPending = false
+    private var pflags: CGEventFlags = []
+    private static let finger: UInt8 = 112   // the phone's PhonePointer.FINGER_BASE
+    /// Phone pixels per Mac point (the block's size on the plane decides it).
+    private var pScale: CGFloat { phonePlane.isNull ? 3 : Self.k * psz.height / phonePlane.height }
+
+    private func phoneSend(_ d: Data) { Hub.shared.link?.send(HT.pointer, d) }
+    private func phoneInputMsg(_ type: UInt8, _ p: Data) { phoneSend(Data([2, type]) + p) }
+    private func u16(_ v: CGFloat, _ size: CGFloat) -> Data {
+        let n = UInt16(min(max(0, v / max(1, size - 1)), 1) * 65535)
+        return withUnsafeBytes(of: n.bigEndian) { Data($0) }
+    }
+    private func touch(_ action: UInt8, _ id: UInt8, _ p: CGPoint) { phoneInputMsg(10, Data([action, id]) + u16(p.x, psz.width) + u16(p.y, psz.height)) }
+    private func sendAt() { phoneSend(Data([0]) + u16(ppos.x, psz.width) + u16(ppos.y, psz.height)) }
+    /// The arrow follows at most every 8 ms.
+    private func queueAt() {
+        guard !atPending else { return }
+        atPending = true
+        pq.asyncAfter(deadline: .now() + .milliseconds(8)) { self.atPending = false; if self.phoneBy != nil { self.sendAt() } }
+    }
+
+    /// This Mac's own pointer onto the phone at [q] (plane). Any thread.
+    private func beginPhone(at q: CGPoint) {
+        let was = state
+        guard was != .sending, was != .phone, phoneLive else { return }
+        if was == .receiving {   // the PC's pointer was here: it goes home, this Mac's mouse takes the phone
+            send(Data([M.home.rawValue])); inj.async { self.releaseAll() }
+        }
+        keysHome()
+        state = .phone; phoneBy = .mac
+        CGAssociateMouseAndMouseCursorPosition(0)
+        dlog("desk: pointer -> the phone")
+        phoneEnter(q)
+        DispatchQueue.main.async { self.startPhoneWatch() }
+        changed()
+    }
+
+    /// The arrow appears where the pointer came in.
+    private func phoneEnter(_ q: CGPoint) {
+        let pr = phonePlane, size = phoneScreen
+        pq.async {
+            guard !pr.isNull else { return }
+            if let size { self.psz = size }
+            self.ppos = CGPoint(x: min(max(0, (q.x - pr.minX) / pr.width * self.psz.width), self.psz.width - 1),
+                                y: min(max(0, (q.y - pr.minY) / pr.height * self.psz.height), self.psz.height - 1))
+            self.pFrom = self.ppos; self.pArmed = false; self.pflags = []
+            self.pdown = false; self.scrolling = false
+            self.sendAt()
+        }
+        if phoneBy == .pc { dlog("desk: \(peerName)'s pointer -> the phone") }
+    }
+
+    /// Lift anything still pressed and take the arrow away. Any thread.
+    private func phoneHide() {
+        pq.async {
+            if self.pdown || self.scrolling { self.touch(3, Self.finger, .zero) }   // cancel the pointer's fingers
+            self.pdown = false; self.scrolling = false; self.scrollGen += 1
+            self.phoneSend(Data([1]))
+        }
+    }
+
+    private func homeState() -> State { conn != nil ? .local : listener != nil ? .waiting : .off }
+
+    /// Off the phone onto this Mac at [q] (plane).
+    private func phoneExitToMac(_ q: CGPoint) {
+        let by = phoneBy
+        phoneBy = nil
+        phoneHide()
+        let p = onMac(fromPlane(q))
+        if by == .mac {
+            state = homeState()
+            dlog("desk: pointer back from the phone")
+            DispatchQueue.main.async { self.unpin(at: p) }
+        } else if by == .pc {
+            inj.async { self.pos = p; self.backArmed = false; self.backFrom = p; self.warp(p) }
+        }
+        changed()
+    }
+
+    /// Off the phone onto a PC monitor at [q] (plane, already on the monitor).
+    private func phoneExitToPc(_ q: CGPoint) {
+        let by = phoneBy
+        phoneBy = nil
+        phoneHide()
+        if by == .mac {
+            state = .local
+            DispatchQueue.main.async { self.beginSending(at: q) }
+        } else if by == .pc {   // the PC's own pointer goes home
+            state = .local
+            inj.async { self.releaseAll() }
+            send(Data([M.leave.rawValue]) + point(q))
+            changed()
+        }
+    }
+
+    private var phoneWatch: Timer?
+    /// While a pointer is on the phone: the phone going away (link down, accessibility off) brings it back.
+    private func startPhoneWatch() {
+        guard phoneWatch == nil else { return }
+        phoneWatch = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] t in
+            guard let self else { t.invalidate(); return }
+            if self.phoneBy == nil && self.state != .phone { t.invalidate(); self.phoneWatch = nil; return }
+            if !self.phoneLive {
+                dlog("desk: the phone went away; pointer back on this Mac")
+                let main = self.macRects.first ?? self.macUnion
+                self.phoneExitToMac(self.toPlane(CGPoint(x: main.midX, y: main.midY)))
+            }
+        }
+    }
+
+    /// Tap thread: this Mac's mouse and keyboard while the pointer is on the phone.
+    private func phoneInput(_ type: CGEventType, _ ev: CGEvent) {
+        switch type {
+        case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+            phoneMove(ev.getDoubleValueField(.mouseEventDeltaX) * opts.pcSpeed, ev.getDoubleValueField(.mouseEventDeltaY) * opts.pcSpeed)
+        case .leftMouseDown, .leftMouseUp: phoneButton(0, down: type == .leftMouseDown)
+        case .rightMouseDown, .rightMouseUp: phoneButton(1, down: type == .rightMouseDown)
+        case .otherMouseDown, .otherMouseUp: phoneButton(Int(ev.getIntegerValueField(.mouseEventButtonNumber)), down: type == .otherMouseDown)
+        case .scrollWheel:
+            // the phone flings by itself: the trackpad's momentum events would push a second time
+            if ev.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0 { return }
+            phoneScroll(ev.getDoubleValueField(.scrollWheelEventPointDeltaAxis2) * opts.pcScroll, ev.getDoubleValueField(.scrollWheelEventPointDeltaAxis1) * opts.pcScroll)
+        case .keyDown:
+            let vk = Int(ev.getIntegerValueField(.keyboardEventKeycode)), f = ev.flags
+            let chars = NSEvent(cgEvent: ev)?.characters
+            pq.async { self.phoneType(vk: vk, flags: f, chars: chars) }
+        default: break
+        }
+    }
+
+    /// Move the arrow by [dx, dy] Mac points; past the phone's edge it goes back to whatever is there.
+    private func phoneMove(_ dx: Double, _ dy: Double) {
+        pq.async {
+            guard self.phoneBy != nil else { return }
+            let s = self.pScale, w = self.psz.width, h = self.psz.height
+            var x = self.ppos.x + dx * s, y = self.ppos.y + dy * s
+            if !self.pArmed, hypot(x - self.pFrom.x, y - self.pFrom.y) > 20 * s { self.pArmed = true }
+            if x < 0 || y < 0 || x > w - 1 || y > h - 1 {
+                let lockedHere = self.phoneBy == .pc ? self.peerLocked : self.locked
+                if self.pArmed, !self.pdown, !self.scrolling, !lockedHere {
+                    let pr = self.phonePlane
+                    // a few plane pixels past the edge in the direction of the push (like the tap's 3 px)
+                    let q = CGPoint(x: pr.minX + x / w * pr.width + (dx > 0 ? 3 : dx < 0 ? -3 : 0),
+                                    y: pr.minY + y / h * pr.height + (dy > 0 ? 3 : dy < 0 ? -3 : 0))
+                    if self.macPlane.contains(where: { $0.contains(q) }) { self.phoneExitToMac(q); return }
+                    if self.conn != nil, let sc = self.pcScreens.first(where: { $0.contains(q) }) { self.phoneExitToPc(Self.clamp(q, into: sc)); return }
+                }
+                x = min(max(x, 0), w - 1); y = min(max(y, 0), h - 1)
+            }
+            self.ppos = CGPoint(x: x, y: y)
+            if self.pdown { self.touch(1, Self.finger, self.ppos) }
+            self.queueAt()
+        }
+    }
+
+    private func phoneButton(_ b: Int, down: Bool) {
+        pq.async {
+            guard self.phoneBy != nil else { return }
+            switch b {
+            case 0:   // left: a finger at the arrow (held = drag)
+                if down {
+                    if self.scrolling { self.touch(2, Self.finger + 1, self.sPos); self.scrolling = false }
+                    self.pdown = true; self.touch(0, Self.finger, self.ppos)
+                } else if self.pdown { self.pdown = false; self.touch(2, Self.finger, self.ppos) }
+            case 1: if down { self.phoneInputMsg(11, Data([1])) }   // right: back
+            case 2: if down { self.phoneInputMsg(11, Data([2])) }   // middle: home
+            case 3: if down { self.phoneInputMsg(11, Data([1])) }   // mouse back button: back
+            case 4: if down { self.phoneInputMsg(11, Data([3])) }   // mouse forward button: recent apps
+            default: break
+            }
+        }
+    }
+
+    /// Scrolling = a second finger swiping from the arrow (content follows the fingers, like on the trackpad).
+    private func phoneScroll(_ dx: Double, _ dy: Double) {
+        pq.async {
+            guard self.phoneBy != nil, !self.pdown else { return }
+            let s = self.pScale, w = self.psz.width, h = self.psz.height, m = 0.04 * min(w, h)
+            func inside(_ p: CGPoint) -> CGPoint { CGPoint(x: min(max(p.x, m), w - m), y: min(max(p.y, m), h - m)) }
+            let from = self.scrolling ? self.sPos : inside(self.ppos)
+            let raw = CGPoint(x: from.x + dx * s, y: from.y + dy * s), to = inside(raw)
+            // never a stroke that doesn't move (Android would take it as a tap, and the 07.11. stuck fingers)
+            guard hypot(to.x - from.x, to.y - from.y) >= 1 else {
+                if self.scrolling, raw != to { self.touch(2, Self.finger + 1, self.sPos); self.scrolling = false }
+                return
+            }
+            if !self.scrolling { self.scrolling = true; self.touch(0, Self.finger + 1, from) }
+            self.sPos = to
+            self.touch(1, Self.finger + 1, to)
+            if raw != to { self.touch(2, Self.finger + 1, to); self.scrolling = false; return }   // at the edge: next tick presses again at the arrow
+            self.scrollGen += 1
+            let g = self.scrollGen
+            self.pq.asyncAfter(deadline: .now() + .milliseconds(120)) {
+                if g == self.scrollGen, self.scrolling { self.touch(2, Self.finger + 1, self.sPos); self.scrolling = false }
+            }
+        }
+    }
+
+    /// The PC's key (USB HID usage) while its pointer is on the phone.
+    private func phoneKey(hid raw: Int, down: Bool) {
+        let hid = swapCmdCtrl ? DeskKeys.swap(raw) : raw
+        guard let vk = DeskKeys.mac(hid: hid) else { return }
+        pq.async {
+            if let f = DeskKeys.flag(mac: vk) {
+                if f == .maskAlphaShift { if down { self.pflags.formSymmetricDifference(.maskAlphaShift) } }
+                else if down { self.pflags.insert(f) } else { self.pflags.remove(f) }
+                return
+            }
+            if down { self.phoneType(vk: vk, flags: self.pflags, chars: nil) }
+        }
+    }
+
+    /// One key press on the phone (pq): Delete, Return and Esc do what they say, ⌘V pastes this Mac's clipboard,
+    /// everything else types its character into the focused field.
+    private func phoneType(vk: Int, flags: CGEventFlags, chars: String?) {
+        if flags.contains(.maskCommand) {
+            if vk == 9 { DispatchQueue.main.async { if let t = NSPasteboard.general.string(forType: .string), !t.isEmpty { self.pq.async { self.phoneInputMsg(12, Data(t.utf8)) } } } }
+            return
+        }
+        if flags.contains(.maskControl) { return }
+        switch vk {
+        case 51: phoneInputMsg(13, Data([1]))         // delete
+        case 36, 76: phoneInputMsg(13, Data([2]))     // return
+        case 53: phoneInputMsg(11, Data([1]))         // esc: back
+        default:
+            guard let s = chars ?? translate(vk: vk, flags: flags), !s.isEmpty,
+                  s.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value != 127 && !(0xF700...0xF8FF).contains($0.value) }) else { return }
+            phoneInputMsg(12, Data(s.utf8))
+        }
+    }
+
+    // the character a key makes with this Mac's keyboard layout (for the PC's keys; read on the main thread)
+    private var keyLayout: Data?
+    private var keyLayoutMain: Data?
+    private func refreshKeyLayout() {
+        guard let src = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+              let ptr = TISGetInputSourceProperty(src, kTISPropertyUnicodeKeyLayoutData) else { return }
+        let d = Unmanaged<CFData>.fromOpaque(ptr).takeUnretainedValue() as Data
+        if d != keyLayoutMain { keyLayoutMain = d; pq.async { self.keyLayout = d } }
+    }
+    private func translate(vk: Int, flags: CGEventFlags) -> String? {
+        guard let data = keyLayout else { return nil }
+        var mods: UInt32 = 0
+        if flags.contains(.maskShift) { mods |= UInt32(shiftKey >> 8) }
+        if flags.contains(.maskAlternate) { mods |= UInt32(optionKey >> 8) }
+        if flags.contains(.maskAlphaShift) { mods |= UInt32(alphaLock >> 8) }
+        var dead: UInt32 = 0, len = 0
+        var buf = [UniChar](repeating: 0, count: 8)
+        let r = data.withUnsafeBytes { p -> OSStatus in
+            UCKeyTranslate(p.baseAddress!.assumingMemoryBound(to: UCKeyboardLayout.self), UInt16(vk), UInt16(kUCKeyActionDown), mods,
+                           UInt32(LMGetKbdType()), OptionBits(kUCKeyTranslateNoDeadKeysBit), &dead, 8, &len, &buf)
+        }
+        return r == noErr && len > 0 ? String(utf16CodeUnits: buf, count: len) : nil
     }
 
     // MARK: dim the screens that aren't in use (ShareMouse), main thread

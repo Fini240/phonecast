@@ -96,6 +96,7 @@ object HubProto {
 
     const val INPUT = 60         // phone->mac, first byte = INPUT_*
     const val MAC_ACTION = 61    // phone->mac utf8: volup voldown mute play next prev lock displaysleep screenshot
+    const val POINTER = 62       // mac->phone: the Mac's pointer on this phone (Pointer.kt: u8 AT/HIDE/INPUT, ...)
     const val IN_MOVE = 0        // u16 x, u16 y (0..65535 of the Mac screen)
     const val IN_DOWN = 1        // u8 button (0 left, 1 right), u16 x, u16 y
     const val IN_UP = 2          // same
@@ -459,6 +460,7 @@ class HubService : Service() {
             if (c != null && clients.remove(c)) {
                 Log.i(TAG, "${c.os} '${c.name}' left (${clients.size} connected)")
                 Agents.lost(c)
+                if (c.os == "mac") InputService.instance?.pointerLost()
                 if (screenClient === c) { screenClient = null; screenSink?.invoke(-1, ByteArray(0)) }
                 updateNotification()
             }
@@ -481,6 +483,7 @@ class HubService : Service() {
             }
             HubProto.NOTIF_ACTION -> NotifListener.instance?.action(JSONObject(String(p)))
             HubProto.CAST_REQUEST -> requestCast()
+            HubProto.POINTER -> InputService.instance?.pointerPacket(p)
             HubProto.REQ -> features.handle(JSONObject(String(p)), c)
             HubProto.AGENT_RESP, HubProto.AGENT_EVENT -> Agents.packet(this, c, type, p, c.name)
             HubProto.FILE_BEGIN -> {
@@ -657,6 +660,14 @@ class HubService : Service() {
         } catch (_: Exception) {}
         o.put("casting", CaptureService.instance != null)
         o.put("control", InputService.instance != null)
+        // the screen's shape for the Mac's layout (the pointer on the phone); changes with rotation and folding
+        try {
+            val m = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION") getSystemService(android.hardware.display.DisplayManager::class.java)
+                .getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealMetrics(m)
+            o.put("screen", JSONArray().put(m.widthPixels).put(m.heightPixels))
+            o.put("screenOn", getSystemService(android.os.PowerManager::class.java).isInteractive)
+        } catch (_: Exception) {}
         o.put("notifications", NotifListener.instance != null)
         // Do Not Disturb: the Mac stays quiet too
         val filter = getSystemService(NotificationManager::class.java).currentInterruptionFilter

@@ -15,7 +15,7 @@ enum HT {
     static let castReady: UInt8 = 40, castStopped: UInt8 = 41, castRequest: UInt8 = 42
     static let screenStart: UInt8 = 50, screenStop: UInt8 = 51, screenFormat: UInt8 = 52, screenConfig: UInt8 = 53
     static let screenFrame: UInt8 = 54, screenKey: UInt8 = 55, screenDenied: UInt8 = 56
-    static let input: UInt8 = 60, macAction: UInt8 = 61
+    static let input: UInt8 = 60, macAction: UInt8 = 61, pointer: UInt8 = 62   // pointer: mac->phone, the pointer on the phone (Desk.swift)
     static let req: UInt8 = 70, resp: UInt8 = 71, event: UInt8 = 72
     static let agentReq: UInt8 = 80, agentResp: UInt8 = 81, agentEvent: UInt8 = 82   // Agents (AgentHub.swift)
 }

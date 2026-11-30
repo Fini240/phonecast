@@ -482,3 +482,9 @@
 "this Mac's keyboard types on %@" = "die Tastatur dieses Macs tippt auf %@";
 "The keyboards type where you clicked last" = "Die Tastaturen tippen dort, wo du zuletzt geklickt hast";
 "Click a text field on the PC with the PC's mouse and this Mac's keyboard types there too (and the other way round), like two monitors of one computer. A click on this Mac brings its keyboard back." = "Klick mit der Maus des PCs in ein Textfeld auf dem PC, dann tippt auch die Tastatur dieses Macs dort (und umgekehrt), wie bei zwei Bildschirmen an einem Computer. Ein Klick auf diesem Mac holt seine Tastatur zurück.";
+"Keyboard and mouse are on the phone" = "Tastatur und Maus sind auf dem Handy";
+"%@'s keyboard and mouse are on the phone" = "Tastatur und Maus von %@ sind auf dem Handy";
+"The phone: drag it next to the Mac or a PC monitor" = "Das Handy: zieh es neben den Mac oder einen PC-Bildschirm";
+"The phone (not reachable right now)" = "Das Handy (gerade nicht erreichbar)";
+"The pointer can go onto the phone too" = "Der Zeiger kann auch aufs Handy";
+"Push it into the green phone (drag it where your phone lies) and an arrow appears on the phone: click to tap, drag to swipe, scroll to scroll, right click = back, and type into the selected field. Works from the PC's mouse too, through this Mac. Needs PhoneCast's accessibility switch on the phone." = "Schieb ihn ins grüne Handy (zieh es dorthin, wo dein Handy liegt), dann erscheint ein Pfeil auf dem Handy: Klick tippt, Ziehen wischt, Scrollen scrollt, Rechtsklick = Zurück, und du tippst ins ausgewählte Feld. Geht auch mit der Maus des PCs, über diesen Mac. Braucht den Bedienungshilfen-Schalter von PhoneCast auf dem Handy.";
