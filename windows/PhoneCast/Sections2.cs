@@ -526,7 +526,8 @@ sealed class SettingsSection : Section
         pc.Controls.Add(Ui.Check(tr("Start PhoneCast when I sign in to Windows"), Autostart.Enabled, on => Autostart.Enabled = on));
         pc.Controls.Add(Ui.Row(
             Ui.Button(tr("Check for updates"), () => Updater.Check(FindForm(), quiet: false)),
-            Ui.Button(tr("Open log folder"), () => Ui.Shell(Settings.LogDir))));
+            Ui.Button(tr("Open log folder"), () => Ui.Shell(Settings.LogDir)),
+            Ui.Button(tr("Show the tour"), () => Tour.Start())));
         pc.Controls.Add(Note(tr("PhoneCast {0} · language follows Windows (English or German).", Application.ProductVersion.Split('+')[0])));
 
         var phone = new CardPanel(tr("Phone"), Glyph.Phone);

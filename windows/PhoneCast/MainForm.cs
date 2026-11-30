@@ -21,6 +21,16 @@ sealed class MainForm : Form
     };
 
     readonly NavList nav = new();
+    FlowLayoutPanel head;
+
+    /// Where a tour target sits on screen: "phone" (the header) or a sidebar row's key.
+    public Rectangle? TourTarget(string key)
+    {
+        if (key == "phone") return head.RectangleToScreen(new Rectangle(Point.Empty, new Size(nav.Width, head.Height)));
+        for (int i = 0; i < nav.Items.Count; i++)
+            if (((NavItem)nav.Items[i]).Key == key) return nav.RectangleToScreen(nav.GetItemRectangle(i));
+        return null;
+    }
     readonly Panel content = new() { Dock = DockStyle.Fill };
     readonly Label phoneName = Ui.Label("", Ui.H2), phoneState = Ui.Label("", Ui.Small, Ui.Sub);
     readonly Dictionary<string, Section> built = new();
@@ -63,7 +73,7 @@ sealed class MainForm : Form
         AllowDrop = true;
 
         var side = new Panel { Dock = DockStyle.Left, Width = LogicalToDeviceUnits(230), BackColor = Ui.Side, Padding = new Padding(LogicalToDeviceUnits(10)) };
-        var head = new FlowLayoutPanel { Dock = DockStyle.Top, FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, BackColor = Color.Transparent, Padding = new Padding(LogicalToDeviceUnits(6), LogicalToDeviceUnits(6), 0, LogicalToDeviceUnits(14)) };
+        head = new FlowLayoutPanel { Dock = DockStyle.Top, FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false, BackColor = Color.Transparent, Padding = new Padding(LogicalToDeviceUnits(6), LogicalToDeviceUnits(6), 0, LogicalToDeviceUnits(14)) };
         phoneName.MaximumSize = new Size(LogicalToDeviceUnits(200), 0);
         phoneState.MaximumSize = new Size(LogicalToDeviceUnits(200), 0);
         head.Controls.Add(phoneName);
@@ -82,6 +92,7 @@ sealed class MainForm : Form
         Store.Shared.Changed += OnChanged;
         UpdateHeader();
         ShowSection(Settings.Bool("qrPaired") || Settings.Str("pin") != null ? "overview" : "settings");
+        Tour.StartIfNew();   // first open: the walkthrough (Tour.cs)
 
         DragEnter += (_, e) => { if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Copy; };
         DragDrop += (_, e) =>

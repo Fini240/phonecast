@@ -16,6 +16,22 @@ fun tr(s: String, vararg args: Any?): String {
 }
 
 private val DE = mapOf(
+    // first-open tour (Tour.kt)
+    "Show the tour" to "Rundgang zeigen",
+    "Skip" to "Überspringen",
+    "Next" to "Weiter",
+    "Show me" to "Zeig's mir",
+    "Welcome to PhoneCast" to "Willkommen bei PhoneCast",
+    "Your phone on your Mac and PC: its screen, notifications, messages, calls, photos and files, plus your computers on the phone. Here's a quick look." to "Dein Handy auf Mac und PC: Bildschirm, Mitteilungen, Nachrichten, Anrufe, Fotos und Dateien, und deine Computer auf dem Handy. Hier ein kurzer Blick.",
+    "Your linked computers. Open a computer's screen, send it files or the clipboard, and see what still needs setting up." to "Deine verbundenen Computer. Den Bildschirm eines Computers öffnen, Dateien oder die Zwischenablage schicken und sehen, was noch eingerichtet werden muss.",
+    "Control the Mac from here: its screen, media and volume, lock it, take a screenshot, or keep it awake with the lid closed." to "Den Mac von hier steuern: Bildschirm, Medien und Lautstärke, sperren, Bildschirmfoto machen oder ihn mit geschlossenem Deckel wach halten.",
+    "The same for a Windows PC: its screen, mouse and keyboard, media, and more." to "Dasselbe für einen Windows-PC: Bildschirm, Maus und Tastatur, Medien und mehr.",
+    "The AI agent sessions on your computers: follow them and answer from the phone." to "Die KI-Agenten-Sitzungen auf deinen Computern: vom Handy aus verfolgen und beantworten.",
+    "What the computers may see and do, notification sync, quality and more." to "Was die Computer sehen und tun dürfen, Mitteilungs-Sync, Qualität und mehr.",
+    "Share and tiles" to "Teilen und Kacheln",
+    "Anywhere on the phone: Share → PhoneCast sends files and links to a computer, and the Quick Settings tiles cast the screen or the clipboard." to "Überall auf dem Handy: Teilen → PhoneCast schickt Dateien und Links an einen Computer, und die Schnelleinstellungs-Kacheln teilen den Bildschirm oder die Zwischenablage.",
+    "You're all set" to "Alles bereit",
+    "Replay this tour any time from Settings." to "Den Rundgang jederzeit in den Einstellungen nochmal ansehen.",
     // tabs & pages
     "How it works" to "So funktioniert's", "Location" to "Standort", "Permissions" to "Berechtigungen", "Allow" to "Erlauben", "Allowed" to "Erlaubt", "Sync" to "Abgleich",
     "The computer can tap and type on the phone" to "Der Computer kann auf dem Handy tippen und schreiben",

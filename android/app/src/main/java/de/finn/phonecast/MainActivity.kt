@@ -165,6 +165,10 @@ class MainActivity : Activity() {
             root.addView(bar, LinearLayout.LayoutParams(-1, -2))
         }
         setContentView(root)
+        // the first-open walkthrough (Tour.kt); a rebuild (fold/unfold, dark mode) carries a running tour over
+        val restartTour = tour?.running == true
+        tour?.dismiss()
+        tour = Tour(this, u, tabViews, ::show).also { if (restartTour) it.start() else it.startIfNew() }
         window.statusBarColor = u.bg
         window.navigationBarColor = u.barBg
         if (!u.dark) window.insetsController?.setSystemBarsAppearance(
@@ -187,6 +191,8 @@ class MainActivity : Activity() {
         }
         show(current)
     }
+
+    private var tour: Tour? = null
 
     private fun show(target: String) {
         val id = if (target in pages) target else "home"   // e.g. the old Cast tab
@@ -479,6 +485,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (tour?.running == true) { tour?.onBack(); return }
         // inside a dashboard view: back in the page first, then back to the controls
         if (current == "pc" && pcSub !in listOf("control", "windows")) { if (!dashWeb.back(pcSub)) showPc("control"); return }
         if (current == "agents" && agents?.back() == true) return
@@ -833,7 +840,8 @@ class MainActivity : Activity() {
                 u.tonal("Check for updates") {
                     updMsg.text = tr("Checking…")
                     Updates.check(this, force = true) { m -> updMsg.text = m; tick() }
-                }),
+                },
+                u.quiet("Show the tour") { tour?.start() }),
         )
     }
 
