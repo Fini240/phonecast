@@ -15,6 +15,8 @@ final class Tour: ObservableObject {
              text: "Your phone, right on this Mac: its screen, notifications, messages, calls, photos and files. Here's a quick look at the important parts."),
         Step(target: "phone", pane: .overview, title: "Your phone",
              text: "Shows whether the phone is linked, with its battery, temperature and connection. Everything works over Wi-Fi, no cable needed."),
+        Step(target: "quick", pane: .overview, title: "Quick controls",
+             text: "One click for Do Not Disturb, ringing the phone, mirroring and the clipboard, and, with a Windows PC linked, which computer your keyboard and mouse drive."),
         Step(target: Pane.overview.rawValue, pane: .overview, title: "Overview",
              text: "Phone and Mac at a glance, with quick actions: send files or the clipboard, find the phone, or continue the phone's web page here."),
         Step(target: Pane.mirror.rawValue, pane: .mirror, title: "Mirror",

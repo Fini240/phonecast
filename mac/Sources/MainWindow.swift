@@ -68,12 +68,18 @@ struct MainView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: Binding(get: { nav.section }, set: { if let s = $0 { nav.section = s } })) {
-                PhoneHeader().frame(maxWidth: .infinity, alignment: .leading).tourTarget("phone")
+                // like LinkMyMac: the app, a card for the phone, quick controls, then the pages
+                SidebarBrand()
+                SidebarPhoneCard().tourTarget("phone")
+                SidebarQuickControls().tourTarget("quick")
                 // grouped by what you do: the phone itself, talking, its files, your computers; Settings last
-                Section { rows([.overview, .mirror]) }
+                Section(tr("Navigation")) { rows([.overview, .mirror]) }
                 Section(tr("Communication")) { rows([.notifications, .messages, .calls, .contacts]) }
                 Section(tr("Files & media")) { rows([.photos, .files, .apps, .transfers]) }
                 Section(tr("Computers")) { rows(hasPc ? [.agents, .pc] : [.agents]) }
+                if store.connected, let np = store.nowPlaying {
+                    Section(tr("Now playing")) { SidebarNowPlaying(np: np).selectionDisabled() }
+                }
             }
             // Settings is pinned to the bottom-left corner of the sidebar, like in most Mac apps
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -90,8 +96,11 @@ struct MainView: View {
                 .keyboardShortcut(",", modifiers: .command)
                 .help(tr("Settings") + " (⌘,)")
                 .padding(.horizontal, 10).padding(.vertical, 10)
+                // the list scrolls underneath: a frosted backing with a hairline keeps the button readable
+                .background(.ultraThinMaterial)
+                .overlay(alignment: .top) { Divider() }
             }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 220)
+            .navigationSplitViewColumnWidth(min: 220, ideal: 240)
         } detail: {
             Group {
                 switch nav.section {
