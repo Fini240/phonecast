@@ -68,7 +68,7 @@ struct MainView: View {
     var body: some View {
         NavigationSplitView {
             List(selection: Binding(get: { nav.section }, set: { if let s = $0 { nav.section = s } })) {
-                PhoneHeader()
+                PhoneHeader().frame(maxWidth: .infinity, alignment: .leading).tourTarget("phone")
                 // grouped by what you do: the phone itself, talking, its files, your computers; Settings last
                 Section { rows([.overview, .mirror]) }
                 Section(tr("Communication")) { rows([.notifications, .messages, .calls, .contacts]) }
@@ -84,6 +84,7 @@ struct MainView: View {
                         .padding(.horizontal, 8).padding(.vertical, 6)
                         .background(nav.section == .settings ? Color.primary.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 6))
                         .contentShape(Rectangle())
+                        .tourTarget(Pane.settings.rawValue)
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(",", modifiers: .command)
@@ -113,11 +114,14 @@ struct MainView: View {
             .disclosureGroupStyle(WideDisclosureStyle())     // every "How it works" etc. opens from its whole row
             .navigationTitle(tr(nav.section.rawValue))
         }
+        .overlay { TourOverlay() }   // the first-open walkthrough (Tour.swift)
     }
 
     private func rows(_ panes: [Pane]) -> some View {
         ForEach(panes) { s in
             Label(tr(s.rawValue), systemImage: s.symbol)
+                .frame(maxWidth: .infinity, alignment: .leading)   // the tour highlights the whole row
+                .tourTarget(s.rawValue)
                 .badge(badge(s))
                 .tag(s)
         }
