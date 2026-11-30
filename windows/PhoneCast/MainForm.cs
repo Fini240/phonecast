@@ -92,7 +92,7 @@ sealed class MainForm : Form
         Store.Shared.Changed += OnChanged;
         UpdateHeader();
         ShowSection(Settings.Bool("qrPaired") || Settings.Str("pin") != null ? "overview" : "settings");
-        Tour.StartIfNew();   // first open: the walkthrough (Tour.cs)
+        SetupForm.ShowIfNew();   // first open: the setup assistant while no phone is paired, then the tour (Tour.cs)
 
         DragEnter += (_, e) => { if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Copy; };
         DragDrop += (_, e) =>

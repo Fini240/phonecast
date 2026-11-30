@@ -284,7 +284,8 @@ class MainActivity : Activity() {
             // setup checklist
             val p = hub?.let { try { it.features.perms() } catch (_: Exception) { null } }
             val steps = listOf(
-                Triple("Pair a computer", Auth.pairs(this).isNotEmpty() || hub?.connected == true) { show("settings") },
+                // straight to the scanner: the computer's setup assistant shows the code
+                Triple("Pair a computer", Auth.pairs(this).isNotEmpty() || hub?.connected == true) { Pairing.scan(this) { ok, msg -> toast(msg); if (ok) tick() } },
                 Triple("Mouse & keyboard", InputService.instance != null) { openAccessibility() },
                 Triple("Notifications", NotifListener.instance != null) { openNotificationAccess() },
                 Triple("Messages, calls, photos", p?.let { q -> listOf("sms", "calls", "contacts", "photos").all { q.optBoolean(it) } } ?: true) { requestFeatures() },

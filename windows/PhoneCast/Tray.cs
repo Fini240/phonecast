@@ -46,6 +46,7 @@ static class Tray
         m.Items.Clear();
         m.Items.Add(new ToolStripMenuItem(s.Connected ? tr("Linked with {0}", s.PhoneName) + (s.PhoneSummary != "" ? " · " + s.PhoneSummary : "") : tr("Phone not linked")) { Enabled = false });
         m.Items.Add(tr("Open PhoneCast"), null, (_, _) => MainForm.Open());
+        m.Items.Add(tr("Set up a phone…"), null, (_, _) => SetupForm.ShowIt());
         m.Items.Add(tr("Show the tour"), null, (_, _) => Tour.Start());
         m.Items.Add(tr("Mirror"), null, (_, _) => s.Link.Mirror()).Enabled = s.Connected || s.Link.MirrorConnected;
         if (s.PhoneWeb is Store.PhoneWebInfo w)

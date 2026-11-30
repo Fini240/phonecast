@@ -51,21 +51,41 @@ No developer options or USB debugging needed.
 > **Tested on one setup only:** a Galaxy Z Fold7 (Android 17) with a MacBook on Apple Silicon. Other
 > phones should work, but expect rough edges. Please open an issue if something breaks.
 
+## Get started
+
+1. **Install it on your computer** with one line (it downloads the newest version, installs it and opens it):
+   - **Mac** (Apple Silicon): open Terminal and paste
+
+         curl -fsSL https://raw.githubusercontent.com/Fini240/phonecast/main/install.sh | sh
+
+   - **Windows** (64-bit): open PowerShell and paste
+
+         irm https://raw.githubusercontent.com/Fini240/phonecast/main/install.ps1 | iex
+
+2. **Follow the setup assistant** that opens: it shows a QR code that downloads the phone app, then a second
+   one that pairs the phone (in the phone app: **Pair a computer**), and checks off the permissions as you allow
+   them on the computer and the phone.
+3. **Done.** A short tour shows the rest. Updates arrive by themselves: every app tells you when a new version
+   is out and installs it with one click.
+
 ## Install
 
-Download both files from the [latest release](https://github.com/Fini240/phonecast/releases/latest).
+The one-line installers above are the easy way. By hand, from the [latest release](https://github.com/Fini240/phonecast/releases/latest):
 
 **Mac:**
 1. Unzip `PhoneCast-mac-arm64.zip` and move `PhoneCast.app` to Applications.
-2. The app isn't notarized by Apple, so macOS will block it at first. Allow it once in Terminal:
+2. The app isn't notarized by Apple, so macOS blocks a downloaded copy at first. Allow it once in Terminal
+   (the one-line installer doesn't need this):
 
        xattr -dr com.apple.quarantine /Applications/PhoneCast.app
 
-**Windows (x64):** unzip `PhoneCast-windows-x64.zip` anywhere and start `PhoneCast.exe`. See
-[windows/README.md](windows/README.md) for the cable (USB tethering) and the Ctrl shortcuts.
+**Windows (x64):** unzip `PhoneCast-windows-x64.zip` anywhere and start `PhoneCast.exe` (if SmartScreen says
+"Windows protected your PC": More info → Run anyway). See [windows/README.md](windows/README.md) for the cable
+(USB tethering) and the Ctrl shortcuts.
 
 **Phone:**
-1. Copy `PhoneCast.apk` to the phone and open it. Android will ask you to allow installing from that app.
+1. Scan the QR code in the computer's setup assistant, or open
+   `https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast.apk` on the phone, and open the download. Android will ask you to allow installing from that app.
    If **Google Play Protect** says "App blocked to protect your device" (with only a "Got it" button):
    Android blocks apps from outside the Play Store that ask for Accessibility access, which PhoneCast
    needs for mouse and keyboard. To install anyway, open the **Play Store** → your profile picture →

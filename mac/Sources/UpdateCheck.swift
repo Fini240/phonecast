@@ -237,7 +237,7 @@ private struct UpdateView: View {
                         Button("Install and restart") { up.install() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
                     }
                     .padding(.top, 4)
-                    Text("Takes a few seconds. PhoneCast keeps its pairing and permissions, and the phone and the PC get their own update.")
+                    Text("Takes a few seconds. PhoneCast keeps its pairing and settings; the phone and the PC get their own update.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }

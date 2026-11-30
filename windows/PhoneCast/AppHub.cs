@@ -481,6 +481,12 @@ sealed unsafe partial class App : IPhoneLink
     public bool Recording => Recorder.Shared.Recording;
     public void ToggleRecording() => Post(ToggleRecord);
     void IPhoneLink.ShowPairing() => Post(ShowPairing);
+    void IPhoneLink.BeginQrPairing() => Post(() =>
+    {
+        Settings.Set("qrPaired", true);
+        qrRejected = false; hubQrRejected = false; wifiIndex = 0;
+        ConnectSaved();
+    });
     void IPhoneLink.ShowConnect() => Post(() => ShowConnect());
     string IPhoneLink.PairCode() => PairCode();
     public void ForgetPhoneKey() { Settings.Remove("phoneKey"); Post(() => { hub?.Close(); hubRetryAt = 0; }); }

@@ -527,7 +527,8 @@ sealed class SettingsSection : Section
         pc.Controls.Add(Ui.Row(
             Ui.Button(tr("Check for updates"), () => Updater.Check(FindForm(), quiet: false)),
             Ui.Button(tr("Open log folder"), () => Ui.Shell(Settings.LogDir)),
-            Ui.Button(tr("Show the tour"), () => Tour.Start())));
+            Ui.Button(tr("Show the tour"), () => Tour.Start()),
+            Ui.Button(tr("Set up a phone…"), () => SetupForm.ShowIt())));
         pc.Controls.Add(Note(tr("PhoneCast {0} · language follows Windows (English or German).", Application.ProductVersion.Split('+')[0])));
 
         var phone = new CardPanel(tr("Phone"), Glyph.Phone);

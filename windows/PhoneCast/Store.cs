@@ -20,6 +20,8 @@ interface IPhoneLink
     void SendFiles(string[] paths, string dir = null);
     void Mirror();
     void ShowPairing();
+    /// The setup assistant shows the pairing code itself: accept a phone that scans it from now on.
+    void BeginQrPairing();
     /// This PC's status for the phone (battery, CPU, stay awake…): its PC tab shows it.
     void SendStatus(JsonObject o);
     void ShowConnect();

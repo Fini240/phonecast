@@ -143,7 +143,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
         let testPane = ProcessInfo.processInfo.environment["PHONECAST_PANE"].flatMap { Pane(rawValue: $0) }  // UI testing
         let unpaired = UserDefaults.standard.string(forKey: "pin") == nil && UserDefaults.standard.string(forKey: "phoneKey") == nil
         MainWindowController.shared.show(testPane ?? (unpaired ? .settings : nil))
-        if testPane == nil { Tour.shared.startIfNew() }   // first open: the walkthrough
+        // first open: no phone paired yet → the setup assistant (it ends with the tour); else the tour once
+        if ProcessInfo.processInfo.environment["PHONECAST_SETUP"] != nil || (testPane == nil && unpaired && !UserDefaults.standard.bool(forKey: "setupSeen")) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { SetupAssistant.shared.show() }
+        } else if testPane == nil { Tour.shared.startIfNew(); SetupAssistant.shared.checkPermissionsAfterUpdate() }
         if ProcessInfo.processInfo.environment["PHONECAST_SHOW_MIRROR"] != nil { showWindow() }  // UI testing
         if let t = ProcessInfo.processInfo.environment["PHONECAST_TEST_REC"].flatMap(Double.init) {   // recorder test
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.castReady() }
@@ -302,7 +305,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
         main.items.last?.submenu?.addItem(.separator())
         main.items.last?.submenu?.addItem(shape)
         if let pc = PcStream.name, !pcMenuItems().isEmpty { sub(pc, pcMenuItems()) }
-        sub("Help", [item("Show the tour", #selector(showTour(_:)), ""), item("Keyboard shortcuts", #selector(showShortcuts(_:)), "i")])
+        sub("Help", [item("Set up a phone…", #selector(showSetup(_:)), ""), item("Show the tour", #selector(showTour(_:)), ""), item("Keyboard shortcuts", #selector(showShortcuts(_:)), "i")])
         NSApp.mainMenu = main
         refreshMenu()
     }
@@ -596,6 +599,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
     @objc func fullScreen(_ s: Any?) { window.covering ? exitCover() : enterCover() }
 
     @objc func showTour(_ s: Any?) { Tour.shared.start() }
+    @objc func showSetup(_ s: Any?) { SetupAssistant.shared.show() }
 
     @objc func showShortcuts(_ s: Any?) {
         if view.mode == .game { view.setMode(.normal) }
