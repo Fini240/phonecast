@@ -1530,6 +1530,13 @@ struct DeskSection: View {
                     Text("Off").tag(0); Text("Small corners").tag(40); Text("Large corners").tag(120)
                 }
                 Toggle("Only switch while holding Ctrl (⌃)", isOn: $desk.options.needCtrl)
+                Toggle(isOn: $desk.options.followClick) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("The keyboards type where you clicked last")
+                        Text("Click a text field on the PC with the PC's mouse and this Mac's keyboard types there too (and the other way round), like two monitors of one computer. A click on this Mac brings its keyboard back.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
                 Toggle("Dim the screens of the computer you're not using", isOn: $desk.options.dim)
                 DeskAwdlToggle()
                 DeskSpeed(title: "This Mac's mouse on the PC", value: $desk.options.pcSpeed)

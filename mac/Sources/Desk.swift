@@ -32,6 +32,7 @@ final class Desk: ObservableObject {
     }
     private var extra: String {
         (rttMs.map { " · " + tr("%d ms", $0) } ?? "") + (locked || peerLocked ? " · " + tr("pointer locked to this screen") : "")
+            + (kbdAway && state != .sending ? " · " + tr("this Mac's keyboard types on %@", peerName) : "")
     }
     /// Round trip to the PC over the desk link (pings every second), for Settings.
     private(set) var rttMs: Int?
@@ -64,6 +65,7 @@ final class Desk: ObservableObject {
         var pcScroll = 1.0, macScroll = 1.0
         var invertMac = true     // the PC's wheel on the Mac turned the other way round (natural scrolling)
         var invertPc = false     // this Mac's scrolling on the PC turned round
+        var followClick = true   // the keyboards type on the computer that was clicked last (like two monitors of one computer)
         init() {}
         // settings saved by an older version miss the newer keys: keep the defaults for those
         init(from d: Decoder) throws {
@@ -71,7 +73,7 @@ final class Desk: ObservableObject {
             func v<T: Decodable>(_ k: CodingKeys, _ def: T) -> T { (try? c.decodeIfPresent(T.self, forKey: k)) ?? def }
             delay = v(.delay, 0); doubleTap = v(.doubleTap, false); corner = v(.corner, 0); needCtrl = v(.needCtrl, false); dim = v(.dim, false)
             pcSpeed = v(.pcSpeed, 1); macSpeed = v(.macSpeed, 1); pcScroll = v(.pcScroll, 1); macScroll = v(.macScroll, 1)
-            invertMac = v(.invertMac, true); invertPc = v(.invertPc, false)
+            invertMac = v(.invertMac, true); invertPc = v(.invertPc, false); followClick = v(.followClick, true)
         }
     }
     @Published var options: Options = (UserDefaults.standard.data(forKey: "deskOptions")).flatMap { try? JSONDecoder().decode(Options.self, from: $0) } ?? Options() {
@@ -79,11 +81,15 @@ final class Desk: ObservableObject {
             guard options != oldValue else { return }
             UserDefaults.standard.set(try? JSONEncoder().encode(options), forKey: "deskOptions")
             opts = options; sendOptions()
+            if !options.followClick { keysHome() }
         }
     }
     private var opts = Options()   // the copy the tap thread reads
     /// Scroll Lock-style "keep the pointer on this screen" (⌃⌥L here, Ctrl+Alt+L on the PC).
     private(set) var locked = false, peerLocked = false
+    /// The PC's own mouse clicked on the PC last: this Mac's keyboard types there although the pointer is home
+    /// ("keyboard follows the click"). Back on a click on this Mac, or when this Mac's pointer crosses.
+    private(set) var kbdAway = false
 
     private let q = DispatchQueue(label: "phonecast.desk", qos: .userInteractive)
     /// Injection runs here, not on the main thread (SwiftUI work there made the PC's mouse stutter on the Mac).
@@ -183,6 +189,7 @@ final class Desk: ObservableObject {
     private func drop(_ why: String) {
         conn?.cancel(); conn = nil; session = nil
         pinger?.cancel(); pinger = nil; rttMs = nil
+        kbdAway = false
         let was = state
         inj.async { self.releaseAll() }
         DispatchQueue.main.async {
@@ -235,7 +242,8 @@ final class Desk: ObservableObject {
 
     // message types
     private enum M: UInt8 { case hello = 0, enter = 1, leave = 2, move = 3, button = 4, wheel = 5, key = 6, releaseAll = 7, layout = 8, screens = 9, setOrigin = 10,
-                            ping = 11, pong = 12, lock = 14, options = 15, home = 16 }
+                            ping = 11, pong = 12, lock = 14, options = 15, home = 16,
+                            focus = 17 }   // "a real click here": the other computer's keyboard should type here now
 
     // MARK: ping / heartbeat (desk queue)
 
@@ -398,6 +406,8 @@ final class Desk: ObservableObject {
             let ms = Int((DispatchTime.now().uptimeNanoseconds &- Self.readU64(b, 1)) / 1_000_000)
             // the readout only refreshes the UI when it really moved (not every second)
             if rttMs == nil || abs(ms - rttMs!) >= 5 { rttMs = ms; changed() } else { rttMs = ms }
+        case .focus:   // the PC's own mouse clicked on the PC: this Mac's keyboard follows (pointer stays here)
+            if state != .sending, opts.followClick, !kbdAway { kbdAway = true; dlog("desk: keyboard -> \(peerName) (clicked there)"); changed() }
         case .lock where b.count >= 2:
             peerLocked = b[1] == 1; changed()
         case .home:   // the PC took its keyboard and mouse back (its jump hotkey)
@@ -416,6 +426,7 @@ final class Desk: ObservableObject {
             guard state == .sending else { return }
             dlog("desk: pointer back from \(peerName)")
             state = .local
+            keysHome()
             let at = onMac(fromPlane(CGPoint(x: Self.readI32(b, 1), y: Self.readI32(b, 5))))
             DispatchQueue.main.async { self.unpin(at: at); self.dimScreens(false) }
             changed()
@@ -436,10 +447,13 @@ final class Desk: ObservableObject {
         case .move where state == .receiving && b.count >= 5:
             noteMove(b)
             injectMove(dx: Double(Self.readI16(m, 1)), dy: Double(Self.readI16(m, 3)))   // the PC applied macSpeed
-        case .button where state == .receiving && b.count >= 3: injectButton(Int(b[1]), down: b[2] == 1)
+        case .button where state == .receiving && b.count >= 3:
+            if b[2] == 1 { keysHome() }   // the PC's pointer clicked here: this Mac's keyboard types here too
+            injectButton(Int(b[1]), down: b[2] == 1)
         case .wheel where state == .receiving && b.count >= 5:
             injectWheel(dx: Self.readI16(m, 1), dy: Self.readI16(m, 3))   // the PC applied macScroll
-        case .key where b.count >= 4: if state == .receiving { injectKey(hid: Int(b[1]) << 8 | Int(b[2]), down: b[3] == 1) }
+        // not only while the PC's pointer is here: its keyboard also follows a click on this Mac
+        case .key where b.count >= 4: injectKey(hid: Int(b[1]) << 8 | Int(b[2]), down: b[3] == 1)
         case .releaseAll: releaseAll()
         default: break
         }
@@ -506,7 +520,10 @@ final class Desk: ObservableObject {
         }
         let st = tapState
         if st == .sending { forward(type, ev); return nil }
-        if st == .local, conn != nil, type == .mouseMoved || type == .leftMouseDragged || type == .rightMouseDragged || type == .otherMouseDragged {
+        if conn != nil, type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown { clickedHere() }
+        if kbdAway, conn != nil, type == .keyDown || type == .keyUp || type == .flagsChanged { forward(type, ev); return nil }
+        // also while the PC's pointer is here: this Mac's own mouse can still push over to the PC
+        if st == .local || st == .receiving, conn != nil, type == .mouseMoved || type == .leftMouseDragged || type == .rightMouseDragged || type == .otherMouseDragged {
             let dx = ev.getDoubleValueField(.mouseEventDeltaX), dy = ev.getDoubleValueField(.mouseEventDeltaY)
             let p = ev.location
             // just came back: only cross again once the pointer has been away from where it came in
@@ -538,6 +555,20 @@ final class Desk: ObservableObject {
         return (p.x - r.minX < c || r.maxX - p.x < c) && (p.y - r.minY < c || r.maxY - p.y < c)
     }
 
+    /// This Mac's own mouse clicked here (tap thread): this keyboard types here again, and the PC's comes over.
+    private func clickedHere() {
+        keysHome()
+        if opts.followClick { send(Data([M.focus.rawValue])) }
+    }
+    /// This Mac's keyboard back on this Mac (anything still held on the PC is let go).
+    private func keysHome() {
+        guard kbdAway else { return }
+        kbdAway = false
+        sendHeldKeysUp()
+        dlog("desk: keyboard back on this Mac")
+        changed()
+    }
+
     private var gate = EdgeGate()        // tap thread: this Mac's pointer to the PC
     private var gateBack = EdgeGate()    // injection queue: the PC's pointer back to the PC
     private var backArmed = true, backFrom = CGPoint.zero
@@ -557,6 +588,7 @@ final class Desk: ObservableObject {
             beginSending(at: CGPoint(x: sc.midX, y: sc.midY))
         case .sending:
             state = .local
+            keysHome()
             send(Data([M.home.rawValue]))
             let main = macRects.first ?? macUnion
             unpin(at: CGPoint(x: main.midX, y: main.midY)); dimScreens(false)
@@ -571,7 +603,10 @@ final class Desk: ObservableObject {
     }
 
     private func beginSending(at entry: CGPoint) {
-        guard state == .local else { return }
+        guard state == .local || state == .receiving else { return }
+        // the PC's pointer was here and this Mac's own mouse pushed over: the PC's pointer stays on the PC
+        if state == .receiving { inj.async { self.releaseAll() } }
+        kbdAway = false
         state = .sending
         remX = 0; remY = 0
         dimScreens(opts.dim)

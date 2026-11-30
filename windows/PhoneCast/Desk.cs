@@ -33,13 +33,17 @@ sealed class Desk
         St.Sending => tr("Keyboard and mouse are on {0}", MacName) + Extra,
         _ => tr("{0}'s keyboard and mouse are on this PC", MacName) + Extra,
     };
-    string Extra => (RttMs is int ms ? " · " + tr("{0} ms", ms) : "") + (Locked || PeerLocked ? " · " + tr("pointer locked to this screen") : "");
+    string Extra => (RttMs is int ms ? " · " + tr("{0} ms", ms) : "") + (Locked || PeerLocked ? " · " + tr("pointer locked to this screen") : "")
+        + (KbdAway && State != St.Sending ? " · " + tr("this PC's keyboard types on {0}", MacName) : "");
     /// Round trip to the Mac (pings every second).
     public volatile object RttMs;
     /// Ctrl+Alt+L here / ⌃⌥L on the Mac: keep the pointer on the screen it's on.
     public volatile bool Locked, PeerLocked;
+    /// The Mac's own mouse clicked on the Mac last: this PC's keyboard types there although the pointer is home
+    /// ("keyboard follows the click"). Back on a click on this PC, or when this PC's pointer crosses.
+    public volatile bool KbdAway;
     /// Switching rules and speeds, set on the Mac (M.options), the same both ways.
-    public sealed class Opts { public int delay; public bool doubleTap; public int corner; public bool needCtrl, dim; public double pcSpeed = 1, macSpeed = 1, pcScroll = 1, macScroll = 1; public bool invertMac = true; }
+    public sealed class Opts { public int delay; public bool doubleTap; public int corner; public bool needCtrl, dim; public double pcSpeed = 1, macSpeed = 1, pcScroll = 1, macScroll = 1; public bool invertMac = true, followClick = true; }
     public volatile Opts O = new();
 
     byte[] key;
@@ -162,6 +166,7 @@ sealed class Desk
         try { tcp?.Close(); } catch { }
         tcp = null; ns = null; aes?.Dispose(); aes = null;
         if (was == St.Sending || was == St.Receiving) ReleaseAll();
+        KbdAway = false;
         if (State != St.Off) State = Enabled ? St.Waiting : St.Off;
         if (was != St.Waiting && was != St.Off) { App.Log("desk: disconnected"); Changed(); }
     }
@@ -230,7 +235,8 @@ sealed class Desk
 
     // message types (same as Desk.swift)
     const byte Hello = 0, Enter = 1, Leave = 2, Move = 3, Button = 4, Wheel = 5, Key = 6, ReleaseAllMsg = 7, Layout = 8, Screens = 9, SetOrigin = 10,
-        Ping = 11, Pong = 12, LockMsg = 14, Options = 15, Home = 16;
+        Ping = 11, Pong = 12, LockMsg = 14, Options = 15, Home = 16,
+        Focus = 17;   // "a real click here": the other computer's keyboard should type here now
 
     // moves from the Mac: how evenly they arrive (logged every 5 s while they flow)
     int statN, statLate50; long statLate, statLast, statSince; long? minSkew;
@@ -337,6 +343,9 @@ sealed class Desk
                     break;
                 }
             case LockMsg when m.Length >= 2: PeerLocked = m[1] == 1; Changed(); break;
+            case Focus:   // the Mac's own mouse clicked on the Mac: this PC's keyboard follows (the pointer stays here)
+                if (State != St.Sending && O.followClick && !KbdAway) { KbdAway = true; App.Log("desk: keyboard -> the Mac (clicked there)"); Changed(); }
+                break;
             case Options:
                 try
                 {
@@ -345,7 +354,8 @@ sealed class Desk
                     O = new Opts { delay = (int?)j["delay"] ?? 0, doubleTap = (bool?)j["doubleTap"] ?? false, corner = (int?)j["corner"] ?? 0,
                         needCtrl = (bool?)j["needCtrl"] ?? false, dim = (bool?)j["dim"] ?? false,
                         pcSpeed = D("pcSpeed"), macSpeed = D("macSpeed"), pcScroll = D("pcScroll"), macScroll = D("macScroll"),
-                        invertMac = (bool?)j["invertMac"] ?? true };
+                        invertMac = (bool?)j["invertMac"] ?? true, followClick = (bool?)j["followClick"] ?? true };
+                    if (!O.followClick) KeysHome();
                     if (State != St.Sending) Dim(false);
                 } catch (Exception e) { App.Log("desk: bad options " + e.Message); }
                 break;
@@ -379,15 +389,20 @@ sealed class Desk
                     if (State != St.Sending) break;
                     App.Log("desk: pointer back from the Mac");
                     State = St.Local;
+                    KeysHome();
                     Capture.Release(OnPc(new System.Drawing.Point(ReadI32(m, 1), ReadI32(m, 5))));
                     Dim(false);
                     Changed();
                     break;
                 }
             case Move when State == St.Receiving && m.Length >= 5: NoteMove(m); InjectMove(ReadI16(m, 1), ReadI16(m, 3)); break;
-            case Button when State == St.Receiving && m.Length >= 3: Inject.Button(m[1], m[2] == 1); break;
+            case Button when State == St.Receiving && m.Length >= 3:
+                if (m[2] == 1) KeysHome();   // the Mac's pointer clicked here: this PC's keyboard types here too
+                Inject.Button(m[1], m[2] == 1);
+                break;
             case Wheel when State == St.Receiving && m.Length >= 5: Inject.Wheel(ReadI16(m, 1), ReadI16(m, 3)); break;   // the Mac applies its scroll speed
-            case Key when State == St.Receiving && m.Length >= 4:
+            // not only while the Mac's pointer is here: its keyboard also follows a click on this PC
+            case Key when m.Length >= 4:
                 {
                     int hid = m[1] << 8 | m[2];
                     if (swap) hid = hid switch { 0xE0 => 0xE3, 0xE3 => 0xE0, 0xE4 => 0xE7, 0xE7 => 0xE4, _ => hid };
@@ -476,6 +491,7 @@ sealed class Desk
                 break;
             case St.Sending:
                 State = St.Local;
+                KeysHome();
                 Send(Home);
                 var b = Screen.PrimaryScreen.Bounds;
                 Capture.Release(new System.Drawing.Point(b.Left + b.Width / 2, b.Top + b.Height / 2));
@@ -520,10 +536,30 @@ sealed class Desk
 
     void ReleaseAll() => Inject.ReleaseAll();
 
+    /// This PC's own mouse clicked here (hook thread): this keyboard types here again, and the Mac's comes over.
+    void ClickedHere()
+    {
+        KeysHome();
+        if (O.followClick) Send(Focus);
+    }
+    /// This PC's keyboard back on this PC (anything still held on the Mac is let go).
+    void KeysHome()
+    {
+        if (!KbdAway) return;
+        KbdAway = false;
+        Capture.ClearHeld();
+        Send(ReleaseAllMsg);
+        App.Log("desk: keyboard back on this PC");
+        Changed();
+    }
+
     // ---------- capture (hook thread): this PC's keyboard and mouse to the Mac ----------
 
     void BeginSending(System.Drawing.Point entry)
     {
+        // the Mac's pointer was here and this PC's own mouse pushed over: the Mac's pointer stays on the Mac
+        if (State == St.Receiving) ReleaseAll();
+        KbdAway = false;
         State = St.Sending;
         Dim(O.dim);
         App.Log("desk: pointer -> the Mac");
@@ -565,6 +601,7 @@ sealed class Desk
         }
 
         static bool Ours(IntPtr extra) => extra == Inject.Mark;
+        public static void ClearHeld() { lock (held) held.Clear(); }
 
         static IntPtr MouseHook(int code, IntPtr w, IntPtr l)
         {
@@ -572,7 +609,9 @@ sealed class Desk
             {
                 var m = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(l);
                 int msg = (int)w;
-                if (!Ours(m.dwExtraInfo) && Shared.State == St.Local && msg == 0x0200) EdgeCheck(m.x, m.y);
+                // also while the Mac's pointer is here: this PC's own mouse can still push over to the Mac
+                if (!Ours(m.dwExtraInfo) && Shared.State is St.Local or St.Receiving && msg == 0x0200) EdgeCheck(m.x, m.y);
+                if (!Ours(m.dwExtraInfo) && Shared.State != St.Sending && Shared.ns != null && msg is 0x0201 or 0x0204 or 0x0207 or 0x020B) Shared.ClickedHere();
                 if (!Ours(m.dwExtraInfo) && Shared.State == St.Sending)
                 {
                     switch (msg)
@@ -624,7 +663,7 @@ sealed class Desk
                     if (k.vkCode == 0x4C) Shared.ToggleLock(); else Shared.Jump();
                     return (IntPtr)1;
                 }
-                if (!Ours(k.dwExtraInfo) && Shared.State == St.Sending)
+                if (!Ours(k.dwExtraInfo) && (Shared.State == St.Sending || (Shared.KbdAway && Shared.ns != null)))
                 {
                     bool down = isDown;
                     int sc = (int)k.scanCode | ((k.flags & 1) != 0 ? 0xE000 : 0);
