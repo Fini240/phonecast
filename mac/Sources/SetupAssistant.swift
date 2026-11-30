@@ -55,6 +55,7 @@ private struct SetupView: View {
     let close: () -> Void
     let done: () -> Void
     @State private var step = UserDefaults.standard.integer(forKey: "setupStartStep")
+    @State private var login = Hub.loginEnabled
     @State private var axOK = AXIsProcessTrusted()
     @State private var screenOK = CGPreflightScreenCaptureAccess()
     @State private var notifOK = NativeNotify.shared.allowed
@@ -249,6 +250,8 @@ private struct SetupView: View {
             Text("You're all set").font(.system(size: 26, weight: .bold))
             Text("PhoneCast keeps running in the menu bar. Want a quick look at what it can do?")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 420)
+            Toggle("Open PhoneCast automatically when I log in", isOn: Binding(get: { login }, set: { Hub.loginEnabled = $0; login = Hub.loginEnabled }))
+                .toggleStyle(.switch).padding(.top, 4)
             Button("Close") { close() }.buttonStyle(.plain).foregroundStyle(.secondary).padding(.top, 6)
         }
         .frame(maxWidth: .infinity)

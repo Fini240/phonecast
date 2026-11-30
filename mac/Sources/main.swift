@@ -75,6 +75,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
     private let resolutions: [(String, Int)] = [("Match this Mac (sharpest)", 0), ("1440p", 1440), ("1080p", 1080), ("720p (fastest)", 720)]
     private let bitrates = [8, 16, 24, 40]
 
+    /// Opened by macOS at login (the login item): stay in the menu bar, no window.
+    private var launchedAtLogin = false
+    func applicationWillFinishLaunching(_ n: Notification) {
+        let ev = NSAppleEventManager.shared().currentAppleEvent
+        launchedAtLogin = ev?.eventID == kAEOpenApplication
+            && ev?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
     func applicationDidFinishLaunching(_ n: Notification) {
         // PHONECAST_RENDER_DESK=/path.png (tests): draw the keyboard & mouse layout editor to a picture and quit
         if let out = ProcessInfo.processInfo.environment["PHONECAST_RENDER_DESK"] {
@@ -86,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
             exit(0)
         }
         buildMenu()
+        Hub.defaultLoginOnce()
         window = PhoneWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 860),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.contentView = container
@@ -142,11 +151,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
         // phone starts sharing (hub CAST_READY) or from "Mirror phone".
         let testPane = ProcessInfo.processInfo.environment["PHONECAST_PANE"].flatMap { Pane(rawValue: $0) }  // UI testing
         let unpaired = UserDefaults.standard.string(forKey: "pin") == nil && UserDefaults.standard.string(forKey: "phoneKey") == nil
-        MainWindowController.shared.show(testPane ?? (unpaired ? .settings : nil))
+        let quiet = launchedAtLogin && !unpaired && testPane == nil   // at login: menu bar only
+        if !quiet { MainWindowController.shared.show(testPane ?? (unpaired ? .settings : nil)) }
         // first open: no phone paired yet → the setup assistant (it ends with the tour); else the tour once
         if ProcessInfo.processInfo.environment["PHONECAST_SETUP"] != nil || (testPane == nil && unpaired && !UserDefaults.standard.bool(forKey: "setupSeen")) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { SetupAssistant.shared.show() }
-        } else if testPane == nil { Tour.shared.startIfNew(); SetupAssistant.shared.checkPermissionsAfterUpdate() }
+        } else if testPane == nil && !quiet { Tour.shared.startIfNew(); SetupAssistant.shared.checkPermissionsAfterUpdate() }
         if ProcessInfo.processInfo.environment["PHONECAST_SHOW_MIRROR"] != nil { showWindow() }  // UI testing
         if let t = ProcessInfo.processInfo.environment["PHONECAST_TEST_REC"].flatMap(Double.init) {   // recorder test
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.castReady() }
@@ -159,7 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
         if Self.noUSB == false, UsbBridge.shared.phonePresent(), UserDefaults.standard.string(forKey: "pin") != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.connectSaved() }  // cable: mirror right away
         }
-        NSApp.activate(ignoringOtherApps: true)
+        if !quiet { NSApp.activate(ignoringOtherApps: true) }
     }
 
     // The menu-bar link (notifications, files, monitor) keeps running without the mirror window.

@@ -194,8 +194,10 @@ sealed class SetupForm : Form
         var h = Text_(tr("You're all set"), new Font("Segoe UI", 20f, FontStyle.Bold), Ui.Text, t.Bottom + D(8)); h.Left = ((PageW + page.Padding.Horizontal) - h.PreferredWidth) / 2;
         var s = Text_(tr("PhoneCast keeps running in the tray (next to the clock). Want a quick look at what it can do?"), Ui.Body, Ui.Sub, h.Bottom + D(10), D(440));
         s.TextAlign = ContentAlignment.TopCenter; s.Left = ((PageW + page.Padding.Horizontal) - s.Width) / 2;
+        var auto = Add(Ui.Check(tr("Start PhoneCast automatically when I sign in to Windows"), Autostart.Enabled, on => Autostart.Enabled = on));
+        auto.Location = new Point(((PageW + page.Padding.Horizontal) - auto.PreferredSize.Width) / 2, s.Bottom + D(14));
         var close = Add(new LinkLabel { Text = tr("Close"), AutoSize = true, LinkColor = Ui.Sub, LinkBehavior = LinkBehavior.NeverUnderline });
-        close.Location = new Point(((PageW + page.Padding.Horizontal) - close.PreferredWidth) / 2, s.Bottom + D(16));
+        close.Location = new Point(((PageW + page.Padding.Horizontal) - close.PreferredWidth) / 2, auto.Bottom + D(16));
         close.Click += (_, _) => Finish(false);
     }
 

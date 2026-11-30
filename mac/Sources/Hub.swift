@@ -965,6 +965,15 @@ final class Hub: NSObject, NSMenuDelegate {
         onCastReady?()
     }
 
+    /// Autostart is on by default: switched on once (new installs and updates from before 0.11.13);
+    /// after that only the Settings toggle changes it.
+    static func defaultLoginOnce() {
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: "loginDefaulted") else { return }
+        d.set(true, forKey: "loginDefaulted")
+        if !loginEnabled { loginEnabled = true }
+    }
+
     static var loginEnabled: Bool {
         get { SMAppService.mainApp.status == .enabled }
         set {

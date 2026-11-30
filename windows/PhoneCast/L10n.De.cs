@@ -403,6 +403,7 @@ static partial class L10n
         ["Show the phone's notifications and messages on other devices in my network"] = "Mitteilungen und Nachrichten des Handys auf anderen Geräten in meinem Netzwerk zeigen",
         ["Shown once the phone is connected."] = "Erscheint, sobald das Handy verbunden ist.",
         ["Shows the phone's screen in its own window, with sound. Control it with the mouse, keyboard or a game controller. The phone asks once to share its screen."] = "Zeigt den Bildschirm des Handys in einem eigenen Fenster, mit Ton. Steuere es mit Maus, Tastatur oder einem Controller. Das Handy fragt einmal, ob es den Bildschirm teilen darf.",
+        ["Start PhoneCast automatically when I sign in to Windows"] = "PhoneCast automatisch starten, wenn ich mich bei Windows anmelde",
         ["Start PhoneCast when I sign in to Windows"] = "PhoneCast starten, wenn ich mich bei Windows anmelde",
         ["Stay awake"] = "Wach bleiben",
         ["Stay awake: {0}"] = "Wach bleiben: {0}",

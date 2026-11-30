@@ -593,6 +593,19 @@ sealed class SettingsSection : Section
 static class Autostart
 {
     const string Key = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    /// On by default: switched on once (new installs and updates from before 0.11.13); after that only the
+    /// Settings checkbox changes it. Also repoints the entry if PhoneCast.exe moved.
+    public static void DefaultOnce()
+    {
+        if (!Settings.Bool("autostartDefaulted")) { Settings.Set("autostartDefaulted", true); Enabled = true; return; }
+        try
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Key);
+            if (k?.GetValue("PhoneCast") is string v && !v.Contains(Environment.ProcessPath ?? "", StringComparison.OrdinalIgnoreCase)) Enabled = true;
+        }
+        catch { }
+    }
     public static bool Enabled
     {
         get

@@ -133,6 +133,7 @@ sealed unsafe partial class App
             Single.Listen();
             PhoneWeb.Apply();
             Single.InstallSendTo();
+            Autostart.DefaultOnce();
             if (!StartInTray) MainForm.Open(Environment.GetEnvironmentVariable("PHONECAST_PANE"));   // PHONECAST_PANE=settings (tests)
             // started by "Send to" while PhoneCast wasn't running: send once the phone is linked
             if (StartArgs.Contains("--send")) SendWhenLinked(StartArgs, 0);
