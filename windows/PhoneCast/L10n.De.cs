@@ -130,7 +130,7 @@ static partial class L10n
         ["&Link"] = "&Verbindung",
         ["&Quality"] = "&Qualität",
         ["&View"] = "&Ansicht",
-        ["1 h"] = "1 Std.",
+        ["1 h"] = "1 Std.", ["2 h"] = "2 Std.",
         ["1 hour"] = "1 Stunde",
         ["16:9"] = "16:9",
         ["2 hours"] = "2 Stunden",

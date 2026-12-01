@@ -329,6 +329,7 @@
 "8 hours" = "8 Stunden";
 "Turn off on battery below" = "Ausschalten im Akkubetrieb unter";
 "Remove the permission" = "Berechtigung entfernen";
+"The first time, macOS asks for your password once." = "Beim ersten Mal fragt macOS einmal nach deinem Passwort.";
 "The Mac sleeps normally again" = "Der Mac schläft wieder normal";
 "The time you set is up." = "Die eingestellte Zeit ist um.";
 "The battery is down to %d %%." = "Der Akku ist bei %d %%.";

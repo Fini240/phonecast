@@ -93,7 +93,8 @@ sealed class OverviewSection : Section
         awakeCard = new CardPanel(tr("Stay awake"), Glyph.Power);
         awakeCard.Controls.Add(awakeText);
         awakeButtons = Ui.Row(
-            Ui.Button(tr("1 h"), () => KeepAwake.Shared.Enable(60)), Ui.Button(tr("8 h"), () => KeepAwake.Shared.Enable(480)),
+            Ui.Button(tr("1 h"), () => KeepAwake.Shared.Enable(60)), Ui.Button(tr("2 h"), () => KeepAwake.Shared.Enable(120)),
+            Ui.Button(tr("8 h"), () => KeepAwake.Shared.Enable(480)),
             Ui.Button(tr("Until off"), () => KeepAwake.Shared.Enable(0)), Ui.Button(tr("Off"), () => KeepAwake.Shared.Disable(null)));
         awakeCard.Controls.Add(awakeButtons);
 

@@ -265,6 +265,7 @@ struct OverviewView: View {
                             Row("Heat", m["thermal"] as? String ?? "—")
                             Row("Mac screen on the phone", store.phoneControlsMac ? "in use" : "not in use")
                         }
+                        LidAwakeCard()
                         Panel(title: "Devices", symbol: "point.3.connected.trianglepath.dotted") {
                             ForEach(store.devices) { d in
                                 HStack {
@@ -1472,6 +1473,25 @@ struct SettingsIndex: View {
             .padding(10)
         }
         .frame(width: 190)
+    }
+}
+
+/// Overview card: stay awake with lid closed, right on the main page (same buttons as the phone's Mac tab).
+struct LidAwakeCard: View {
+    @ObservedObject private var la = LidAwake.shared
+    var body: some View {
+        Panel(title: "Stay awake with lid closed", symbol: la.on ? "cup.and.saucer.fill" : "moon.zzz") {
+            Text(la.summary).font(.callout).foregroundStyle(la.on ? Color.orange : Color.secondary)
+            HStack {
+                Button("1 hour") { la.enable(minutes: 60) }
+                Button("2 hours") { la.enable(minutes: 120) }
+                Button("8 hours") { la.enable(minutes: 480) }
+                Button("Until I turn it off") { la.enable(minutes: 0) }
+                if la.on { Button("Turn off") { la.disable() } }
+            }.controlSize(.small)
+            if !la.lastNote.isEmpty { Text(la.lastNote).font(.caption).foregroundStyle(.secondary) }
+            if !la.ready { Text("The first time, macOS asks for your password once.").font(.caption).foregroundStyle(.tertiary) }
+        }
     }
 }
 
