@@ -550,18 +550,15 @@ class MainActivity : Activity() {
             val strata = st?.optJSONArray("strata_models")
             val strataList = (0 until (strata?.length() ?: 0)).map { strata!!.getJSONObject(it) }
             ai.set(st?.let { s ->
-                val models = s.optJSONArray("ollama")
-                val names = (0 until (models?.length() ?: 0)).joinToString(", ") { models!!.getJSONObject(it).optString("name") }
                 val active = eng?.optString("active")?.takeIf { it.isNotEmpty() && it != "null" }
                 val label = strataList.firstOrNull { it.optString("id") == eng?.optString("model") }?.optString("label")
                 buildList {
                     add(Ui.Row("Engine", when {
-                        active == null -> if (Dashboard.os == "windows") tr("Windows (no switch)") else "—"
+                        active == null -> if (Dashboard.os == "windows") tr("Windows (no switch)") else tr("Off")
                         active == "strata" -> listOfNotNull("Strata", label, eng.optString("state").takeIf { it.isNotEmpty() && it != "null" && it != "ready" }).joinToString(" · ")
                         active == "h3" -> tr("Making a video")
                         else -> active.replaceFirstChar { it.uppercase() }
                     }))
-                    add(Ui.Row("Loaded", names.ifEmpty { "nothing" }))
                     s.optJSONObject("boot")?.let { b ->
                         val ph = b.optString("phase")
                         val to = b.optString("target").takeIf { it.isNotEmpty() && it != "null" }
@@ -569,12 +566,12 @@ class MainActivity : Activity() {
                     }
                 }
             } ?: emptyList())
-            // engine buttons: Ollama plus each installed Strata model (rebuilt only when that list changes)
+            // engine buttons: Off plus each installed Strata model (rebuilt only when that list changes)
             val sig = strataList.joinToString { it.optString("id") } + "|" + (eng?.optString("active") ?: "") + (eng?.optString("model") ?: "")
             if (sig != enginesSig) {
                 enginesSig = sig
                 engines.removeAllViews()
-                val items = mutableListOf<Pair<String, () -> Unit>>("Ollama" to { act("engine", j("engine" to "ollama")) })
+                val items = mutableListOf<Pair<String, () -> Unit>>(tr("Off") to { act("engine", j("engine" to "off")) })
                 if (strataList.isEmpty()) items += "Strata" to { act("engine", j("engine" to "strata")) }
                 strataList.forEach { m -> items += m.optString("label", "Strata") to { act("engine", j("engine" to "strata", "model" to m.optString("id"))) } }
                 engines.addView(u.grid(2, *items.toTypedArray()))

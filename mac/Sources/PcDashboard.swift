@@ -231,15 +231,13 @@ struct PcControlView: View {
 
     private var aiPanel: some View {
         Panel(title: "AI", symbol: "sparkles") {
-            let models = d.stats["ollama"] as? [[String: Any]] ?? []
-            if models.isEmpty { Row("Loaded models", "none") }
-            ForEach(models.indices, id: \.self) { i in
-                let m = models[i]
-                Row(m["name"] as? String ?? "model", gb(m["size_vram"] ?? m["size"]))
-            }
+            let eng = d.stats["engine"] as? [String: Any]
+            Row("Running", (eng?["active"] as? String) == "strata" ? "Strata · \(eng?["state"] as? String ?? "")"
+                : (eng?["active"] as? String) == "h3" ? "Video (H3)" : "nothing (GPU free)")
             HStack {
                 Text("Engine").foregroundStyle(.secondary)
-                Button("Ollama") { d.post("engine", ["engine": "ollama"], label: "Switching to Ollama") }
+                Button("Off") { d.post("engine", ["engine": "off"], label: "Stopping Strata") }
+                    .help("Stops Strata and frees the GPU; the PC can sleep again")
                 if d.strataModels.isEmpty {
                     Button("Strata") { d.post("engine", ["engine": "strata"], label: "Switching to Strata") }
                 }
