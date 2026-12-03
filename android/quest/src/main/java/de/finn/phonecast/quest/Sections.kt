@@ -33,11 +33,13 @@ enum class Sec(val key: String, val glyph: String, val label: String) {
 }
 
 /** Opens [i] as its own panel next to this one (Horizon OS: launch adjacent, new task). */
-fun Activity.openPanel(i: Intent) = startActivity(i.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK))
+/** One panel per thing ([key]): opening it again brings the existing panel forward instead of a duplicate. */
+fun Activity.openPanel(i: Intent, key: String) = startActivity(i.setData(Uri.parse("phonecast-panel://$key"))
+    .addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT or Intent.FLAG_ACTIVITY_NEW_DOCUMENT))
 
-fun Activity.openMirror() = openPanel(Intent(this, MirrorActivity::class.java))
-fun Activity.openScreen(os: String) = openPanel(Intent(this, ScreenActivity::class.java).putExtra(ScreenActivity.EXTRA_OS, os))
-fun Activity.openSection(s: Sec) = openPanel(Intent(this, SectionActivity::class.java).putExtra("section", s.key))
+fun Activity.openMirror() = openPanel(Intent(this, MirrorActivity::class.java), "phone")
+fun Activity.openScreen(os: String) = openPanel(Intent(this, ScreenActivity::class.java).putExtra(ScreenActivity.EXTRA_OS, os), "screen/$os")
+fun Activity.openSection(s: Sec) = openPanel(Intent(this, SectionActivity::class.java).putExtra("section", s.key), "section/${s.key}")
 
 /** Builds the section views. [pick] asks the activity for files (ACTION_OPEN_DOCUMENT) and hands back the uris. */
 class Sections(private val a: Activity, private val u: Ui, private val pick: ((List<Uri>) -> Unit) -> Unit) {

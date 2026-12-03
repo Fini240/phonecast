@@ -38,10 +38,21 @@ open class MainActivity : Activity() {
         sections = Sections(this, u) { cb -> picked = cb; startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 7) }
         setContentView(layout())
         show(Sec.of(intent.getStringExtra("section") ?: b?.getString("section")))
+        if (b == null) openFrom(intent)
         Updates.check(this, manual = false)
     }
 
-    override fun onNewIntent(i: Intent) { super.onNewIntent(i); i.getStringExtra("section")?.let { show(Sec.of(it)) } }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); i.getStringExtra("section")?.let { show(Sec.of(it)) }; openFrom(i) }
+
+    /** Extra "open" = phone | mac | windows | workspace: opens that panel right away (shortcuts, adb). */
+    private fun openFrom(i: Intent) {
+        when (i.getStringExtra("open")) {
+            "phone" -> openMirror()
+            "mac", "windows" -> openScreen(i.getStringExtra("open")!!)
+            "workspace" -> sections.workspace()
+        }
+        i.removeExtra("open")
+    }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putString("section", current.key) }
 
     protected open fun layout(): View {

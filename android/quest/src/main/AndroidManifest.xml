@@ -37,7 +37,7 @@
             android:name=".MirrorActivity"
             android:exported="false"
             android:label="Phone screen"
-            android:documentLaunchMode="always"
+            android:documentLaunchMode="intoExisting"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation">
             <layout android:defaultWidth="760dp" android:defaultHeight="960dp" android:minWidth="320dp" android:minHeight="500dp" />
         </activity>
@@ -47,7 +47,7 @@
             android:name=".ScreenActivity"
             android:exported="false"
             android:label="Computer screen"
-            android:documentLaunchMode="always"
+            android:documentLaunchMode="intoExisting"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation">
             <layout android:defaultWidth="1600dp" android:defaultHeight="960dp" android:minWidth="640dp" android:minHeight="500dp" />
@@ -57,7 +57,7 @@
         <activity
             android:name=".SectionActivity"
             android:exported="false"
-            android:documentLaunchMode="always"
+            android:documentLaunchMode="intoExisting"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation">
             <layout android:defaultWidth="560dp" android:defaultHeight="860dp" android:minWidth="400dp" android:minHeight="500dp" />
         </activity>

@@ -379,8 +379,12 @@ because the phone can't see a code shown inside the headset.
 The phone encodes its screen once for all viewers, so opening the phone's screen on the Quest while a Mac also shows it
 switches both to the size the last one asked for.
 
-Tested on the Android emulator (and a phone emulator) only so far, not yet on a real headset: panel sizes, hand
-tracking and the in-app update on Horizon OS are untested, and the PC's screen was only tested with the Mac's protocol.
+Tested on a Quest 3 (Horizon OS, Android 14): the Mac's screen in the headset is typically one or two frames
+(16–30 ms) behind the real Mac screen seen through passthrough, with rare spikes to ~100 ms; the phone's screen runs
+at up to 60 fps. Horizon shows a limited number of panels side by side (three here): opening another hides one, and a
+hidden PhoneCast panel pauses its picture until you bring it back. Opening a panel that is already open brings it
+forward instead of making a second one. Untested so far: hand-tracking multi-touch, the in-app update on Horizon OS,
+and the PC's screen (only the Mac's).
 
 The Quest is a viewer: it takes no part in the shared keyboard & mouse between the Mac and the PC, and the phone's
 Home shows it with just Send files and Clipboard.
