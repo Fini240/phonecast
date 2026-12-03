@@ -15,6 +15,10 @@ enum HT {
     static let castReady: UInt8 = 40, castStopped: UInt8 = 41, castRequest: UInt8 = 42
     static let screenStart: UInt8 = 50, screenStop: UInt8 = 51, screenFormat: UInt8 = 52, screenConfig: UInt8 = 53
     static let screenFrame: UInt8 = 54, screenKey: UInt8 = 55, screenDenied: UInt8 = 56
+    static let screenCursor: UInt8 = 57, screenCursorImg: UInt8 = 58   // to a viewer that draws the pointer itself (a headset)
+    // a Meta Quest's view, through the phone (HeadsetWindow.swift)
+    static let viewStart: UInt8 = 90, viewStop: UInt8 = 91, viewFormat: UInt8 = 92, viewConfig: UInt8 = 93
+    static let viewFrame: UInt8 = 94, viewKey: UInt8 = 95
     static let input: UInt8 = 60, macAction: UInt8 = 61, pointer: UInt8 = 62   // pointer: mac->phone, the pointer on the phone (Desk.swift)
     static let req: UInt8 = 70, resp: UInt8 = 71, event: UInt8 = 72
     static let agentReq: UInt8 = 80, agentResp: UInt8 = 81, agentEvent: UInt8 = 82   // Agents (AgentHub.swift)
@@ -527,6 +531,7 @@ final class Hub: NSObject, NSMenuDelegate {
         case HT.input: screen.input(p)       // straight from the network queue: lowest delay
         case HT.macAction: let a = String(decoding: p, as: UTF8.self); DispatchQueue.main.async { MacActions.run(a) }
         case HT.screenKey: screen.forceKeyframe()
+        case HT.viewFrame, HT.viewConfig, HT.viewFormat, HT.viewStop: HeadsetWindow.shared.packet(t, p)   // decoded right on the network queue
         case HT.agentReq:
             guard let o = (try? JSONSerialization.jsonObject(with: p)) as? [String: Any] else { return }
             AgentHub.shared.handle(o) { [weak l] r in
@@ -640,7 +645,8 @@ final class Hub: NSObject, NSMenuDelegate {
             let b = [UInt8](p)
             let long = b.count >= 2 ? Int(b[0]) << 8 | Int(b[1]) : 1920
             let mbps = b.count >= 3 ? Int(b[2]) : 16
-            screen.start(longSide: long, mbps: mbps)
+            // byte 4 bit 0: the viewer (a headset) draws the pointer itself, from SCREEN_CURSOR
+            screen.start(longSide: long, mbps: mbps, ownCursor: b.count >= 4 && b[3] & 1 != 0)
             store.phoneControlsMac = true
         case HT.screenStop: screen.stop(); store.phoneControlsMac = false
         default: break
@@ -866,6 +872,7 @@ final class Hub: NSObject, NSMenuDelegate {
             m.addItem(.separator())
         }
         _ = act(store.phoneCasting ? "Show phone screen" : "Mirror phone", #selector(castPhone(_:)))
+        if connected { _ = act(HeadsetWindow.shared.isShown ? "Close headset view" : "Show headset view (Meta Quest)", #selector(showHeadset(_:))) }
         if let w = store.phoneWeb {
             let i = NSMenuItem(title: tr("Open on Mac: %@", w.short.count > 50 ? String(w.short.prefix(50)) + "…" : w.short),
                                action: #selector(openPhoneWeb(_:)), keyEquivalent: "")
@@ -957,6 +964,7 @@ final class Hub: NSObject, NSMenuDelegate {
         }
     }
     @objc func castPhone(_ s: Any?) { mirror() }
+    @objc func showHeadset(_ s: Any?) { HeadsetWindow.shared.isShown ? HeadsetWindow.shared.close() : HeadsetWindow.shared.open() }
 
     /// Show the phone's screen: connect if it's already sharing, otherwise ask it to start.
     func mirror() {

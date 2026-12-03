@@ -90,6 +90,7 @@ class Sections(private val a: Activity, private val u: Ui, private val pick: ((L
     private fun overview(): View {
         val phone = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         val nowPlaying = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        val cast = u.button("") { if (CastService.running) CastService.stop(a) else if (a is MainActivity) a.startCast() else a.startActivity(android.content.Intent(a, MainActivity::class.java).putExtra("open", "cast")) }
         val panels = u.card(u.title("Open in VR"),
             u.hint("Each one opens as its own panel: put them around you and resize them."),
             grid(2,
@@ -99,6 +100,7 @@ class Sections(private val a: Activity, private val u: Ui, private val pick: ((L
                 u.button("🪟  PC screen") { a.openScreen("windows") },
                 u.button("🔔  Notifications panel") { a.openSection(Sec.NOTIFS) },
                 u.button("💬  Messages panel") { a.openSection(Sec.MESSAGES) },
+                cast,
             ))
         val tools = u.card(u.title("Phone"), grid(3,
             u.button("Ring phone") { Phone.req("phone.ring", JSONObject().put("on", !Phone.ringing)) },
@@ -114,6 +116,7 @@ class Sections(private val a: Activity, private val u: Ui, private val pick: ((L
         return live(content) {
             if (notConnected(box)) return@live
             if (box.childCount == 0) { box.addView(phone); box.addView(nowPlaying, lp(14)); box.addView(panels, lp(14)); box.addView(tools, lp(14)); box.addView(computers, lp(14)) }
+            cast.text = if (CastService.running) "⏹  Stop showing my view on the Mac" else "🥽  Show my view on the Mac"
             val s = Phone.status
             phone.removeAllViews()
             val bat = pct(s, "battery")

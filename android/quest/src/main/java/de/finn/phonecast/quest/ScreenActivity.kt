@@ -1,7 +1,12 @@
 package de.finn.phonecast.quest
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +16,7 @@ import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.PointerIcon
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
@@ -21,6 +27,7 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import java.nio.ByteBuffer
@@ -31,6 +38,10 @@ import kotlin.math.hypot
  * The Mac's or the PC's screen in a panel, passed through the phone (the computers only talk to the phone).
  * Pointing moves the computer's pointer (hover), the trigger / pinch clicks, holding drags, a long hold
  * right-clicks, the thumbstick scrolls; a Bluetooth keyboard types, with ⌘ / Ctrl shortcuts.
+ *
+ * The pointer works like Meta's own Virtual Display: over the picture the headset's pointer is hidden and
+ * only the computer's is shown. The Mac leaves its pointer out of the video and sends where it is and what
+ * it looks like (arrow, text beam, hand…); we draw it right where the ray points, without the video's delay.
  */
 class ScreenActivity : Activity(), SurfaceHolder.Callback {
     companion object { const val EXTRA_OS = "os" }
@@ -60,6 +71,8 @@ class ScreenActivity : Activity(), SurfaceHolder.Callback {
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         surface = SurfaceView(this).apply { holder.addCallback(this@ScreenActivity) }
         root.addView(surface, FrameLayout.LayoutParams(1, 1, Gravity.CENTER))
+        cursor = ImageView(this).apply { visibility = View.GONE; setImageBitmap(arrow()) }
+        root.addView(cursor, FrameLayout.LayoutParams(1, 1))
         msg = u.label("", 18f).apply { gravity = Gravity.CENTER; setPadding(u.dp(40), 0, u.dp(40), 0) }
         root.addView(msg, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
         keys = KeyCatcher(this)
@@ -99,11 +112,25 @@ class ScreenActivity : Activity(), SurfaceHolder.Callback {
         if (!Phone.hasComputer(os)) { show(if (pc) "The PC isn't linked with the phone.\nOpen PhoneCast on the PC." else "The Mac isn't linked with the phone.\nOpen PhoneCast on the Mac."); return }
         started = true
         show("Asking the ${if (pc) "PC" else "Mac"} for its screen…")
-        val long = Store.int(this, "screenLong", 2560)
-        Phone.send(HubP.SCREEN_START, ByteBuffer.allocate(4).put(target).putShort(long.toShort()).put(Store.int(this, "screenMbps", 24).toByte()).array())
+        waitFirst = true
+        sendStart()
     }
 
-    private fun show(s: String?) { main.post { msg.text = s ?: ""; u.gone(msg, s == null) } }
+    private fun sendStart() {
+        val long = Store.int(this, "screenLong", 2560)
+        // last byte: we draw the pointer (computers that don't know it keep it in the video)
+        // (only if the phone passes the pointer on: else it stays in the video)
+        val own = if ("cursor" in Phone.relays && !noOwnCursor) HubP.START_OWN_CURSOR else 0
+        askedOwn = own != 0; gotCursor = false
+        if (!waitFirst) firstFrameAt = SystemClock.uptimeMillis()
+        Phone.send(HubP.SCREEN_START, ByteBuffer.allocate(5).put(target).putShort(long.toShort()).put(Store.int(this, "screenMbps", 24).toByte()).put(own.toByte()).array())
+    }
+
+    private fun show(s: String?) { main.post {
+        msg.text = s ?: ""; u.gone(msg, s == null)
+        // a message (connecting, permission missing) needs the headset's pointer to aim at Retry and the toolbar
+        if (s != null) { surface.pointerIcon = null; ownCursor = false; cursor.visibility = View.GONE }
+    } }
 
     private fun packet(t: Int, p: ByteArray) {
         when (t) {
@@ -111,8 +138,60 @@ class ScreenActivity : Activity(), SurfaceHolder.Callback {
             HubP.SCREEN_DENIED -> { started = false; show(String(p)) }
             HubP.SCREEN_FORMAT -> { val b = ByteBuffer.wrap(p); decoder.format(b.int, b.int); main.post { layoutSurface() } }
             HubP.SCREEN_CONFIG -> decoder.config(p)
-            HubP.SCREEN_FRAME -> { decoder.frame(p, 1, p.size - 1, p[0].toInt() == 1); if (decoder.frames == 1) show(null) }
+            HubP.SCREEN_FRAME -> {
+                decoder.frame(p, 1, p.size - 1, p[0].toInt() == 1)
+                if (waitFirst) { waitFirst = false; firstFrameAt = SystemClock.uptimeMillis(); show(null); main.post { surface.pointerIcon = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL) } }
+            }
+            HubP.SCREEN_CURSOR -> if (p.size >= 5) {
+                gotCursor = true
+                val b = ByteBuffer.wrap(p)
+                macX = (b.short.toInt() and 0xffff) / 65535f; macY = (b.short.toInt() and 0xffff) / 65535f; macOn = b.get().toInt() and 1 != 0
+                main.post { ownCursor = true; placeCursor() }
+            }
+            HubP.SCREEN_CURSOR_IMG -> if (p.size > 4) {
+                val b = ByteBuffer.wrap(p)
+                val hx = b.short.toInt() and 0xffff; val hy = b.short.toInt() and 0xffff
+                BitmapFactory.decodeByteArray(p, 4, p.size - 4)?.let { bmp -> main.post { hotX = hx; hotY = hy; cursor.setImageBitmap(bmp); cursorW = bmp.width; cursorH = bmp.height; placeCursor() } }
+            }
         }
+    }
+
+    // ---- the computer's pointer, drawn here ----
+
+    private lateinit var cursor: ImageView
+    @Volatile private var waitFirst = true   // the message goes when the first frame after a (re)start arrives
+    @Volatile private var askedOwn = false; @Volatile private var gotCursor = false; @Volatile private var firstFrameAt = 0L
+    private var noOwnCursor = false   // the computer said yes but sends no pointer: ask again with it in the video
+    private var ownCursor = false          // the computer sends its pointer (else it's in the video)
+    @Volatile private var macX = 0f; @Volatile private var macY = 0f; @Volatile private var macOn = false
+    private var hotX = 1; private var hotY = 1; private var cursorW = 26; private var cursorH = 40
+    private var localX = 0f; private var localY = 0f; private var localAt = 0L
+
+    /** Where the ray points while it's on the picture (no waiting for the computer), else where the computer says. */
+    private fun placeCursor() {
+        val sw = surface.width; val vw = decoder.width
+        if (!ownCursor || sw <= 1 || vw == 0) { cursor.visibility = View.GONE; return }
+        val local = SystemClock.uptimeMillis() - localAt < 400
+        if (!local && !macOn) { cursor.visibility = View.GONE; return }
+        val x = if (local) localX else macX * sw; val y = if (local) localY else macY * surface.height
+        val s = sw.toFloat() / vw   // the Mac draws it at the video's scale
+        val w = (cursorW * s).toInt().coerceAtLeast(1); val h = (cursorH * s).toInt().coerceAtLeast(1)
+        val lp = cursor.layoutParams
+        if (lp.width != w || lp.height != h) { lp.width = w; lp.height = h; cursor.layoutParams = lp }
+        cursor.translationX = surface.left + x - hotX * s; cursor.translationY = surface.top + y - hotY * s
+        cursor.visibility = View.VISIBLE
+    }
+
+    private fun pointedAt(x: Float, y: Float) { localX = x; localY = y; localAt = SystemClock.uptimeMillis(); placeCursor() }
+
+    /** Until the Mac sends its own: a plain arrow. */
+    private fun arrow(): Bitmap {
+        val b = Bitmap.createBitmap(cursorW, cursorH, Bitmap.Config.ARGB_8888)
+        val path = Path().apply { moveTo(1f, 1f); lineTo(1f, 31f); lineTo(8f, 24f); lineTo(13f, 37f); lineTo(18f, 35f); lineTo(13f, 23f); lineTo(23f, 23f); close() }
+        val c = Canvas(b)
+        c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK })
+        c.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2f })
+        return b
     }
 
     private fun layoutSurface() {
@@ -157,12 +236,14 @@ class ScreenActivity : Activity(), SurfaceHolder.Callback {
     private fun touch(e: MotionEvent) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                pointedAt(e.x, e.y)
                 downX = e.x; downY = e.y; dragging = false; longFired = false
                 move(e.x, e.y, true)
                 if (rightNext) { click(1, e.x, e.y); setRight(false); longFired = true; return }
                 surface.postDelayed(longPress, 650)
             }
             MotionEvent.ACTION_MOVE -> {
+                pointedAt(e.x, e.y)
                 if (longFired) return
                 if (!dragging && hypot(e.x - downX, e.y - downY) > u.dp(10)) {
                     dragging = true; surface.removeCallbacks(longPress); button(true, 0, downX, downY)
@@ -186,7 +267,8 @@ class ScreenActivity : Activity(), SurfaceHolder.Callback {
     private var restX = 0f; private var restY = 0f
     private fun generic(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_HOVER_ENTER -> { move(e.x, e.y); return true }
+            MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_HOVER_ENTER -> { pointedAt(e.x, e.y); move(e.x, e.y); return true }
+            MotionEvent.ACTION_HOVER_EXIT -> { localAt = 0; placeCursor(); return true }
             MotionEvent.ACTION_SCROLL -> {
                 // natural scrolling, about 60 computer pixels per thumbstick notch
                 restX += -e.getAxisValue(MotionEvent.AXIS_HSCROLL) * 60f
@@ -321,6 +403,9 @@ class ScreenActivity : Activity(), SurfaceHolder.Callback {
 
     private val statTick = object : Runnable {
         override fun run() {
+            if (askedOwn && !gotCursor && firstFrameAt > 0 && SystemClock.uptimeMillis() - firstFrameAt > 2500) {
+                noOwnCursor = true; sendStart()   // the Mac restarts its stream with the pointer in the video
+            }
             stats.text = if (decoder.frames > 0) "${Phone.computerName(os) ?: if (pc) "PC" else "Mac"} · ${decoder.width}×${decoder.height} · ${decoder.fps} fps" else ""
             Phone.lastNote?.takeIf { System.currentTimeMillis() - it.first < 4000 }?.let { stats.text = it.second }
             main.postDelayed(this, 1000)

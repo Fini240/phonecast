@@ -85,6 +85,8 @@ object Phone {
 
     fun listen(l: () -> Unit) { synchronized(listeners) { listeners += l } }
     fun unlisten(l: () -> Unit) { synchronized(listeners) { listeners -= l } }
+    /** Something outside the link changed (casting started / stopped): redraw. */
+    fun poke() = changed()
     private fun changed() = main.post { synchronized(listeners) { listeners.toList() }.forEach { try { it() } catch (e: Exception) { Log.w(TAG, "ui", e) } } }
 
     private var started = false
@@ -151,6 +153,7 @@ object Phone {
                 Store.set(app, "host", h)
                 o?.optString("mirrorKey")?.takeIf { it.isNotEmpty() }?.let { Store.set(app, "mirrorKey", it) }
                 phoneName = o?.optString("name")?.takeIf { it.isNotEmpty() } ?: "Phone"
+                relays = o?.optJSONArray("relays")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet()
                 Store.set(app, "phoneName", phoneName)
                 state = State.CONNECTED; detail = ""
                 sendStatus()
@@ -273,7 +276,9 @@ object Phone {
             HubP.FILE_DATA -> { val id = ByteBuffer.wrap(p, 0, 4).int; files[id]?.write(p, 4, p.size - 4) }
             HubP.FILE_END -> files.remove(ByteBuffer.wrap(p, 0, 4).int)?.finish()
             HubP.FILE_CANCEL -> files.remove(ByteBuffer.wrap(p, 0, 4).int)?.abort()
-            HubP.SCREEN_FORMAT, HubP.SCREEN_CONFIG, HubP.SCREEN_FRAME, HubP.SCREEN_DENIED -> screenSink?.invoke(t, p)
+            HubP.SCREEN_FORMAT, HubP.SCREEN_CONFIG, HubP.SCREEN_FRAME, HubP.SCREEN_DENIED,
+            HubP.SCREEN_CURSOR, HubP.SCREEN_CURSOR_IMG -> screenSink?.invoke(t, p)
+            HubP.VIEW_START, HubP.VIEW_KEY, HubP.VIEW_STOP -> CastService.packet(app, t)
         }
     }
 
@@ -310,6 +315,9 @@ object Phone {
     }
 
     fun send(type: Int, p: ByteArray = ByteArray(0)) { link?.control(type, p) }
+    fun backlog() = link?.backlog() ?: 0
+    /** What the phone passes on for a headset (older phone apps: nothing new): "cursor", "view". */
+    @Volatile var relays: Set<String> = emptySet(); private set
     fun sendJson(type: Int, o: JSONObject) { link?.json(type, o) }
     val connected get() = state == State.CONNECTED
 
@@ -518,6 +526,14 @@ object Notify {
     private fun pi(c: Context, action: String, key: String, mutable: Boolean = false): PendingIntent =
         PendingIntent.getBroadcast(c, (action + key).hashCode(), Intent(action).setPackage(c.packageName).putExtra("key", key),
             PendingIntent.FLAG_UPDATE_CURRENT or if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE)
+
+    /** The Mac asked to see the headset: Horizon wants a tap in the headset before it shares the view. */
+    fun castAsk(c: Context) {
+        val open = PendingIntent.getActivity(c, 8, Intent(c, MainActivity::class.java).putExtra("open", "cast"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        c.getSystemService(NotificationManager::class.java).notify(8, Notification.Builder(c, CH_PHONE).setSmallIcon(R.drawable.ic_stat_phonecast)
+            .setContentTitle("The Mac wants to see your view").setContentText("Tap to show the headset on the Mac")
+            .setContentIntent(open).setAutoCancel(true).setTimeoutAfter(60_000).build())
+    }
 
     fun phoneNotif(c: Context, o: JSONObject, icon: Bitmap?) {
         if (!Store.bool(c, "banners", true)) return

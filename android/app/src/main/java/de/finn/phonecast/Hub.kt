@@ -85,6 +85,17 @@ object HubProto {
     const val SCREEN_FRAME = 54  // mac->phone: u8 keyframe, Annex B access unit
     const val SCREEN_KEY = 55    // phone->mac: send a keyframe
     const val SCREEN_DENIED = 56 // mac->phone: utf8 reason (permissions missing)
+    // the viewer draws the pointer itself (SCREEN_START byte 4 bit 0, a headset): the video leaves it out
+    const val SCREEN_CURSOR = 57     // mac->viewer: u16 x, u16 y (0..65535), u8 1 = on the screen
+    const val SCREEN_CURSOR_IMG = 58 // mac->viewer: u16 hot x, u16 hot y (PNG pixels), PNG at the video's scale
+
+    // a Meta Quest's view on a computer, passed through the phone (Quest -> phone: first byte 0 = Mac, 1 = PC)
+    const val VIEW_START = 90    // computer->quest: show me the headset
+    const val VIEW_STOP = 91     // both ways
+    const val VIEW_FORMAT = 92   // quest->computer: u32 w, u32 h
+    const val VIEW_CONFIG = 93   // quest->computer: SPS/PPS Annex B
+    const val VIEW_FRAME = 94    // quest->computer: u8 keyframe, Annex B access unit
+    const val VIEW_KEY = 95      // computer->quest: send a keyframe
 
     const val REQ = 70           // mac->phone json {id, m, p}: see Features
     const val RESP = 71          // phone->mac json {id, ok, data | error, message}
@@ -169,6 +180,9 @@ class HubService : Service() {
     /** A Meta Quest (os "quest") watching a computer's screen through this phone: (quest, computer). */
     @Volatile private var screenRelay: kotlin.Pair<Client, Client>? = null
     @Volatile private var relayAwaitKey = false
+    /** The computer watching the headset (VIEW_*), and whether its frames wait for a keyframe. */
+    @Volatile private var viewRelay: Client? = null
+    @Volatile private var viewAwaitKey = false
     @Volatile private var running = false
     private var serverSocket: ServerSocket? = null
     private var nsdListener: NsdManager.RegistrationListener? = null
@@ -439,6 +453,7 @@ class HubService : Service() {
             Log.i(TAG, "${cl.os} '${cl.name}' linked (${clients.size} connected)")
             // the mirror key: lets the mirror connect without sending the PIN in the clear
             val ok = JSONObject().put("name", deviceName()).put("mirrorKey", Prefs.token(this))
+                .put("relays", org.json.JSONArray(listOf("cursor", "view")))   // what a headset may ask for (0.14)
             if (qr != null) ok.put("proof", Auth.hubPhoneProof(qr, nonce)).put("qr", true)
             c.control(HubProto.HELLO_OK, ok.toString().toByteArray())
             if (CaptureService.instance != null) c.control(HubProto.CAST_READY, ByteArray(0))
@@ -465,6 +480,8 @@ class HubService : Service() {
                 Agents.lost(c)
                 if (c.os == "mac") InputService.instance?.pointerLost()
                 if (screenClient === c) { screenClient = null; screenSink?.invoke(-1, ByteArray(0)) }
+                if (viewRelay === c) { viewRelay = null; client("quest")?.control(HubProto.VIEW_STOP, ByteArray(0)) }
+                if (c.os == "quest") viewRelay?.let { viewRelay = null; it.control(HubProto.VIEW_STOP, "The headset disconnected.".toByteArray()) }
                 screenRelay?.let { (q, comp) ->
                     if (q === c) { screenRelay = null; if (screenSink == null) comp.control(HubProto.SCREEN_STOP, ByteArray(0)) }
                     else if (comp === c) { screenRelay = null; q.control(HubProto.SCREEN_DENIED, "The computer disconnected.".toByteArray()) }
@@ -504,7 +521,8 @@ class HubService : Service() {
             }
             HubProto.FILE_END -> files.remove(ByteBuffer.wrap(p, 0, 4).int)?.finish()
             HubProto.FILE_CANCEL -> files.remove(ByteBuffer.wrap(p, 0, 4).int)?.abort()
-            HubProto.SCREEN_FORMAT, HubProto.SCREEN_CONFIG, HubProto.SCREEN_FRAME, HubProto.SCREEN_DENIED -> {
+            HubProto.SCREEN_FORMAT, HubProto.SCREEN_CONFIG, HubProto.SCREEN_FRAME, HubProto.SCREEN_DENIED,
+            HubProto.SCREEN_CURSOR, HubProto.SCREEN_CURSOR_IMG -> {
                 screenRelay?.takeIf { it.second === c }?.first?.let { q ->
                     // a slow headset link drops in-between frames instead of piling them up, then asks for a keyframe
                     val key = p.isNotEmpty() && p[0].toInt() != 0
@@ -524,7 +542,29 @@ class HubService : Service() {
             // a Meta Quest shows and controls the Mac / PC through this phone: first byte = 0 Mac, 1 PC
             HubProto.SCREEN_START, HubProto.SCREEN_STOP, HubProto.SCREEN_KEY, HubProto.INPUT, HubProto.MAC_ACTION ->
                 if (c.os == "quest" && p.isNotEmpty()) relayFromQuest(c, type, p)
+            // the headset's view on a computer: the Quest sends, the computer asks
+            HubProto.VIEW_FORMAT, HubProto.VIEW_CONFIG, HubProto.VIEW_FRAME, HubProto.VIEW_STOP ->
+                if (c.os == "quest" && p.isNotEmpty()) viewFromQuest(c, type, p)
+                else if (type == HubProto.VIEW_STOP) { if (viewRelay === c) viewRelay = null; client("quest")?.control(type, ByteArray(0)) }
+            HubProto.VIEW_START, HubProto.VIEW_KEY -> if (c.os != "quest") {
+                if (type == HubProto.VIEW_START) { viewRelay = c; viewAwaitKey = false }
+                client("quest")?.control(type, ByteArray(0))
+                    ?: c.control(HubProto.VIEW_STOP, "No headset is connected to the phone.".toByteArray())
+            }
         }
+    }
+
+    private fun viewFromQuest(q: Client, type: Int, p: ByteArray) {
+        val to = client(if (p[0].toInt() == 1) "windows" else "mac") ?: return
+        if (type != HubProto.VIEW_STOP) viewRelay = to else if (viewRelay === to) viewRelay = null
+        val rest = p.copyOfRange(1, p.size)
+        // a slow computer link drops in-between frames, then asks the headset for a keyframe (like the screen relay)
+        if (type == HubProto.VIEW_FRAME && rest.isNotEmpty() && rest[0].toInt() == 0 && (viewAwaitKey || to.backlog() > 6)) {
+            if (!viewAwaitKey) { viewAwaitKey = true; q.control(HubProto.VIEW_KEY, ByteArray(0)) }
+            return
+        }
+        if (type == HubProto.VIEW_FRAME) viewAwaitKey = false
+        to.control(type, rest)
     }
 
     private fun relayFromQuest(q: Client, type: Int, p: ByteArray) {

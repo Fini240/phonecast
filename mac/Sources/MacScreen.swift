@@ -19,8 +19,11 @@ final class MacScreen: NSObject, SCStreamOutput, SCStreamDelegate {
 
     // MARK: start / stop (main thread)
 
-    func start(longSide: Int, mbps: Int) {
+    private var ownCursor = false
+
+    func start(longSide: Int, mbps: Int, ownCursor: Bool = false) {
         stop()
+        self.ownCursor = ownCursor
         generation += 1
         let gen = generation
         guard CGPreflightScreenCaptureAccess() else {
@@ -57,7 +60,7 @@ final class MacScreen: NSObject, SCStreamOutput, SCStreamDelegate {
         cfg.minimumFrameInterval = CMTime(value: 1, timescale: 60)
         cfg.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         cfg.queueDepth = 4
-        cfg.showsCursor = true
+        cfg.showsCursor = !ownCursor   // a headset draws it itself, without the video's delay
         cfg.capturesAudio = false
 
         guard makeEncoder(mbps: mbps) else { deny("The Mac's video encoder didn't start."); return }
@@ -73,10 +76,12 @@ final class MacScreen: NSObject, SCStreamOutput, SCStreamDelegate {
             p.storeBytes(of: UInt32(height).bigEndian, toByteOffset: 4, as: UInt32.self)
         }
         hub?.link?.send(HT.screenFormat, b)
-        NSLog("macscreen: streaming \(width)x\(height) at \(mbps) Mbit/s")
+        NSLog("macscreen: streaming \(width)x\(height) at \(mbps) Mbit/s\(ownCursor ? ", pointer sent apart" : "")")
+        if ownCursor { startCursor() }
     }
 
     func stop() {
+        stopCursor()
         generation += 1
         active = false
         stream?.stopCapture(completionHandler: nil); stream = nil
@@ -84,6 +89,64 @@ final class MacScreen: NSObject, SCStreamOutput, SCStreamDelegate {
         session = nil
         lastConfig = nil
         forceKey = true
+    }
+
+    // MARK: the pointer, for a viewer that draws it itself (main thread)
+    // Like Meta's Virtual Display: where the pointer is (120 times a second) and what it looks like
+    // (arrow, text beam, hand…, checked 10 times a second), instead of drawing it into the video.
+
+    private var cursorTimer: Timer?
+    private var lastCursor: (UInt16, UInt16, Bool)?
+    private var lastShape: Data?
+    private var cursorTicks = 0
+
+    private func startCursor() {
+        stopCursor()
+        let t = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] _ in self?.cursorTick() }
+        RunLoop.main.add(t, forMode: .common)
+        cursorTimer = t
+    }
+
+    private func stopCursor() {
+        cursorTimer?.invalidate(); cursorTimer = nil
+        lastCursor = nil; lastShape = nil; cursorTicks = 0
+    }
+
+    private func cursorTick() {
+        guard active, width > 0, let link = hub?.link else { return }
+        let main = CGMainDisplayID()
+        guard let screen = NSScreen.screens.first(where: { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == main }) else { return }
+        let f = screen.frame, m = NSEvent.mouseLocation
+        let on = m.x >= f.minX && m.x <= f.maxX && m.y >= f.minY && m.y <= f.maxY
+        let x = UInt16(max(0, min(65535, ((m.x - f.minX) / f.width * 65535).rounded())))
+        let y = UInt16(max(0, min(65535, ((f.maxY - m.y) / f.height * 65535).rounded())))
+        if lastCursor == nil || lastCursor! != (x, y, on) {
+            lastCursor = (x, y, on)
+            link.send(HT.screenCursor, Data([UInt8(x >> 8), UInt8(x & 0xff), UInt8(y >> 8), UInt8(y & 0xff), on ? 1 : 0]))
+        }
+        cursorTicks += 1
+        if cursorTicks % 12 == 1 { sendShape(link, videoPerPoint: Double(width) / f.width) }
+    }
+
+    /// The system's current pointer as a PNG at the video's scale, with its hot spot; only when it changed.
+    private func sendShape(_ link: HubLink, videoPerPoint s: Double) {
+        let c = NSCursor.currentSystem ?? NSCursor.arrow
+        let size = c.image.size
+        guard size.width > 0, size.height > 0 else { return }
+        let pw = max(1, Int((size.width * s).rounded())), ph = max(1, Int((size.height * s).rounded()))
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pw, pixelsHigh: ph, bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        c.image.draw(in: NSRect(x: 0, y: 0, width: pw, height: ph))
+        NSGraphicsContext.restoreGraphicsState()
+        guard let png = rep.representation(using: .png, properties: [:]), png != lastShape else { return }
+        lastShape = png
+        // the hot spot is in the image's flipped (top-left) coordinates
+        let hx = UInt16(max(0, min(65535, (c.hotSpot.x * s).rounded()))), hy = UInt16(max(0, min(65535, (c.hotSpot.y * s).rounded())))
+        var d = Data([UInt8(hx >> 8), UInt8(hx & 0xff), UInt8(hy >> 8), UInt8(hy & 0xff)])
+        d.append(png)
+        link.send(HT.screenCursorImg, d)
     }
 
     func forceKeyframe() { q.async { self.forceKey = true } }

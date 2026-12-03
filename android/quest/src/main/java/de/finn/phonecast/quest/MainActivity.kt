@@ -44,15 +44,25 @@ open class MainActivity : Activity() {
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); i.getStringExtra("section")?.let { show(Sec.of(it)) }; openFrom(i) }
 
-    /** Extra "open" = phone | mac | windows | workspace: opens that panel right away (shortcuts, adb). */
+    /** Extra "open" = phone | mac | windows | workspace | cast: opens that panel right away (shortcuts, adb). */
     private fun openFrom(i: Intent) {
         when (i.getStringExtra("open")) {
             "phone" -> openMirror()
             "mac", "windows" -> openScreen(i.getStringExtra("open")!!)
             "workspace" -> sections.workspace()
+            "cast" -> startCast()
         }
         i.removeExtra("open")
     }
+    /** Show the headset on the Mac: Horizon asks every time (the token can't be kept). */
+    fun startCast() {
+        if (CastService.running) return
+        if (!Phone.connected) { Phone.note("Not connected to the phone."); return }
+        if ("view" !in Phone.relays) { Phone.note("Update PhoneCast on the phone first (0.14 or newer passes the headset's view on)."); return }
+        try { startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent(), 8) }
+        catch (e: Exception) { Phone.note("This headset can't share its view: ${e.message}") }
+    }
+
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putString("section", current.key) }
 
     protected open fun layout(): View {
@@ -126,6 +136,7 @@ open class MainActivity : Activity() {
     @Deprecated("files picked for the phone")
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
+        if (req == 8) { if (res == RESULT_OK && data != null) CastService.start(this, res, data); return }
         if (req != 7 || res != RESULT_OK || data == null) { picked = null; return }
         val uris = ArrayList<Uri>()
         data.clipData?.let { c -> for (i in 0 until c.itemCount) uris += c.getItemAt(i).uri } ?: data.data?.let { uris += it }

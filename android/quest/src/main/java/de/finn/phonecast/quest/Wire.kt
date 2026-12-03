@@ -44,6 +44,12 @@ object HubP {
     const val SCREEN_START = 50; const val SCREEN_STOP = 51
     const val SCREEN_FORMAT = 52; const val SCREEN_CONFIG = 53; const val SCREEN_FRAME = 54
     const val SCREEN_KEY = 55; const val SCREEN_DENIED = 56
+    // we draw the computer's pointer ourselves (SCREEN_START flag 1): where it is and what it looks like
+    const val SCREEN_CURSOR = 57; const val SCREEN_CURSOR_IMG = 58
+    const val START_OWN_CURSOR = 1
+    // this headset's view on a computer (to the phone: first byte 0 = Mac, 1 = PC)
+    const val VIEW_START = 90; const val VIEW_STOP = 91; const val VIEW_FORMAT = 92; const val VIEW_CONFIG = 93
+    const val VIEW_FRAME = 94; const val VIEW_KEY = 95
     const val INPUT = 60; const val MAC_ACTION = 61
     const val REQ = 70; const val RESP = 71; const val EVENT = 72
 

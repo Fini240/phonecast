@@ -100,6 +100,8 @@ class HubLink(private val host: String, private val port: Int, private val pin: 
 
     private fun frame(type: Int, p: ByteArray) = ByteBuffer.allocate(5 + p.size).put(type.toByte()).putInt(p.size).put(p).array()
 
+    /** Packets still waiting to be written (the headset's view skips frames when this grows). */
+    fun backlog() = ctrl.size
     fun control(type: Int, p: ByteArray = ByteArray(0)) { if (!closed) ctrl.offer(frame(type, p)) }
     fun json(type: Int, o: JSONObject) = control(type, o.toString().toByteArray())
 
