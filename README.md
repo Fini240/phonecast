@@ -384,7 +384,9 @@ Tested on a Quest 3 (Horizon OS, Android 14): the Mac's screen in the headset is
 (16–30 ms) behind the real Mac screen seen through passthrough, with rare spikes to ~100 ms; the phone's screen runs
 at up to 60 fps. Horizon shows a limited number of panels side by side (three here): opening another hides one, and a
 hidden PhoneCast panel pauses its picture until you bring it back. Opening a panel that is already open brings it
-forward instead of making a second one. Untested so far: hand-tracking multi-touch, the in-app update on Horizon OS,
+forward instead of making a second one. Untested so far: whether Horizon really hides its own pointer over the
+computer's screen and the drawn pointer end to end, the headset view on the Mac on a real headset (both 0.14; the
+relays were tested with an emulated phone), hand-tracking multi-touch, the in-app update on Horizon OS,
 and the PC's screen (only the Mac's).
 
 The Quest is a viewer: it takes no part in the shared keyboard & mouse between the Mac and the PC, and the phone's
