@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application
+        android:label="PhoneCast"
+        android:icon="@mipmap/ic_launcher"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+        android:allowBackup="false">
+
+        <!-- Horizon OS: runs as 2D panels on these headsets -->
+        <meta-data android:name="com.oculus.supportedDevices" android:value="quest2|questpro|quest3|quest3s" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation">
+            <layout android:defaultWidth="1100dp" android:defaultHeight="700dp" android:minWidth="720dp" android:minHeight="500dp" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- the phone's screen: about the shape of a phone (an unfolded Fold is nearly square, resize freely) -->
+        <activity
+            android:name=".MirrorActivity"
+            android:exported="false"
+            android:label="Phone screen"
+            android:documentLaunchMode="always"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation">
+            <layout android:defaultWidth="760dp" android:defaultHeight="960dp" android:minWidth="320dp" android:minHeight="500dp" />
+        </activity>
+
+        <!-- the Mac's / PC's screen: as big as Horizon OS allows a panel -->
+        <activity
+            android:name=".ScreenActivity"
+            android:exported="false"
+            android:label="Computer screen"
+            android:documentLaunchMode="always"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation">
+            <layout android:defaultWidth="1600dp" android:defaultHeight="960dp" android:minWidth="640dp" android:minHeight="500dp" />
+        </activity>
+
+        <!-- one section (Messages, Notifications…) popped out next to the others -->
+        <activity
+            android:name=".SectionActivity"
+            android:exported="false"
+            android:documentLaunchMode="always"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation">
+            <layout android:defaultWidth="560dp" android:defaultHeight="860dp" android:minWidth="400dp" android:minHeight="500dp" />
+        </activity>
+
+        <service
+            android:name=".LinkService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Keeps the link to the user's own phone (notifications, messages, screen sharing)" />
+        </service>
+
+        <receiver android:name=".ActionReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="de.finn.phonecast.quest.REPLY" />
+                <action android:name="de.finn.phonecast.quest.CLEAR" />
+                <action android:name="de.finn.phonecast.quest.OPEN" />
+                <action android:name="de.finn.phonecast.quest.ANSWER" />
+                <action android:name="de.finn.phonecast.quest.DECLINE" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".UpdateReceiver" android:exported="false" />
+    </application>
+</manifest>

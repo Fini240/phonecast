@@ -166,6 +166,9 @@ class HubService : Service() {
     val origin = ThreadLocal<Any?>()
     /** The computer showing its screen on this phone (SCREEN_* packets), if any. */
     @Volatile private var screenClient: Client? = null
+    /** A Meta Quest (os "quest") watching a computer's screen through this phone: (quest, computer). */
+    @Volatile private var screenRelay: kotlin.Pair<Client, Client>? = null
+    @Volatile private var relayAwaitKey = false
     @Volatile private var running = false
     private var serverSocket: ServerSocket? = null
     private var nsdListener: NsdManager.RegistrationListener? = null
@@ -462,6 +465,10 @@ class HubService : Service() {
                 Agents.lost(c)
                 if (c.os == "mac") InputService.instance?.pointerLost()
                 if (screenClient === c) { screenClient = null; screenSink?.invoke(-1, ByteArray(0)) }
+                screenRelay?.let { (q, comp) ->
+                    if (q === c) { screenRelay = null; if (screenSink == null) comp.control(HubProto.SCREEN_STOP, ByteArray(0)) }
+                    else if (comp === c) { screenRelay = null; q.control(HubProto.SCREEN_DENIED, "The computer disconnected.".toByteArray()) }
+                }
                 updateNotification()
             }
             try { s.close() } catch (_: Exception) {}
@@ -498,10 +505,43 @@ class HubService : Service() {
             HubProto.FILE_END -> files.remove(ByteBuffer.wrap(p, 0, 4).int)?.finish()
             HubProto.FILE_CANCEL -> files.remove(ByteBuffer.wrap(p, 0, 4).int)?.abort()
             HubProto.SCREEN_FORMAT, HubProto.SCREEN_CONFIG, HubProto.SCREEN_FRAME, HubProto.SCREEN_DENIED -> {
-                screenClient = c
-                screenSink?.invoke(type, p)
+                screenRelay?.takeIf { it.second === c }?.first?.let { q ->
+                    // a slow headset link drops in-between frames instead of piling them up, then asks for a keyframe
+                    val key = p.isNotEmpty() && p[0].toInt() != 0
+                    if (type == HubProto.SCREEN_FRAME && !key && (relayAwaitKey || q.backlog() > 6)) {
+                        // skip until the next keyframe (later frames build on the skipped one); ask for it once
+                        if (!relayAwaitKey) { relayAwaitKey = true; c.control(HubProto.SCREEN_KEY, ByteArray(0)) }
+                    } else {
+                        if (type == HubProto.SCREEN_FRAME) relayAwaitKey = false
+                        q.control(type, p)
+                    }
+                }
+                if (screenSink != null || screenRelay?.second !== c) {
+                    screenClient = c
+                    screenSink?.invoke(type, p)
+                }
+            }
+            // a Meta Quest shows and controls the Mac / PC through this phone: first byte = 0 Mac, 1 PC
+            HubProto.SCREEN_START, HubProto.SCREEN_STOP, HubProto.SCREEN_KEY, HubProto.INPUT, HubProto.MAC_ACTION ->
+                if (c.os == "quest" && p.isNotEmpty()) relayFromQuest(c, type, p)
+        }
+    }
+
+    private fun relayFromQuest(q: Client, type: Int, p: ByteArray) {
+        val target = client(if (p[0].toInt() == 1) "windows" else "mac")
+        if (target == null) {
+            if (type == HubProto.SCREEN_START) q.control(HubProto.SCREEN_DENIED, (if (p[0].toInt() == 1) "The PC isn't connected to the phone." else "The Mac isn't connected to the phone.").toByteArray())
+            return
+        }
+        val rest = p.copyOfRange(1, p.size)
+        when (type) {
+            HubProto.SCREEN_START -> { screenRelay = q to target; relayAwaitKey = false }
+            HubProto.SCREEN_STOP -> {
+                if (screenRelay?.first === q) screenRelay = null
+                if (screenSink != null) return   // the phone itself still shows that screen
             }
         }
+        target.control(type, rest)
     }
 
     /** The Mac's "Cast phone": open the share prompt (an accessibility service may start activities). */
@@ -677,8 +717,12 @@ class HubService : Service() {
         WebNow.status(pm.isInteractive)?.let { o.put("web", it) }          // the browser's page, for "Open on Mac"
         // shared keyboard & mouse: the linked computers connect to each other directly (the PC dials the Mac's own
         // network addresses, which it reports in its STATUS as "lan"); this phone only hands out the secret
-        if (clients.size > 1) o.put("desk", JSONObject().put("key", Prefs.deskKey(this)).put("peers", JSONArray().apply {
-            for (c in clients) put(JSONObject().put("name", c.name).put("os", c.os)
+        // which computers are linked (a Meta Quest shows Mac / PC buttons for them)
+        o.put("computers", JSONArray().apply { for (c in clients) put(JSONObject().put("name", c.name).put("os", c.os)) })
+        // (a Meta Quest is a viewer, not a computer with a mouse: it takes no part)
+        val desks = clients.filter { it.os == "mac" || it.os == "windows" }
+        if (desks.size > 1) o.put("desk", JSONObject().put("key", Prefs.deskKey(this)).put("peers", JSONArray().apply {
+            for (c in desks) put(JSONObject().put("name", c.name).put("os", c.os)
                 .put("lan", c.status?.optJSONArray("lan") ?: JSONArray()))
         }))
         sendJson(HubProto.STATUS, o)
@@ -724,7 +768,7 @@ class HubService : Service() {
      * One Mac. Two send queues: control packets (pings, notifications, input echoes) always go
      * before bulk packets (file chunks), so a big transfer never delays a notification.
      */
-    /** One linked computer; [os] "mac" or "windows" (from its HELLO). */
+    /** One linked computer; [os] "mac", "windows" or "quest" (a Meta Quest headset, from its HELLO). */
     private class Client(val socket: Socket, val name: String, val os: String) {
         /** What it last said about itself (STATUS). */
         @Volatile var status: JSONObject? = null
@@ -738,6 +782,8 @@ class HubService : Service() {
             ByteBuffer.allocate(5 + p.size).put(type.toByte()).putInt(p.size).put(p).array()
 
         fun control(type: Int, p: ByteArray) { if (open) ctrl.offer(frame(type, p)) }
+        /** Packets still waiting to be written (relayed video skips frames when this grows). */
+        fun backlog(): Int = ctrl.size
 
         /** Blocks while the queue is full (back-pressure for file sends). */
         fun bulk(type: Int, p: ByteArray) {

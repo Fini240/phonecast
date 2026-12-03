@@ -7,3 +7,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "PhoneCast"
 include(":app")
+include(":quest")

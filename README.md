@@ -40,6 +40,7 @@ Connects an Android phone and a Mac, similar to LinkMyDroid or Phone Link:
   Send to → PhoneCast, phone in a browser and Advanced (scrcpy). Not on Windows: the AI agents page and Mac
   Shortcuts. See [windows/README.md](windows/README.md). The phone can be linked to a Mac and a PC at the same
   time: Home shows a card for each, the Mac tab controls the Mac and the PC tab the Windows PC. With both linked the clipboard is shared: copy on the Mac, paste on the PC (and the other way round), text and pictures, passed along by the phone. **Shared keyboard & mouse**: push the pointer over the screen edge that faces the other computer and the keyboard and mouse work that one (Mac → PC and PC → Mac), like Tether built in. The Mac and the PC talk directly on your network (TCP 27196, encrypted with a key only the phone hands out); ⌘ and Ctrl swap places. Arrange it like macOS's Displays settings, on the Mac or the PC (Settings → Shared keyboard & mouse): the PC's real monitors and the Mac on one canvas, drag the Mac against any monitor edge (left, right, above, below) and the pointer crosses exactly there, both ways. Switching rules like Synergy/ShareMouse/Mouse Without Borders (Settings → Switching and speed, on the Mac): switch delay, double-tap the edge, dead corners, only while holding Ctrl, dim the unused computer, mouse and scroll speed both ways, scroll direction turned round per side (the PC wheel on the Mac is by default); Ctrl+Alt+J / ⌃⌥J jumps to the other computer, Ctrl+Alt+L / ⌃⌥L locks the pointer to its screen. Moves are bundled to 250 a second, a ping shows the latency, and a link that stays silent for 5 s lets go of every key. Optional on the Mac: switch off AWDL (AirDrop's radio) while the PC is connected, which stops the Mac's periodic Wi-Fi lag spikes.
+- **Meta Quest 3 too** (since 0.13): a headset app (`PhoneCast-Quest.apk`) puts the phone's screen, the Mac's and the PC's screens and the PhoneCast sections in panels around you. See [Meta Quest](#meta-quest).
 - **English and German**: the apps follow the device's language.
 - **The app icon shows the link**: the little phone's screen is lit while the phone and the computer are
   connected, dark when not (Mac Dock and menu bar, Android home screen, Windows taskbar).
@@ -82,6 +83,8 @@ The one-line installers above are the easy way. By hand, from the [latest releas
 **Windows (x64):** unzip `PhoneCast-windows-x64.zip` anywhere and start `PhoneCast.exe` (if SmartScreen says
 "Windows protected your PC": More info → Run anyway). See [windows/README.md](windows/README.md) for the cable
 (USB tethering) and the Ctrl shortcuts.
+
+**Meta Quest (optional):** sideload `PhoneCast-Quest.apk`, see [Meta Quest](#meta-quest).
 
 **Phone:**
 1. Scan the QR code in the computer's setup assistant, or open
@@ -340,6 +343,48 @@ questions, live terminal, changes and git, files, commands, usage and budgets, n
 own Agents page is the same view. Only home-network and Tailscale addresses are served; wrong codes lock sign-in
 for five minutes; "Sign out all browsers" on the Mac revokes every sign-in.
 
+## Meta Quest
+
+`PhoneCast-Quest.apk` is a Horizon OS app for the Meta Quest 3 (also 3S, Pro and 2). It links to the phone like
+the Mac and the PC do, and every part opens as its own panel, so you can put them around you and resize them.
+
+**Install:** sideload it, as there is no Store listing. Turn on developer mode for the headset in the Meta Horizon phone app
+(it needs a free developer account), connect the headset with a USB cable and run
+`adb install PhoneCast-Quest.apk`, or use SideQuest. It then shows under Apps → Unknown sources.
+
+**Pair:** open PhoneCast → Settings on the headset and type the phone's 6-digit PIN (phone: Settings → PIN).
+The phone is found by itself on the same Wi-Fi; type its address only if it isn't (a Tailscale address works too).
+The headset remembers the phone's certificate, so only that phone is accepted afterwards. QR pairing isn't offered,
+because the phone can't see a code shown inside the headset.
+
+**What it does:**
+
+| PhoneCast feature | On the Quest |
+|---|---|
+| Mirror with sound, touch, keyboard | ✓ own panel: point and pinch/trigger to touch (every pointer is passed on, so two-hand pinches should work as multi-touch), thumbstick scrolls, any Bluetooth keyboard types, Back/Home/Recents/notifications/quick settings/volume/lock in the bar |
+| Record the mirror, screenshots | ✓ Movies/PhoneCast and Pictures/PhoneCast on the headset |
+| Control the Mac / the PC | ✓ **new:** the Mac's or PC's screen as a big panel, through the phone (the phone needs 0.13). Pointer = mouse, hold = right-click, thumbstick = scroll, keyboard with ⌘⌥⌃⇧ / Ctrl Alt Win, media keys, screenshot, lock |
+| Notifications with reply / clear / open on phone | ✓ as headset notifications and in a list; optionally read aloud |
+| Messages, calls, contacts, photos, files, apps | ✓ each also as a pop-out panel; apps open on the phone and show in the phone panel |
+| Files and clipboard both ways | ✓ files land in the headset's Downloads/PhoneCast; text copied in the headset goes to the phone when you come back to PhoneCast |
+| Now playing, find my phone, Do Not Disturb, continue the phone's website | ✓ (the website opens in the headset's browser) |
+| Incoming calls | ✓ answer / decline from a headset notification (the call itself stays on the phone) |
+| Updates in the app | ✓ Settings → Check for updates |
+| **Workspace** | **new:** one button opens the phone, the Mac (or PC) and Messages side by side |
+| **Cinema mode** | **new:** the mirror without bars, for videos; Back twice to leave |
+| QR pairing, USB cable, UDP video, internet relay | — Wi-Fi/Tailscale with the PIN only |
+| AI agents, Mac Shortcuts, game controller key maps, phone in a browser/Finder | — not in the headset app |
+| English and German | English only for now |
+
+The phone encodes its screen once for all viewers, so opening the phone's screen on the Quest while a Mac also shows it
+switches both to the size the last one asked for.
+
+Tested on the Android emulator (and a phone emulator) only so far, not yet on a real headset: panel sizes, hand
+tracking and the in-app update on Horizon OS are untested, and the PC's screen was only tested with the Mac's protocol.
+
+The Quest is a viewer: it takes no part in the shared keyboard & mouse between the Mac and the PC, and the phone's
+Home shows it with just Send files and Clipboard.
+
 ## Before you use it
 
 - **Online games:** using a mouse and keyboard through injected touches may break a game's rules, and
@@ -394,6 +439,10 @@ Needs Xcode command line tools, [Homebrew](https://brew.sh) `libusb`, and Androi
     cd android
     JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew assembleRelease
     # android/app/build/outputs/apk/release/app-release.apk, signed with your debug key
+
+    ./gradlew :quest:assembleRelease   # the Meta Quest app: quest/build/outputs/apk/release/quest-release.apk
+
+Gradle 8.14 needs a JDK 17–21 (Android Studio's newest bundled JDK is too new; e.g. `brew install openjdk@21`).
 
 An APK you build yourself has a different signature from the release, so uninstall the old one first.
 

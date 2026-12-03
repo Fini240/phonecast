@@ -255,7 +255,10 @@ class MainActivity : Activity() {
                     val st = u.Status()
                     cardStatus[os] = st
                     val pc = os == "windows"
-                    computersBox.addView(u.card(st.view, u.grid(3,
+                    computersBox.addView(if (os == "quest") u.card(st.view, u.grid(2,
+                        "Send files" to { pickFiles(os) },
+                        "Clipboard" to { sendClipboard(os) },
+                    )) else u.card(st.view, u.grid(3,
                         (if (pc) "PC screen" else "Mac screen") to { openControl(os) },
                         "Send files" to { pickFiles(os) },
                         "Clipboard" to { sendClipboard(os) },
@@ -271,7 +274,7 @@ class MainActivity : Activity() {
             }
             for ((os, st) in cardStatus) {
                 val s = hub?.statusOf(os)
-                st.set(u.green, hub?.nameOf(os) ?: if (os == "windows") "PC" else "Mac", listOfNotNull(
+                st.set(u.green, hub?.nameOf(os) ?: when (os) { "windows" -> "PC"; "quest" -> "Quest"; else -> "Mac" }, listOfNotNull(
                     s?.optInt("rtt", -1)?.takeIf { it >= 0 }?.let { tr("Connected · {0} ms", it) } ?: tr("Connected"),
                     s?.optInt("battery", -1)?.takeIf { it >= 0 }?.let { "$it %" + if (s.optBoolean("charging")) " ⚡" else "" },
                 ).joinToString(" · "))
