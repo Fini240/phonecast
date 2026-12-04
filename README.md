@@ -427,6 +427,9 @@ shows it on its **PC** tab as "Linux PC"; one Mac and one PC (Windows or Linux) 
 - **Mirror**: SDL2 window with the same bar, menus, key maps and game mode as on Windows. Decoding on the CPU by
   default; VA-API under Quality → Decoding. On Hyprland, PhoneCast sets its own window rules (floating mirror and
   dialogs), for both the Lua config (0.57+) and the classic one.
+- **Finding the phone**: mDNS on the local network. A firewall must let the phone's answers in (ufw:
+  `sudo ufw allow proto udp from any port 5353`; the installer does this when ufw is on). For the shared keyboard
+  with the Mac and the phone-in-browser page, also allow TCP 27196 and 27190 from your network.
 - **Cable**: talks to the phone directly over USB (Android Open Accessory, like the Mac). Needs the udev rule the
   installer writes (`/etc/udev/rules.d/70-phonecast.rules`); USB tethering works too.
 - **The phone controlling this PC**: picture from `gpu-screen-recorder`, input through `/dev/uinput` (be in the
@@ -441,7 +444,7 @@ shows it on its **PC** tab as "Linux PC"; one Mac and one PC (Windows or Linux) 
 
 **Tested so far** (04.12.2026): the app, tray, window, mirror window and Hyprland rules on CachyOS; the Agents
 backend against real Claude Code chats (list, start, questions, transcript, alerts) with a headless self-test
-(`phonecast --agents-selftest`). **Not yet tried with a real phone on Linux:** pairing, mirroring, the cable, the
+(`phonecast --agents-selftest`). QR pairing and the phone link work with a real phone (0.15.2). **Not yet tried:** mirroring, the cable, the
 phone controlling the PC, and an agent reply round trip.
 - **Updates**: checks at start and every 6 hours (also Settings → Check for updates): downloads the new tarball and swaps it in.
 

@@ -17,6 +17,7 @@ sealed unsafe partial class App : IPhoneLink
     int hubIndex;
     double hubRetryAt;
     bool hubQrRejected, autoMirrorDone;
+    double noPhoneLogged = -1000;
     PcScreen screen;
 
     sealed class Incoming
@@ -44,7 +45,11 @@ sealed unsafe partial class App : IPhoneLink
     {
         if (hubUp || hubConnecting || Now < hubRetryAt || LoginPin == null) return;
         var c = WifiCandidates();
-        if (c.Count == 0) return;
+        if (c.Count == 0)
+        {
+            if (Now - noPhoneLogged > 60) { noPhoneLogged = Now; Log("link: no phone found yet (mDNS: is PhoneCast open on the phone, same network? a firewall must let mDNS answers in: UDP from port 5353)"); }
+            return;
+        }
         if (hubIndex >= c.Count) hubIndex = 0;
         var host = c[hubIndex].host;
         int hubPort = HubLink.Port;

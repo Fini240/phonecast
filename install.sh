@@ -57,6 +57,12 @@ if [ "$(uname -s)" = "Linux" ]; then
       echo "Skipped: PhoneCast still works over Wi-Fi and Tailscale; the cable can be set up later by running this again."
     fi
   fi
+  # a firewall (ufw) drops the phone's mDNS answers, so PhoneCast can't find the phone on Wi-Fi
+  if command -v ufw >/dev/null && systemctl is-active -q ufw 2>/dev/null && [ -z "$PHONECAST_NO_FIREWALL" ]; then
+    echo "ufw is on: allowing the phone's mDNS answers (UDP from port 5353) so PhoneCast can find it."
+    sudo ufw allow proto udp from any port 5353 comment "PhoneCast: mDNS answers (find the phone)" >/dev/null \
+      || echo "Skipped. Without it, enter the phone's address by hand (Connect dialog) or use the relay/Tailscale."
+  fi
   if [ -z "$PHONECAST_NO_OPEN" ]; then
     echo "Opening it: the setup assistant takes you through the rest."
     (setsid "$APP/phonecast" >/dev/null 2>&1 &) || true

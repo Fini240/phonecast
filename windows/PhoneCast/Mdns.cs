@@ -34,10 +34,15 @@ sealed class MdnsBrowser
 
     static byte[] BuildQuery()
     {
-        var b = new List<byte> { 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0 };
-        foreach (var l in new[] { "_phonecast", "_tcp", "local" }) { b.Add((byte)l.Length); b.AddRange(Encoding.ASCII.GetBytes(l)); }
-        b.Add(0);
-        b.AddRange(new byte[] { 0, 12, 0x80, 1 }); // PTR, IN with "unicast response" bit
+        // two questions: the mirror service (only while the phone shares its screen) and the link service the phone
+        // announces whenever PhoneCast runs on it, so a paired phone is found without sharing first
+        var b = new List<byte> { 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0 };
+        foreach (var svc in new[] { "_phonecast", "_phonecasthub" })
+        {
+            foreach (var l in new[] { svc, "_tcp", "local" }) { b.Add((byte)l.Length); b.AddRange(Encoding.ASCII.GetBytes(l)); }
+            b.Add(0);
+            b.AddRange(new byte[] { 0, 12, 0x80, 1 }); // PTR, IN with "unicast response" bit
+        }
         return b.ToArray();
     }
 
@@ -133,12 +138,19 @@ sealed class MdnsBrowser
         }
         foreach (var full in ptrs.Concat(srv.Keys).Distinct())
         {
-            if (!full.EndsWith("._phonecast._tcp.local", StringComparison.OrdinalIgnoreCase)) continue;
-            string label = full[..^"._phonecast._tcp.local".Length];
-            int port = 27183;
+            const string Mirror = "._phonecast._tcp.local", Link = "._phonecasthub._tcp.local";
+            bool mirror = full.EndsWith(Mirror, StringComparison.OrdinalIgnoreCase);
+            if (!mirror && !full.EndsWith(Link, StringComparison.OrdinalIgnoreCase)) continue;
+            string label = full[..^(mirror ? Mirror.Length : Link.Length)];
+            int port = 27183;     // the link service's own port is the hub's; the mirror listens on 27183
             var ip = from;
-            if (srv.TryGetValue(full, out var s)) { port = s.port; if (a.TryGetValue(s.target, out var ia)) ip = ia; }
-            lock (found) found[label] = new Found(label, ip, port, DateTime.UtcNow);
+            if (srv.TryGetValue(full, out var s)) { if (mirror) port = s.port; if (a.TryGetValue(s.target, out var ia)) ip = ia; }
+            lock (found)
+            {
+                // the mirror service's entry (with its real port) wins over the link service's
+                if (!mirror && found.TryGetValue(label, out var had) && had.Port != 27183 && DateTime.UtcNow - had.Seen < TimeSpan.FromSeconds(20)) { found[label] = had with { Seen = DateTime.UtcNow }; continue; }
+                found[label] = new Found(label, ip, port, DateTime.UtcNow);
+            }
         }
     }
 }
