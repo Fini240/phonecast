@@ -9,11 +9,20 @@ static class Single
 {
     const string Name = "PhoneCast.Single.v1";
     static Mutex mutex;
+    static FileStream lockFile;
 
     /// True when this is the first PhoneCast; otherwise the request went to the running one.
     public static bool Claim(string[] args)
     {
-        mutex = new Mutex(true, @"Local\" + Name, out bool first);
+        bool first;
+        if (OperatingSystem.IsWindows()) mutex = new Mutex(true, @"Local\" + Name, out first);
+        else
+        {
+            // a Local\ mutex on Unix only covers one login session (setsid, autostart and the launcher differ): flock a file
+            var dir = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } r ? r : Path.GetTempPath();
+            try { lockFile = new FileStream(Path.Combine(dir, "phonecast.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); first = true; }
+            catch (IOException) { first = false; }
+        }
         if (first) return true;
         try
         {

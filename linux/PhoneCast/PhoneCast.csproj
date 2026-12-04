@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- PhoneCast for Linux. The protocol, link, relay, video and settings code is shared with the Windows
+       app (linked from ../../windows/PhoneCast); the window, tray, notifications, screen capture and input
+       are Linux's own (Avalonia UI, gpu-screen-recorder, uinput, evdev, Hyprland IPC). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>PhoneCast</RootNamespace>
+    <AssemblyName>phonecast</AssemblyName>
+    <Version>0.15.0</Version>
+    <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <NoWarn>CS0162;CS0168;CS0169;CS0414;CS0649;CS8981;CA1416</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.9" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.9" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.9" />
+    <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../windows/PhoneCast/GlobalUsings.cs;../../windows/PhoneCast/Hub.cs;../../windows/PhoneCast/Link.cs;../../windows/PhoneCast/Relay.cs;../../windows/PhoneCast/UdpVideo.cs;../../windows/PhoneCast/Mdns.cs;../../windows/PhoneCast/Media.cs;../../windows/PhoneCast/Settings.cs;../../windows/PhoneCast/L10n.cs;../../windows/PhoneCast/L10n.De.cs;../../windows/PhoneCast/Gamepad.cs;../../windows/PhoneCast/Recorder.cs;../../windows/PhoneCast/UsbBridge.cs;../../windows/PhoneCast/PhoneWeb.cs;../../windows/PhoneCast/PhoneWebPage.cs;../../windows/PhoneCast/Advanced.cs;../../windows/PhoneCast/Single.cs;../../windows/PhoneCast/Store.cs;../../windows/PhoneCast/Native.cs" LinkBase="shared" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets/MaterialIcons-Regular.ttf;Assets/*.png" />
+    <Content Include="Assets/*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

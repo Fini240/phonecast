@@ -378,6 +378,9 @@ class MainActivity : Activity() {
         val stats = u.Rows()
         val shortcutsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         var shownShortcuts: String? = null
+        // a PC shows Shortcuts when its PhoneCast offers them (Linux: scripts in ~/.config/phonecast/shortcuts)
+        val shortcutsCard = u.card(u.title(if (pc) "Shortcuts" else "Mac Shortcuts"), shortcutsBox)
+        if (pc) shortcutsCard.visibility = View.GONE
         // stay awake (Mac LidAwake.swift / Windows KeepAwake.cs): status line + buttons, hint until it's set up on the Mac
         val lidStatus = u.Status()
         val lidHint = u.hint("")
@@ -406,21 +409,24 @@ class MainActivity : Activity() {
             }
             lidButtons.alpha = if (connected) 1f else 0.5f
 
-            if (!pc) {
-                val names = st?.optJSONArray("shortcuts")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+            val offered = st?.optJSONArray("shortcuts")
+            if (pc) shortcutsCard.visibility = if (connected && offered != null) View.VISIBLE else View.GONE
+            if (!pc || offered != null) {
+                val names = offered?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
                 if (names.joinToString("\n") != shownShortcuts) {      // rebuild only when the list changed
                     shownShortcuts = names.joinToString("\n")
                     shortcutsBox.removeAllViews()
-                    if (names.isEmpty()) shortcutsBox.addView(u.hint("None yet. Shortcuts you make in the Mac's Shortcuts app show up here."))
+                    if (names.isEmpty()) shortcutsBox.addView(u.hint(if (pc) "None yet. Scripts in the PC's Shortcuts folder (PhoneCast → Settings → Shortcuts) show up here."
+                        else "None yet. Shortcuts you make in the Mac's Shortcuts app show up here."))
                     else {
                         shortcutsBox.addView(u.grid(2, *names.map { n -> n to { macAction(os, "shortcut:$n") } }.toTypedArray()))
-                        shortcutsBox.addView(u.hint("Tap one to run it on the Mac."))
+                        shortcutsBox.addView(u.hint(if (pc) "Tap one to run it on the PC." else "Tap one to run it on the Mac."))
                     }
                 }
             }
             if (connected) status.set(u.green, hub!!.nameOf(os) ?: if (pc) "PC" else "Mac",
                 st?.optInt("rtt", -1)?.takeIf { it >= 0 }?.let { tr("Connected · {0} ms", it) } ?: "Connected")
-            else if (pc) status.set(u.grey, "PC not connected", "Install PhoneCast for Windows on the PC and pair it once (Settings → Scan computer's QR code).")
+            else if (pc) status.set(u.grey, "PC not connected", "Install PhoneCast for Windows or Linux on the PC and pair it once (Settings → Scan computer's QR code).")
             else status.set(u.grey, "Mac not connected", "Open PhoneCast on the Mac.")
             stats.set(if (st == null || !connected) emptyList() else buildList {
                 st.optInt("battery", -1).takeIf { it >= 0 }?.let { add(Ui.Row("Battery", if (st.optBoolean("charging")) tr("{0} % · on power", it) else "$it %")) }
@@ -439,8 +445,9 @@ class MainActivity : Activity() {
                 "Screenshot" to { macAction(os, "screenshot") }, "Browser tab here" to { macAction(os, "tab") },
             )),
         )
-        if (!pc) right += u.card(u.title("Mac Shortcuts"), shortcutsBox)
-        return u.page2(if (pc) "Windows PC" else "Mac",
+        right += shortcutsCard
+        val linux = HubService.instance?.statusOf(os)?.optString("platform") == "linux"
+        return u.page2(if (pc) (if (linux) "Linux PC" else "Windows PC") else "Mac",
             left = listOf(
                 u.card(status.view, stats.view),
                 u.card(

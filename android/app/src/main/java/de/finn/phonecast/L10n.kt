@@ -98,8 +98,11 @@ private val DE = mapOf(
     "{0} % · on power" to "{0} % · am Strom",
     "Control the Mac" to "Mac steuern", "PC screen" to "PC-Bildschirm", "Windows PC" to "Windows-PC", "Windows" to "Windows",
     "Dashboard" to "Dashboard", "The PC isn't connected" to "Der PC ist nicht verbunden",
-    "Install PhoneCast for Windows on the PC and pair it once (Settings → Scan computer's QR code)." to
-        "Installiere PhoneCast für Windows auf dem PC und kopple ihn einmal (Einstellungen → QR-Code des Computers scannen).",
+    "Install PhoneCast for Windows or Linux on the PC and pair it once (Settings → Scan computer's QR code)." to
+        "Installiere PhoneCast für Windows oder Linux auf dem PC und kopple ihn einmal (Einstellungen → QR-Code des Computers scannen).",
+    "Linux PC" to "Linux-PC", "Shortcuts" to "Kurzbefehle", "Tap one to run it on the PC." to "Tippe einen an, um ihn auf dem PC auszuführen.",
+    "None yet. Scripts in the PC's Shortcuts folder (PhoneCast → Settings → Shortcuts) show up here." to
+        "Noch keine. Skripte im Kurzbefehle-Ordner des PCs (PhoneCast → Einstellungen → Kurzbefehle) erscheinen hier.",
     "Open PhoneCast on the Mac or PC. Same Wi-Fi or any network; pair once in Settings." to
         "Öffne PhoneCast auf dem Mac oder PC. Gleiches WLAN oder jedes Netz; einmal in den Einstellungen koppeln.",
     "Shown once a computer is connected." to "Erscheint, sobald ein Computer verbunden ist.", "Not connected to the PC.\nOpen PhoneCast on the PC first (it connects by itself)." to "Nicht mit dem PC verbunden.\nÖffne zuerst PhoneCast auf dem PC (es verbindet sich von selbst).", "Copied to the PC" to "Auf den PC kopiert", "Connecting to the PC…" to "Verbinde mit dem PC…", "The PC disconnected." to "Der PC hat die Verbindung getrennt.", "Control the PC" to "PC steuern", "Control" to "Steuern",

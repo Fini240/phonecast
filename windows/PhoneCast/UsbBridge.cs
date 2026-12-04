@@ -40,7 +40,7 @@ sealed unsafe class UsbBridge
             {
                 if (ctx != IntPtr.Zero) { Usb.libusb_exit(ctx); ctx = IntPtr.Zero; }
                 if (Usb.libusb_init(out ctx) != 0) { ctx = IntPtr.Zero; return; }
-                HaveUsbDk = Usb.libusb_set_option(ctx, Usb.OPTION_USE_USBDK) == 0;
+                HaveUsbDk = !OperatingSystem.IsWindows() || Usb.libusb_set_option(ctx, Usb.OPTION_USE_USBDK) == 0;   // Linux and macOS need no extra driver
                 Loaded = true;
             }
             catch (Exception e) { Loaded = false; LastError = e.Message; }

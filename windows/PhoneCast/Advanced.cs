@@ -23,14 +23,15 @@ static class Advanced
                 foreach (var sub in Directory.GetDirectories(d)) yield return sub;
         yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "scoop", "shims");
         yield return Path.Combine(local, "Android", "Sdk", "platform-tools");
-        foreach (var p in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)) yield return p;
+        foreach (var p in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)) yield return p;
+        if (!OperatingSystem.IsWindows()) { yield return "/usr/bin"; yield return "/usr/local/bin"; yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin"); }
     }
 
     static string Tool(string name)
     {
         foreach (var d in SearchDirs())
         {
-            try { var f = Path.Combine(d, name + ".exe"); if (File.Exists(f)) return f; } catch { }
+            try { var f = Path.Combine(d, OperatingSystem.IsWindows() ? name + ".exe" : name); if (File.Exists(f)) return f; } catch { }
         }
         return null;
     }
@@ -58,7 +59,7 @@ static class Advanced
     /// One line for Settings (slow: runs adb).
     public static string Status()
     {
-        if (Scrcpy == null) return tr("scrcpy isn't installed. In a terminal: winget install Genymobile.scrcpy (then restart PhoneCast)");
+        if (Scrcpy == null) return (OperatingSystem.IsWindows() ? tr("scrcpy isn't installed. In a terminal: winget install Genymobile.scrcpy (then restart PhoneCast)") : tr("scrcpy isn't installed. In a terminal: sudo pacman -S scrcpy android-tools (or your distribution's package)"));
         if (Adb == null) return tr("adb wasn't found (it comes with scrcpy).");
         var d = Pick();
         if (d == null) return tr("No phone with USB debugging found. Turn on USB debugging (or Wireless debugging) and allow this PC on the phone.");
@@ -108,7 +109,7 @@ static class Advanced
         Task.Run(() =>
         {
             var scrcpy = Scrcpy;
-            if (scrcpy == null) { Banners.Info(tr("scrcpy isn't installed"), tr("In a terminal: winget install Genymobile.scrcpy")); return; }
+            if (scrcpy == null) { Banners.Info(tr("scrcpy isn't installed"), OperatingSystem.IsWindows() ? tr("In a terminal: winget install Genymobile.scrcpy") : tr("In a terminal: sudo pacman -S scrcpy android-tools")); return; }
             var d = Pick();
             if (d == null) { Banners.Info(tr("No phone with USB debugging"), tr("Turn on USB debugging (or Wireless debugging) and allow this PC on the phone.")); return; }
             Stop(job);

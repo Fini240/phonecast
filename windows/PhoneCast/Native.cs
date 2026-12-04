@@ -4,7 +4,7 @@ using System.Text;
 namespace PhoneCast;
 
 /// The small part of SDL2 we use: window, renderer, events, audio.
-static unsafe class Sdl
+static unsafe partial class Sdl
 {
     const string L = "SDL2";
     public const uint INIT_VIDEO = 0x20, INIT_AUDIO = 0x10, INIT_EVENTS = 0x4000, INIT_GAMECONTROLLER = 0x2000;

@@ -28,10 +28,14 @@ sealed unsafe class H264Decoder : IDisposable
         Open(Environment.GetEnvironmentVariable("PHONECAST_HW_DECODE") != null || Settings.Bool("hwDecode"));
     }
 
+    // the graphics-card decoder: D3D11 on Windows, VA-API on Linux (AMD/Intel, Mesa)
+    static readonly AVHWDeviceType HwType = OperatingSystem.IsWindows() ? AVHWDeviceType.AV_HWDEVICE_TYPE_D3D11VA : AVHWDeviceType.AV_HWDEVICE_TYPE_VAAPI;
+    static readonly AVPixelFormat HwFormat = OperatingSystem.IsWindows() ? AVPixelFormat.AV_PIX_FMT_D3D11 : AVPixelFormat.AV_PIX_FMT_VAAPI;
+
     AVPixelFormat GetFormat(AVCodecContext* s, AVPixelFormat* fmts)
     {
         for (var p = fmts; *p != AVPixelFormat.AV_PIX_FMT_NONE; p++)
-            if (*p == AVPixelFormat.AV_PIX_FMT_D3D11) return *p;
+            if (*p == HwFormat) return *p;
         Hardware = false;
         return ffmpeg.avcodec_default_get_format(s, fmts);
     }
@@ -49,7 +53,7 @@ sealed unsafe class H264Decoder : IDisposable
         if (tryHardware)
         {
             AVBufferRef* dev = null;
-            if (ffmpeg.av_hwdevice_ctx_create(&dev, AVHWDeviceType.AV_HWDEVICE_TYPE_D3D11VA, null, null, 0) == 0)
+            if (ffmpeg.av_hwdevice_ctx_create(&dev, HwType, null, null, 0) == 0)
             {
                 hwDevice = dev;
                 ctx->hw_device_ctx = ffmpeg.av_buffer_ref(dev);
@@ -127,7 +131,7 @@ sealed unsafe class H264Decoder : IDisposable
         while (ffmpeg.avcodec_receive_frame(ctx, frame) == 0)
         {
             AVFrame* outF = frame;
-            if (frame->format == (int)AVPixelFormat.AV_PIX_FMT_D3D11)
+            if (frame->format == (int)HwFormat)
             {
                 ffmpeg.av_frame_unref(sw);
                 if (ffmpeg.av_hwframe_transfer_data(sw, frame, 0) < 0) { ffmpeg.av_frame_unref(frame); continue; }

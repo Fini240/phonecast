@@ -34,6 +34,9 @@ Connects an Android phone and a Mac, similar to LinkMyDroid or Phone Link:
   Agents page on the Mac): reply (it interrupts a running turn, like typing in the terminal), send photos,
   stop, answer permission questions, start new chats with the models your CLIs offer, and get notified when
   an agent is done, fails or needs you, with reply and approve right in the notification.
+- **Linux too** (0.15, x86-64; built and tested on CachyOS with Hyprland, should run on other Wayland/X11 desktops): everything the Windows app
+  does, plus the **Agents** page (Claude Code and Codex, like on the Mac) and **Shortcuts** (scripts on the
+  phone's PC tab). See [Linux](#linux).
 - **Windows too**: since 0.10 the Windows app does what the Mac app does: the full PhoneCast window (messages,
   calls, contacts, photos, files, apps), the mirror with recording and game controllers, the phone controlling the
   PC, stay awake, continue the phone's website, browser tab to the phone, the phone as a drive in File Explorer,
@@ -63,6 +66,10 @@ No developer options or USB debugging needed.
 
          irm https://raw.githubusercontent.com/Fini240/phonecast/main/install.ps1 | iex
 
+   - **Linux** (x86-64): open a terminal and paste the same line as on the Mac
+
+         curl -fsSL https://raw.githubusercontent.com/Fini240/phonecast/main/install.sh | sh
+
 2. **Follow the setup assistant** that opens: it shows a QR code that downloads the phone app, then a second
    one that pairs the phone (in the phone app: **Pair a computer**), and checks off the permissions as you allow
    them on the computer and the phone.
@@ -83,6 +90,10 @@ The one-line installers above are the easy way. By hand, from the [latest releas
 **Windows (x64):** unzip `PhoneCast-windows-x64.zip` anywhere and start `PhoneCast.exe` (if SmartScreen says
 "Windows protected your PC": More info → Run anyway). See [windows/README.md](windows/README.md) for the cable
 (USB tethering) and the Ctrl shortcuts.
+
+**Linux (x86-64):** unpack `PhoneCast-linux-x64.tar.gz` (for example to `~/.local/share/phonecast/app`) and start
+`phonecast`. It needs SDL2, FFmpeg and libusb from your distribution (`sudo pacman -S --needed sdl2 ffmpeg libusb tmux`).
+The one-line installer also adds the udev rule for the USB cable. See [Linux](#linux).
 
 **Meta Quest (optional):** sideload `PhoneCast-Quest.apk`, see [Meta Quest](#meta-quest).
 
@@ -334,6 +345,17 @@ Bypass once with `PHONECAST_AGENTS_OFF=1 claude` or `command claude`.
 
 Chats started outside the integration (another terminal, an IDE) are shown read-only.
 
+### Agents on Linux
+
+The Linux app hosts the phone's Agents tab the same way: Claude Code and Codex chats on the PC (from
+`~/.claude` and `~/.codex`), questions as buttons, reply, stop, start new chats (optionally in their own git
+worktree), resume finished ones, the live terminal, files, changes with commit/push/pull request, previews of
+dev servers, and alerts when a chat finishes, fails, hits the usage limit or needs you. It also has its own
+**Agents** page in the PhoneCast window. The terminal integration (PhoneCast → Settings → Agents) adds
+`~/.config/fish/conf.d/phonecast-agents.fish` for fish and a block in `~/.bashrc` for bash; it needs `tmux`.
+"Open in terminal" uses `$TERMINAL`, else kitty, foot, alacritty, wezterm, ghostty, konsole or gnome-terminal.
+While an agent works, PhoneCast holds a `systemd-inhibit` sleep lock (the screen can still turn off).
+
 ### Agents in a browser (iPad, school laptop, any computer)
 
 No app needed: the Mac serves the same Agents screens on port 27190. Open `http://<the Mac's address>:27190`
@@ -391,6 +413,33 @@ and the PC's screen (only the Mac's).
 
 The Quest is a viewer: it takes no part in the shared keyboard & mouse between the Mac and the PC, and the phone's
 Home shows it with just Send files and Clipboard.
+
+## Linux
+
+The Linux app (`linux/`, C# .NET 8 + Avalonia + SDL2 + FFmpeg; it shares the Windows app's link, video and
+phone code) is one self-contained program in `~/.local/share/phonecast/app`. Settings and the log are in
+`~/.local/share/PhoneCast/`; it starts in the tray (StatusNotifierItem: Waybar, Quickshell, KDE, GNOME with the
+AppIndicator extension) and, if you leave it on, at login (`~/.config/autostart/phonecast.desktop`). The phone
+shows it on its **PC** tab as "Linux PC"; one Mac and one PC (Windows or Linux) can be linked at the same time.
+
+- **Mirror**: SDL2 window with the same bar, menus, key maps and game mode as on Windows. Decoding on the CPU by
+  default; VA-API under Quality → Decoding. On Hyprland, PhoneCast sets its own window rules (floating mirror and
+  dialogs), for both the Lua config (0.57+) and the classic one.
+- **Cable**: talks to the phone directly over USB (Android Open Accessory, like the Mac). Needs the udev rule the
+  installer writes (`/etc/udev/rules.d/70-phonecast.rules`); USB tethering works too.
+- **The phone controlling this PC**: picture from `gpu-screen-recorder`, input through `/dev/uinput` (be in the
+  `input` group).
+- **Shared keyboard & mouse with the Mac**: reads the keyboard and mouse with evdev (the `input` group again).
+  Dimming the computer you're not using doesn't work on Wayland.
+- **Phone in Files**: GVfs/WebDAV in your file manager. Notifications are desktop notifications with actions.
+- **Stay awake**: a `systemd-inhibit` lock (sleep, idle and lid switch) that ends when PhoneCast quits.
+- **Shortcuts**: executable files in `~/.config/phonecast/shortcuts` show up as buttons on the phone's PC tab
+  (the phone app 0.15 or newer shows them for a PC).
+- **Agents**: see [Agents on Linux](#agents-on-linux).
+- **Updates**: checks at start and every 6 hours (also Settings → Check for updates): downloads the new tarball and swaps it in.
+
+Not on Linux (yet): Agents in a browser (the `:27190` page), plan limits / cost and budgets for agents,
+agents on other machines, and Codex subagents. Those stay Mac features.
 
 ## Before you use it
 
