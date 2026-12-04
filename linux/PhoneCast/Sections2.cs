@@ -445,6 +445,7 @@ sealed class SettingsSection : Section
         (agentsCard, b) = Ui.Card(tr("Agents"), Glyph.Agent);
         b.Children.Add(Note(tr("The phone's Agents tab shows the Claude Code and Codex chats on this PC: read them, answer their questions, send messages, start new ones. Chats started from the phone run in tmux, so a terminal here can join them.")));
         b.Children.Add(Ui.Check(tr("Show this PC's agents on the phone"), AgentHub.Shared.Enabled, on => AgentHub.Shared.Enabled = on));
+        b.Children.Add(Note(tr("The phone's Agents tab shows one computer at a time. With this on, it shows this PC's chats instead of the Mac's; turn it off and reconnect the Mac to switch back.")));
         b.Children.Add(Ui.Check(tr("Terminal integration: claude/codex typed in fish or bash can be answered from the phone"), AgentShell.Installed(), on => { try { if (on) AgentShell.Install(); else AgentShell.Uninstall(); } catch (Exception e) { App.Log("agents: " + e.Message); } }));
         b.Children.Add(Ui.Check(tr("Show a banner here when an agent needs you"), Settings.Bool("agentBanners", true), on => Settings.Set("agentBanners", on)));
         b.Children.Add(Note(tr("New terminals pick the integration up; type `pa` to join a running agent terminal. Needs tmux (sudo pacman -S tmux).")));

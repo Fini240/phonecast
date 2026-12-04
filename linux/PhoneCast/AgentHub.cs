@@ -19,8 +19,19 @@ sealed class AgentHub
 
     public bool Enabled
     {
-        get => Settings.Bool("agentsEnabled", true);
-        set { Settings.Set("agentsEnabled", value); if (value) Kick(); else SetAwake(false); }
+        // off by default: the phone's Agents tab shows one computer, and that's usually the Mac
+        get => Settings.Bool("agentsEnabled", false);
+        set
+        {
+            Settings.Set("agentsEnabled", value);
+            if (value)
+            {
+                // become the phone's agent host right away (the phone takes the computer that said hello last)
+                if (Emit is { } e) { e(new JsonObject { ["e"] = "hello", ["installed"] = AgentShell.Installed(), ["enabled"] = true, ["tap"] = false }); PhoneConnected = true; }
+                Kick();
+            }
+            else { PhoneConnected = false; SetAwake(false); }
+        }
     }
 
     /// Where events for the phone go (set while the link is up).
@@ -75,7 +86,7 @@ sealed class AgentHub
             while (true)
             {
                 Thread.Sleep(1000);
-                if (!Enabled) continue;
+                // polls even with phone sharing off: the desktop Agents page uses the same list
                 tick++;
                 bool fast;
                 lock (workGate) fast = watched != null || (DateTime.UtcNow - WebSeen).TotalSeconds < 10 || tracks.Values.Any(t => t.Confirmed is "working" or "needs_input");

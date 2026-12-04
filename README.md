@@ -347,7 +347,9 @@ Chats started outside the integration (another terminal, an IDE) are shown read-
 
 ### Agents on Linux
 
-The Linux app hosts the phone's Agents tab the same way: Claude Code and Codex chats on the PC (from
+Turn it on in PhoneCast → Settings → Agents (**Show this PC's agents on the phone**; off by default, because the
+phone's Agents tab shows one computer at a time: with it on, the PC's chats replace the Mac's until you turn it off
+and reconnect the Mac). The Linux app then hosts the phone's Agents tab the same way: Claude Code and Codex chats on the PC (from
 `~/.claude` and `~/.codex`), questions as buttons, reply, stop, start new chats (optionally in their own git
 worktree), resume finished ones, the live terminal, files, changes with commit/push/pull request, previews of
 dev servers, and alerts when a chat finishes, fails, hits the usage limit or needs you. It also has its own
@@ -436,6 +438,11 @@ shows it on its **PC** tab as "Linux PC"; one Mac and one PC (Windows or Linux) 
 - **Shortcuts**: executable files in `~/.config/phonecast/shortcuts` show up as buttons on the phone's PC tab
   (the phone app 0.15 or newer shows them for a PC).
 - **Agents**: see [Agents on Linux](#agents-on-linux).
+
+**Tested so far** (04.12.2026): the app, tray, window, mirror window and Hyprland rules on CachyOS; the Agents
+backend against real Claude Code chats (list, start, questions, transcript, alerts) with a headless self-test
+(`phonecast --agents-selftest`). **Not yet tried with a real phone on Linux:** pairing, mirroring, the cable, the
+phone controlling the PC, and an agent reply round trip.
 - **Updates**: checks at start and every 6 hours (also Settings → Check for updates): downloads the new tarball and swaps it in.
 
 Not on Linux (yet): Agents in a browser (the `:27190` page), plan limits / cost and budgets for agents,

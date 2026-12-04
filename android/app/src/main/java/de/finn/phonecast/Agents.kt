@@ -86,6 +86,8 @@ object Agents {
             }
             "sessions" -> {
                 if (host == null) { host = client; hostName = name }
+                // two computers can host agents (Mac and Linux PC): only the current host's list counts
+                if (host !== client) return
                 val arr = o.optJSONArray("list") ?: JSONArray()
                 val list = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
                 val pl = o.optJSONObject("plan")
@@ -99,6 +101,7 @@ object Agents {
                 }
             }
             "msgs" -> main.post {
+                if (host !== client) return@post
                 if (o.optString("sid") != watched) return@post
                 if (o.optBoolean("reset")) { messages.clear(); moreOlder = o.optBoolean("more"); loaded = true }
                 val add = o.optJSONArray("add") ?: JSONArray()

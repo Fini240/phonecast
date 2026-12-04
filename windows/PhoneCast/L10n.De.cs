@@ -577,5 +577,6 @@ static partial class L10n
         ["It restarts by itself when it's done."] = "Es startet von selbst neu, wenn es fertig ist.",
         ["scrcpy isn't installed. In a terminal: sudo pacman -S scrcpy android-tools (or your distribution's package)"] = "scrcpy ist nicht installiert. In einem Terminal: sudo pacman -S scrcpy android-tools (oder das Paket deiner Distribution)",
         ["In a terminal: sudo pacman -S scrcpy android-tools"] = "In einem Terminal: sudo pacman -S scrcpy android-tools",
+        ["The phone's Agents tab shows one computer at a time. With this on, it shows this PC's chats instead of the Mac's; turn it off and reconnect the Mac to switch back."] = "Der Agenten-Tab des Handys zeigt immer einen Computer. Ist das an, zeigt er die Chats dieses PCs statt die des Macs; schalte es aus und verbinde den Mac neu, um zurückzuwechseln.",
     };
 }
