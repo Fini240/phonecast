@@ -333,3 +333,25 @@ test("quality backup requires authentication and stays with the signed-in accoun
   assert.deepEqual((await (await call(env,path,{},{token:other.token})).json()).settings,settings);
   assert.equal((await (await call(env,path,{},{token:b.token})).json()).settings,null);
 });
+
+test("manage devices, opt-in telemetry, activity and revocation", async () => {
+  const env = makeEnv(), a = await signIn(env), b = await signIn(env, { name: "Mac", kind: "mac" });
+  const post = (who, route, body = {}) => call(env, "/account/" + route, body, {token:who.token});
+  const phone = async () => (await (await post(b, "list")).json()).devices.find(x => x.id === a.id);
+  assert.equal((await phone()).battery, undefined);
+  assert.equal((await post(a,"list",{battery:104, charging:false, network:"wifi"})).status,400);
+  await post(a,"list",{battery:37,charging:true,network:"wifi"});
+  assert.equal((await post(b,"manage",{id:a.id,name:"Fold",group:"Home"})).status,200);
+  assert.equal((await phone()).group,"Home");
+  assert.equal((await phone()).battery,37);
+  await post(a,"list",{battery:null,charging:null,network:null});
+  assert.equal((await phone()).battery,undefined);
+  assert.equal((await post(b,"manage",{id:a.id,group:"a".repeat(25)})).status,400);
+  assert.equal((await post(b,"manage",{id:b.id,revoke:true})).status,400);
+  await post(b,"manage",{id:a.id,revoke:true});
+  assert.equal((await post(a,"list")).status,401);
+  const {events} = await (await post(b,"list")).json();
+  assert.equal(events[0].kind,"revoked");
+  assert.equal(events[0].name,"Fold");
+  assert.equal(events[1].kind,"joined");
+});

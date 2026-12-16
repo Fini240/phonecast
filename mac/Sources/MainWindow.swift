@@ -124,6 +124,7 @@ struct MainView: View {
             .navigationTitle(tr(nav.section.rawValue))
         }
         .overlay { TourOverlay() }   // the first-open walkthrough (Tour.swift)
+        .onAppear { PhoneRoutines.shared.start() }   // opt-in battery alerts and connect routine (PhoneRoutines.swift)
     }
 
     private func rows(_ panes: [Pane]) -> some View {
@@ -238,6 +239,8 @@ struct OverviewView: View {
                                     BarRow("Battery", Double(b) / 100, "\(b) %" + ((s["charging"] as? Bool ?? false) ? " · charging" : ""),
                                            tint: b <= 15 ? .red : b <= 30 ? .orange : .green)
                                 } else { Row("Battery", "—") }
+                                if let c = phoneChargeText(s) { Row("Charging", c) }
+                                ChargeAlertRow()
                                 Row("Temperature", (s["batteryTemp"] as? Double).map { String(format: "%.1f °C", $0) } ?? "—")
                                 let heat = min(6, max(0, s["thermal"] as? Int ?? 0))
                                 BarRow("Heat", Double(heat + 1) / 7, ["normal", "warm", "hot", "throttling", "very hot", "emergency", "shutdown"][heat],
@@ -413,6 +416,24 @@ struct BarRow: View {
             Text(v).monospacedDigit().frame(minWidth: 70, alignment: .trailing)
         }.font(.callout)
     }
+}
+
+/// "18.4 W · full in 1 h 12 min (22:58)" from the phone's STATUS (watts/fullMin/fullBy, PhoneCast 0.18.0+);
+/// nil when the phone isn't plugged in or doesn't send them.
+func phoneChargeText(_ s: [String: Any]) -> String? {
+    guard s["charging"] as? Bool ?? false else { return nil }
+    var parts: [String] = []
+    if let w = (s["watts"] as? NSNumber)?.doubleValue {
+        if w >= 0.1 { parts.append(String(format: "%.1f W", w)) }
+        else if w <= -0.1 { parts.append(tr("using %@ more than the charger gives", String(format: "%.1f W", -w))) }
+    }
+    if s["fullBy"] as? String == "full" { parts.append(tr("full")) }
+    else if let m = (s["fullMin"] as? NSNumber)?.intValue, m > 0 {
+        let d = m >= 60 ? "\(m / 60) h \(m % 60) min" : "\(m) min"
+        let at = DateFormatter.localizedString(from: Date().addingTimeInterval(Double(m) * 60), dateStyle: .none, timeStyle: .short)
+        parts.append(tr("full in %@ (%@)", (s["fullBy"] as? String == "android" ? "" : "~") + d, at))
+    }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
 }
 
 struct Row: View {
@@ -1363,6 +1384,8 @@ struct SettingsView: View {
             if unpaired { pairSection.topic(.pair) }   // a new Mac starts here
             PhonesSection()
             AccountSection()
+            Button("Send to another device…") { GuestShare.open() }
+            PhoneRoutinesSection()
             Section("Notifications") {
                 Toggle("Show banners", isOn: Binding(get: { !store.muteAll }, set: { store.muteAll = !$0 }))
                 Toggle("Show them as macOS notifications (Notification Centre, Focus)", isOn: Binding(get: { NativeNotify.shared.wanted }, set: { NativeNotify.shared.wanted = $0 }))

@@ -73,8 +73,9 @@ object Outbox {
         return ok to no
     }
 
-    private fun stageOne(c: Context, pair: String, u: Uri): Boolean {
-        var name = "file"; var declared = -1L
+    /** Use the same display name for immediate and queued shares. */
+    fun shareInfo(c: Context, u: Uri): Pair<String, Long> {
+        var name = ""; var declared = -1L
         try {
             c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cur ->
                 if (cur.moveToFirst()) {
@@ -83,11 +84,20 @@ object Outbox {
                 }
             }
         } catch (_: Exception) {}
-        if (name == "file") {
-            val ext = c.contentResolver.getType(u)?.let { android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
-            name = "picture" + (ext?.let { ".$it" } ?: "")
+        if (name.isBlank() && u.scheme == "file") {
+            name = u.lastPathSegment.orEmpty()
         }
-        name = name.substringAfterLast('/').substringAfterLast('\\').trim().take(120).ifEmpty { "file" }
+        if (name.isBlank()) {
+            val ext = runCatching { c.contentResolver.getType(u) }.getOrNull()?.let { android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+            name = "file" + (ext?.let { ".$it" } ?: "")
+        }
+        name = name.substringAfterLast('/').substringAfterLast('\\').trim().take(240).takeUnless { it.isBlank() || it == "." || it == ".." } ?: "file"
+        return name to declared
+    }
+
+    private fun stageOne(c: Context, pair: String, u: Uri): Boolean {
+        val (displayName, declared) = shareInfo(c, u)
+        val name = displayName.take(120)
         if (declared > MAX_FILE) return false
         val cur = items(c)
         if (cur.size >= MAX_ITEMS || cur.sumOf { it.size } + maxOf(declared, 0) > MAX_TOTAL) return false

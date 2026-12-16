@@ -189,7 +189,7 @@ export async function account(req, env) {
       if (req.method !== "GET") return err(405, "method not allowed");
       return await loginPage(req, env, u);
     }
-    const known = ["start", "poll", "preferences", "list", "send", "dismiss", "logout", "web/verify", "web/confirm", "web/cancel"];
+    const known = ["start", "poll", "preferences", "list", "manage", "send", "dismiss", "logout", "web/verify", "web/confirm", "web/cancel"];
     if (!known.includes(route)) return err(404, "not found");
     if (req.method !== "POST") return err(405, "method not allowed");
     if (!env.GOOGLE_CLIENT_ID) return err(503, "not configured");
@@ -269,6 +269,20 @@ async function api(route, b, req, env) {
   const m = /^Bearer ([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(req.headers.get("authorization") || "");
   if (!m) return err(401, "unauthorized");
   const msg = { op: route, th: await sha256hex(m[2]) };
+  if (route === "manage") {
+    if (typeof b.id !== "string" || !HEX32.test(b.id) ||
+        (b.name !== undefined && !validName(b.name)) ||
+        (b.group !== undefined && b.group !== "" && (!validName(b.group) || [...b.group].length > 24)) ||
+        (b.revoke !== undefined && typeof b.revoke !== "boolean")) return err(400, "bad request");
+    msg.id = b.id; msg.name = b.name; msg.group = b.group; msg.revoke = b.revoke;
+  }
+  if (route === "list" && ("battery" in b || "network" in b || "charging" in b)) {
+    if (b.battery === null && b.network === null && b.charging === null) msg.status = null;
+    else if (Number.isInteger(b.battery) && b.battery >= 0 && b.battery <= 100 &&
+             typeof b.charging === "boolean" && ["wifi","cellular","ethernet","other"].includes(b.network))
+      msg.status = { battery: b.battery, charging: b.charging, network: b.network };
+    else return err(400, "bad status");
+  }
   if (route === "preferences") msg.settings = b.settings;
   if (route === "send") {
     if (typeof b.to !== "string" || !HEX32.test(b.to) || !validBox(b.box)) return err(400, "bad request");
@@ -449,6 +463,10 @@ export class Account extends DurableObject {
   async user(b) {
     const st = this.ctx.storage, now = Date.now();
     const devs = await st.list({ prefix: "d:" });
+    const event = async (kind, id, name) => {
+      const prior = await st.get("events") || [];
+      await st.put("events", [{ kind, id, name, at: now }, ...prior.slice(0, 19)]);
+    };
     if (b.op === "register") {
       if (!validName(b.name) || !KINDS.has(b.kind) || typeof b.th !== "string" || !HEX64.test(b.th)) return [400, { error: "bad request" }];
       if (devs.size >= MAX_DEVICES) {
@@ -456,7 +474,8 @@ export class Account extends DurableObject {
         await this.dropDevice(oldest.slice(2));
       }
       const id = randHex(16);
-      await st.put("d:" + id, { name: b.name, kind: b.kind, pub: b.pub, seen: now, th: b.th });
+      await st.put("d:" + id, { name: b.name, kind: b.kind, pub: b.pub, seen: now, joined: now, th: b.th });
+      await event("joined", id, b.name);
       const al = await st.getAlarm();
       if (al === null || al === undefined) await st.setAlarm(now + DAY);
       return [200, { id }];
@@ -464,14 +483,39 @@ export class Account extends DurableObject {
     let me = null;
     for (const [k, v] of devs) if (ctEq(v.th, b.th)) me = { id: k.slice(2), ...v };
     if (!me) return [401, { error: "unauthorized" }];
-    if (now - me.seen > SEEN_STEP) await st.put("d:" + me.id, { name: me.name, kind: me.kind, pub: me.pub, seen: now, th: me.th });
+    const mine = devs.get("d:" + me.id);
+    const changed = b.status !== undefined && JSON.stringify(mine.status ?? null) !== JSON.stringify(b.status);
+    const sampleDue = b.status && now - (mine.statusAt || 0) > SEEN_STEP;
+    if (now - me.seen > SEEN_STEP || changed || sampleDue) {
+      mine.seen = now;
+      if (changed || sampleDue) {
+        mine.status = b.status;
+        mine.statusAt = b.status ? now : 0;
+      }
+      await st.put("d:" + me.id, mine);
+    }
     const live = (m) => now - m.t < MSG_TTL;
     switch (b.op) {
       case "preferences": return preferences(st, me, b);
+      case "manage": {
+        const device = devs.get("d:" + b.id);
+        if (!device) return [404, { error: "unknown device" }];
+        if (b.revoke) {
+          if (b.id === me.id) return [400, { error: "use sign out on this device" }];
+          await this.dropDevice(b.id);
+          await event("revoked", b.id, device.name);
+        } else {
+          if (b.name !== undefined) device.name = b.name;
+          if (b.group !== undefined) device.group = b.group;
+          await st.put("d:" + b.id, device);
+        }
+        return [200, {}];
+      }
       case "list": {
         const msgs = await st.list({ prefix: "m:" + me.id + ":" });
         return [200, {
-          devices: [...devs].map(([k, v]) => ({ id: k.slice(2), name: v.name, kind: v.kind, pub: v.pub, seen: k.slice(2) === me.id ? now : v.seen })),
+          devices: [...devs].map(([k, v]) => ({ id: k.slice(2), name: v.name, kind: v.kind, pub: v.pub, joined: v.joined, group: v.group, ...(now - v.statusAt < 60_000 ? v.status : {}), seen: k.slice(2) === me.id ? now : v.seen })),
+          events: await st.get("events") || [],
           messages: [...msgs].filter(([, m]) => live(m)).map(([k, m]) => ({ from: k.split(":")[2], box: m.box })),
         }];
       }
@@ -494,6 +538,7 @@ export class Account extends DurableObject {
         return [200, {}];
       case "logout":
         await this.dropDevice(me.id);
+        await event("logout", me.id, me.name);
         if (!(await st.list({ prefix: "d:", limit: 1 })).size) await this.wipe();
         return [200, {}];
     }

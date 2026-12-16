@@ -242,6 +242,7 @@ static class Program
                 if (t != FilePacket.Begin) return;
                 gate.SignalAndWait(5000); // both zips exist now
                 foreach (var d in Directory.GetDirectories(ft.TempRoot)) foreach (var z in Directory.GetFiles(d)) seen.Add(z);
+                Check(gate.SignalAndWait(5000), "both scans finished before either sender can clean up");
             };
             var t1 = new Thread(() => ft.SendNow(link, new[] { f1 })); var t2 = new Thread(() => ft.SendNow(link, new[] { f2 }));
             t1.Start(); t2.Start(); t1.Join(); t2.Join();

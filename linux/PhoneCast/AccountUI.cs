@@ -23,7 +23,10 @@ sealed class AccountUI : Window
     AccountClient.Listing last;
     CancellationTokenSource signIn;
     string signCode, status = "";
-    bool refreshing, asking, closed;
+    bool refreshing, asking, closed, again, showActivity;
+    int rev;                              // bumped after every change: a list that started earlier is stale and dropped
+    string editId, editName, editGroup;   // device being edited (kept across rebuilds)
+    long activitySince;                   // events after this are highlighted as new while the activity is open
 
     AccountUI()
     {
@@ -40,25 +43,62 @@ sealed class AccountUI : Window
         Build();
     }
 
-    void OnChanged() => Ui.Post(() => { if (closed) return; last = null; if (AccountClient.SignedIn) { timer.Start(); _ = Refresh(); } else timer.Stop(); Build(); });
+    void OnChanged() => Ui.Post(() => { if (closed) return; last = null; rev++; editId = null; showActivity = false; if (AccountClient.SignedIn) { timer.Start(); _ = Refresh(); } else timer.Stop(); Build(); });
 
     void Say(string s) { status = s; Build(); }
 
-    async Task Refresh()
+    async Task Refresh(bool force = false)
     {
-        if (refreshing || asking || closed || !AccountClient.SignedIn) return;
+        if (asking || closed || !AccountClient.SignedIn) return;
+        if (refreshing) { if (force) again = true; return; }
         refreshing = true;
         var me = AccountClient.MyId;
         try
         {
-            var l = await AccountClient.ListAsync();
-            if (closed || l == null || me != AccountClient.MyId) return;
-            last = l; if (status.StartsWith("Could not")) status = "";
-            Build();
-            foreach (var a in await AccountClient.CheckAnswersAsync(l)) await Confirm(a);
+            do
+            {
+                again = false;
+                var r0 = rev;
+                var l = await AccountClient.ListAsync();
+                if (closed || l == null || me != AccountClient.MyId) return;
+                if (r0 != rev) { again = true; continue; }   // something changed meanwhile: this answer is stale
+                last = l; if (status.StartsWith("Could not")) status = "";
+                if (showActivity) AccountClient.MarkEventsSeen(l);
+                if (editId == null) Build();                 // don't wipe a half-typed edit
+                foreach (var a in await AccountClient.CheckAnswersAsync(l)) await Confirm(a);
+            } while (again);
         }
         catch (Exception e) { if (!closed && AccountClient.SignedIn) Say(AccountClient.Friendly(e)); }
         finally { refreshing = false; }
+    }
+
+    /// Runs a device change, then reloads (dropping any list that was already on its way).
+    async void Change(Func<Task<bool>> act, string done)
+    {
+        try
+        {
+            if (!await act()) return;
+            rev++; editId = null; status = done;
+        }
+        catch (Exception e) { status = AccountClient.Friendly(e); }
+        if (closed) return;
+        Build();
+        _ = Refresh(true);
+    }
+
+    void StartEdit(AccountClient.Device d) { editId = d.Id; editName = d.Name; editGroup = d.Group; Build(); }
+
+    void ToggleActivity()
+    {
+        showActivity = !showActivity;
+        if (showActivity) { activitySince = AccountClient.EventsSeen; AccountClient.MarkEventsSeen(last); }
+        Build();
+    }
+
+    async void ConfirmRevoke(AccountClient.Device d)
+    {
+        if (await Dialogs.Ask("PhoneCast", AccountClient.RevokeWarning(d.Name), tr("Sign out device"), tr("Cancel")))
+            Change(() => AccountClient.RevokeAsync(d.Id), string.Format(tr("{0} was signed out of the account."), d.Name));
     }
 
     async Task Confirm(AccountClient.PairAnswer a)
@@ -105,6 +145,10 @@ sealed class AccountUI : Window
         if (closed) return;
         root.Children.Clear();
         root.Children.Add(Ui.Label(tr("PhoneCast account"), Ui.H1));
+        root.Children.Add(Ui.Button(tr("Send a file by guest link…"), () => {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://phonecast-relay.fini240.workers.dev/share") { UseShellExecute = true }); }
+            catch { }
+        }));
         if (signIn != null)
         {
             root.Children.Add(Ui.Label(signCode == null ? tr("Contacting the account server…") : tr("Finish signing in in your browser. It should show this code:"), Ui.Body, null, 480));
@@ -123,18 +167,43 @@ sealed class AccountUI : Window
             if (last == null) root.Children.Add(Ui.Label(tr("Loading…"), Ui.Body, Ui.Sub));
             else
             {
-                foreach (var d in last.Devices.OrderBy(d => d.Kind != "android").ThenBy(d => d.Name))
+                foreach (var (header, d) in AccountClient.Arrange(last))
                 {
-                    bool self = d.Id == AccountClient.MyId, phone = d.Kind == "android";
-                    var row = Ui.Row(Ui.Label(d.Name + (self ? tr(" (this computer)") : "") + "  ·  " + d.Kind + (AccountClient.IsOnline(d) ? "" : tr("  ·  offline")), Ui.Body, self ? Ui.Sub : null));
+                    if (header != null) root.Children.Add(Ui.Label(header, Ui.Small, Ui.Sub));
+                    bool self = d.Id == AccountClient.MyId, phone = d.Kind == "android", paired = phone && AccountClient.IsPaired(d);
+                    var row = Ui.Row(Ui.Label(d.Name + (self ? tr(" (this computer)") : "") + "  ·  " + d.Kind + (paired ? tr("  ·  paired") : ""), Ui.Body, self ? Ui.Sub : null));
                     if (phone)
                     {
                         var code = AccountClient.PendingCode(d.Id);
-                        row.Children.Add(code == null ? Ui.Button(tr("Pair"), () => Pair(d)) : Ui.Button(tr("Waiting… ") + code, () => { AccountClient.CancelPending(d.Id); Say(tr("Pairing cancelled.")); }));
+                        row.Children.Add(code == null ? Ui.Button(paired ? tr("Pair again") : tr("Pair"), () => Pair(d)) : Ui.Button(tr("Waiting… ") + code, () => { AccountClient.CancelPending(d.Id); Say(tr("Pairing cancelled.")); }));
                     }
+                    if (editId != d.Id) row.Children.Add(Ui.Button(tr("Edit"), () => StartEdit(d)));
+                    if (!self) row.Children.Add(Ui.Button(tr("Sign out device"), () => ConfirmRevoke(d)));
                     root.Children.Add(row);
+                    root.Children.Add(Ui.Label(AccountClient.Details(d), Ui.Small, Ui.Sub, 480));
+                    if (editId == d.Id)
+                    {
+                        var name = Ui.Input(tr("Name")); name.Text = editName; name.MaxLength = 64; name.Width = 180;
+                        var group = Ui.Input(tr("Group")); group.Text = editGroup; group.MaxLength = 24; group.Width = 120;
+                        name.PropertyChanged += (_, a) => { if (a.Property == TextBox.TextProperty) editName = name.Text; };
+                        group.PropertyChanged += (_, a) => { if (a.Property == TextBox.TextProperty) editGroup = group.Text; };
+                        root.Children.Add(Ui.Row(name, group,
+                            Ui.Button(tr("Save"), () => Change(() => AccountClient.EditAsync(d.Id, editName, editGroup), tr("Saved.")), true),
+                            Ui.Button(tr("Cancel"), () => { editId = null; Build(); })));
+                    }
                 }
                 if (!last.Devices.Any(d => d.Kind == "android")) root.Children.Add(Ui.Label(tr("No phone yet: sign in to the same account in the PhoneCast app."), Ui.Small, Ui.Sub, 480));
+                int fresh = AccountClient.NewEvents(last);
+                root.Children.Add(Ui.Row(Ui.Button((showActivity ? "▾ " : "▸ ") + tr("Activity") + (!showActivity && fresh > 0 ? " (" + fresh + tr(" new") + ")" : ""), ToggleActivity)));
+                if (showActivity)
+                {
+                    if (last.Events == null || last.Events.Count == 0) root.Children.Add(Ui.Label(tr("No recent activity."), Ui.Small, Ui.Sub));
+                    else foreach (var e in last.Events)
+                    {
+                        bool isNew = AccountClient.IsNew(e, activitySince);
+                        root.Children.Add(Ui.Label(AccountClient.EventText(e) + (isNew ? tr("  ·  new") : ""), Ui.Small, isNew ? Ui.Accent : Ui.Sub, 480));
+                    }
+                }
             }
             root.Children.Add(Ui.Row(Ui.Button(tr("Refresh"), () => _ = Refresh()), Ui.Button(tr("Sign out"), async () =>
             {

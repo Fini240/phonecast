@@ -15,9 +15,12 @@ static class AccountClient
 {
     public const string BaseUrl = "https://phonecast-relay.fini240.workers.dev/account/";
 
-    public sealed record Device(string Id, string Name, string Kind, string Pub, long Seen);
+    /// Seen = last contact with the account (not proof of being offline). Battery/Charging/Network only when the device opted in.
+    public sealed record Device(string Id, string Name, string Kind, string Pub, long Seen, int? Battery = null, bool? Charging = null, string Network = null, string Group = "", long Joined = 0);
     public sealed record Msg(string From, string Box);
-    public sealed record Listing(List<Device> Devices, List<Msg> Messages);
+    /// Kind: joined | revoked | logout. Id only identifies this computer; it is never shown.
+    public sealed record Event(string Kind, string Name, string Id, long At);
+    public sealed record Listing(List<Device> Devices, List<Msg> Messages, List<Event> Events = null);
     /// A phone's reply, decrypted and validated; the user still has to confirm [Code].
     public sealed record PairAnswer(Device Phone, string PhoneKey, string MirrorKey, string Code);
 
@@ -27,7 +30,7 @@ static class AccountClient
         public AccountException(string m, int status = 0) : base(m) { Status = status; }
     }
 
-    sealed class Session { public string Token, Id, Email, Priv, Pub; }
+    sealed class Session { public string Token, Id, Email, Priv, Pub; public long EventsSeen; }
 
     static readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(15) };
     static readonly SemaphoreSlim gate = new(1, 1);          // one authenticated request at a time
@@ -66,7 +69,7 @@ static class AccountClient
                 var s = JsonSerializer.Deserialize<Dictionary<string, string>>(bytes);
                 if (s != null && s.TryGetValue("token", out var t) && s.TryGetValue("id", out var id) && Hex32.IsMatch(id ?? "") && !string.IsNullOrEmpty(t)
                     && s.TryGetValue("priv", out var pr) && s.TryGetValue("pub", out var pu))
-                    session = new Session { Token = t, Id = id, Email = s.GetValueOrDefault("email") ?? "", Priv = pr, Pub = pu };
+                    session = new Session { Token = t, Id = id, Email = s.GetValueOrDefault("email") ?? "", Priv = pr, Pub = pu, EventsSeen = long.TryParse(s.GetValueOrDefault("events"), out var es) ? es : 0 };
             }
             catch (Exception e) { App.Log("account: could not read the saved sign-in (" + e.GetType().Name + ")"); }
         }
@@ -80,7 +83,7 @@ static class AccountClient
             if (session == null) { if (File.Exists(p)) File.Delete(p); return; }
             var tmp = p + ".tmp";
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, string>
-                { ["token"] = session.Token, ["id"] = session.Id, ["email"] = session.Email, ["priv"] = session.Priv, ["pub"] = session.Pub });
+                { ["token"] = session.Token, ["id"] = session.Id, ["email"] = session.Email, ["priv"] = session.Priv, ["pub"] = session.Pub, ["events"] = session.EventsSeen.ToString() });
             var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
 #if WINDOWS
             bytes = ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser);
@@ -200,20 +203,104 @@ static class AccountClient
 
     // ---------- devices and mailbox ----------
 
+    static long? Num(JsonNode n) { try { return n is JsonValue v && v.TryGetValue<double>(out var x) ? (long)x : null; } catch { return null; } }
+    static string Str(JsonNode n, int max) { try { var t = ((string)n)?.Trim(); return t == null ? null : t.Length > max ? t[..max] : t; } catch { return null; } }
+
     public static async Task<Listing> ListAsync()
     {
         var r = await Auth("list", new JsonObject()).ConfigureAwait(false);
         if (r == null) return null;
-        var devs = new List<Device>(); var msgs = new List<Msg>();
+        var devs = new List<Device>(); var msgs = new List<Msg>(); var evs = new List<Event>();
         foreach (var d in r["devices"] as JsonArray ?? new JsonArray())
         {
-            var id = (string)d?["id"];
+            var id = Str(d?["id"], 64);
             if (id == null || !Hex32.IsMatch(id)) continue;
-            devs.Add(new Device(id, (string)d["name"] ?? "?", (string)d["kind"] ?? "", (string)d["pub"] ?? "", (long?)d["seen"] ?? 0));
+            var bat = Num(d["battery"]); bool? charging = null;
+            if (bat is not (>= 0 and <= 100)) bat = null;
+            else if (d["charging"] is JsonValue cv && cv.TryGetValue<bool>(out var c)) charging = c;
+            var net = Str(d["network"], 16);
+            devs.Add(new Device(id, Str(d["name"], 64) ?? "?", Str(d["kind"], 16) ?? "", Str(d["pub"], 200) ?? "", Num(d["seen"]) ?? 0,
+                (int?)bat, charging, net is "wifi" or "cellular" or "ethernet" or "other" ? net : null, Str(d["group"], 24) ?? "", Num(d["joined"]) ?? 0));
         }
         foreach (var m in r["messages"] as JsonArray ?? new JsonArray())
             if ((string)m?["from"] is string f && (string)m["box"] is string b) msgs.Add(new Msg(f, b));
-        return new Listing(devs, msgs);
+        foreach (var e in r["events"] as JsonArray ?? new JsonArray())
+        {
+            var k = Str(e?["kind"], 16); var at = Num(e?["at"]);
+            if (k is "joined" or "revoked" or "logout" && at != null) evs.Add(new Event(k, Str(e["name"], 64) ?? "?", Str(e["id"], 64) ?? "", at.Value));
+        }
+        evs = evs.OrderByDescending(e => e.At).Take(20).ToList();
+        // First look at the activity: everything up to now counts as seen; only later events are "new".
+        lock (sync) if (session != null && session.EventsSeen == 0) { session.EventsSeen = evs.Count > 0 ? evs[0].At : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); Save(); }
+        return new Listing(devs, msgs, evs);
+    }
+
+    /// Edits a device: [name] (1..64) and/or [group] (max 24, "" removes it); null leaves a field alone. False if the session changed.
+    public static async Task<bool> EditAsync(string id, string name, string group)
+    {
+        var body = new JsonObject { ["id"] = id };
+        if (name != null) { name = name.Trim(); if (name == "") throw new AccountException("Please enter a name."); body["name"] = name.Length > 64 ? name[..64] : name; }
+        if (group != null) { group = group.Trim(); body["group"] = group.Length > 24 ? group[..24] : group; }
+        return await Auth("manage", body).ConfigureAwait(false) != null;
+    }
+
+    /// Signs another device out of the account (never this computer). Does not unpair it or stop existing links.
+    public static async Task<bool> RevokeAsync(string id)
+    {
+        if (id == MyId) throw new AccountException("Use Sign out to remove this computer.");
+        return await Auth("manage", new JsonObject { ["id"] = id, ["revoke"] = true }).ConfigureAwait(false) != null;
+    }
+
+    /// Devices in display order (ungrouped first, then by group, phones before computers). Header is set on the first device of a group.
+    public static IEnumerable<(string Header, Device Device)> Arrange(Listing l)
+    {
+        string prev = "";
+        foreach (var d in l.Devices.OrderBy(d => d.Group == "" ? 0 : 1).ThenBy(d => d.Group, StringComparer.OrdinalIgnoreCase).ThenBy(d => d.Kind != "android").ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            yield return (d.Group != "" && !d.Group.Equals(prev, StringComparison.OrdinalIgnoreCase) ? d.Group : null, d);
+            prev = d.Group;
+        }
+    }
+
+    public static string RevokeWarning(string name) =>
+        tr("Sign {0} out of your account? It has to sign in again to use the account. This does not unpair it and does not stop links that already exist.", name);
+
+    public static bool IsPaired(Device d) => PhoneProfiles.All.Any(p => p.accountId == d.Id);
+
+    /// Events from other devices after the last time the activity was opened.
+    public static int NewEvents(Listing l) { lock (sync) { var seen = session?.EventsSeen ?? 0; return l?.Events?.Count(e => e.At > seen && e.Id != session?.Id) ?? 0; } }
+    public static long EventsSeen { get { lock (sync) return session?.EventsSeen ?? 0; } }
+    public static void MarkEventsSeen(Listing l)
+    {
+        lock (sync) if (session != null && l?.Events is { Count: > 0 } e && e[0].At > session.EventsSeen) { session.EventsSeen = e[0].At; Save(); }
+    }
+    public static bool IsNew(Event e, long since) => e.At > since && e.Id != MyId;
+
+    public static string EventText(Event e) => (e.Kind switch
+    {
+        "joined" => tr("{0} signed in", e.Name),
+        "revoked" => tr("{0} was signed out remotely", e.Name),
+        _ => tr("{0} signed out", e.Name),
+    }) + "  ·  " + Ago(e.At);
+
+    static string Ago(long ms)
+    {
+        if (ms <= 0) return "?";
+        var s = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - ms) / 1000;
+        if (s < 90) return tr("just now");
+        if (s < 3600) return tr("{0} min ago", s / 60);
+        if (s < 86400) return tr("{0} h ago", s / 3600);
+        return DateTimeOffset.FromUnixTimeMilliseconds(ms).ToLocalTime().ToString("d MMM yyyy");
+    }
+
+    /// One compact line: last account contact, then whatever the device chose to share.
+    public static string Details(Device d)
+    {
+        var p = new List<string> { IsOnline(d) ? tr("active now") : tr("last contact {0}", Ago(d.Seen)) };
+        if (d.Battery is int b) p.Add(b + "%" + (d.Charging == true ? tr(" charging") : ""));
+        if (d.Network != null) p.Add(d.Network switch { "wifi" => "Wi-Fi", "cellular" => tr("mobile data"), "ethernet" => "Ethernet", _ => tr("other network") });
+        if (d.Joined > 0) p.Add(tr("added {0}", Ago(d.Joined)));
+        return string.Join("  ·  ", p);
     }
 
     public static bool IsOnline(Device d) => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - d.Seen < 90_000;

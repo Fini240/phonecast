@@ -4,7 +4,16 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.BatteryManager
+import android.text.InputFilter
+import android.text.format.DateUtils
+import android.view.Gravity
+import android.widget.EditText
+import android.widget.TextView
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -55,7 +64,11 @@ object Account {
     private const val KS_ALIAS = "phonecast-account"
     private val DESKTOP = setOf("mac", "windows", "linux")
 
-    class Device(val id: String, val name: String, val kind: String, val pub: String, val seen: Long)
+    /** [seen] = last contact with the account (not proof that the device is offline). Battery/network only if that device chose to share. */
+    class Device(val id: String, val name: String, val kind: String, val pub: String, val seen: Long,
+                 val battery: Int? = null, val charging: Boolean? = null, val network: String? = null, val group: String = "", val joined: Long = 0)
+    /** kind = joined | revoked | logout. The id is never shown. */
+    class Event(val kind: String, val name: String, val id: String, val at: Long)
     class Message(val from: String, val box: String)
     /** A pairing request waiting for the user's decision. */
     class Request(val from: Device, val request: String, val qr: String, val code: String, val key: ByteArray, val box: String)
@@ -72,6 +85,8 @@ object Account {
     private var loaded = false
     private var signIn: SignIn? = null
     private var listInFlight = false
+    private var mutations = 0                                // bumped after every successful manage call: older list answers are stale
+    private var cardShownAt = 0L                             // last tick at which an account card was on screen; phone details are only shared right after
     private val listeners = LinkedHashSet<() -> Unit>()
     private val handled = HashSet<String>()                  // message boxes already decided/dropped
     private var dialogOpen = false
@@ -83,12 +98,22 @@ object Account {
     var error: String? = null; private set
     var devices: List<Device> = emptyList(); private set
     var requests: List<Request> = emptyList(); private set
+    var events: List<Event> = emptyList(); private set
     var lastList = 0L; private set
     val busy get() = signIn != null
     val code get() = signIn?.code?.ifEmpty { null }
     fun signedIn(c: Context) = load(c) != null
     fun email(c: Context) = load(c)?.email ?: ""
     fun myId(c: Context) = load(c)?.id ?: ""
+
+    private fun prefs(c: Context) = c.getSharedPreferences("phonecast", Context.MODE_PRIVATE)
+    /** Off by default. When on, this phone's battery and network type are sent with the device list while the account screen is visible. */
+    fun shareStatus(c: Context) = prefs(c).getBoolean("account_share_status", false)
+    fun setShareStatus(c: Context, v: Boolean) { prefs(c).edit().putBoolean("account_share_status", v).apply(); refreshList(c, true) }
+    private fun sentStatus(c: Context) = prefs(c).getBoolean("account_status_sent", false)
+    private fun eventsSeenKey(s: Session) = "account_events_seen_" + s.id.take(12)
+    fun eventsSeen(c: Context): Long = load(c)?.let { prefs(c).getLong(eventsSeenKey(it), 0L) } ?: 0L
+    fun markEventsSeen(c: Context) { val s = load(c) ?: return; val m = events.maxOfOrNull { it.at } ?: return; if (m > eventsSeen(c)) prefs(c).edit().putLong(eventsSeenKey(s), m).apply() }
 
     fun t(en: String, de: String) = if (Locale.getDefault().language == "de") de else en
 
@@ -162,7 +187,12 @@ object Account {
                     if (token.isEmpty() || !id.matches(Regex("[0-9a-f]{32}"))) { signIn = null; error = t("Unexpected answer", "Unerwartete Antwort"); changed() }
                     else {
                         val ses = Session(token, id, email, s.pair.private.encoded, pubB64(s.pair.public as ECPublicKey))
-                        save(c, ses); session = ses; loaded = true; signIn = null; error = null; handled.clear(); devices = emptyList(); requests = emptyList()
+                        if (!save(c, ses)) {
+                            // Keystore refused: don't keep a session we can't store; release the server-side one and say so.
+                            signIn = null; error = t("Couldn't store the sign-in securely on this phone. Try again.", "Die Anmeldung konnte nicht sicher auf dem Handy gespeichert werden. Versuche es erneut.")
+                            io.execute { call("logout", JSONObject(), token) }; changed(); return@async
+                        }
+                        session = ses; loaded = true; signIn = null; error = null; handled.clear(); devices = emptyList(); requests = emptyList(); events = emptyList(); mutations++
                         if (Prefs.relay(c)) Relay.start(c)       // first-time relay: on by default, an explicit "off" stays off
                         changed(); refreshList(c, true)
                     }
@@ -176,8 +206,8 @@ object Account {
     /** Local sign-out first (instant), then a best-effort removal of this phone's registration. */
     fun signOut(c: Context) {
         val s = load(c)
-        epoch++; session = null; loaded = true; signIn = null; devices = emptyList(); requests = emptyList(); handled.clear(); error = null; listInFlight = false; closeStaleDialog()
-        c.getSharedPreferences("phonecast", Context.MODE_PRIVATE).edit().remove(SESSION_PREF).apply()
+        epoch++; session = null; loaded = true; signIn = null; devices = emptyList(); requests = emptyList(); events = emptyList(); handled.clear(); error = null; listInFlight = false; closeStaleDialog()
+        prefs(c).edit().remove(SESSION_PREF).remove("account_share_status").putBoolean("account_status_sent", false).apply()
         if (s != null) io.execute { call("logout", JSONObject(), s.token) }
         changed()
     }
@@ -185,8 +215,8 @@ object Account {
     // ---- signed-in calls ----
 
     private fun expired(c: Context) {
-        epoch++; session = null; devices = emptyList(); requests = emptyList(); listInFlight = false; closeStaleDialog()
-        c.getSharedPreferences("phonecast", Context.MODE_PRIVATE).edit().remove(SESSION_PREF).apply()
+        epoch++; session = null; devices = emptyList(); requests = emptyList(); events = emptyList(); listInFlight = false; closeStaleDialog()
+        prefs(c).edit().remove(SESSION_PREF).remove("account_share_status").putBoolean("account_status_sent", false).apply()
         error = t("You were signed out. Sign in again.", "Du wurdest abgemeldet. Melde dich erneut an."); changed()
     }
 
@@ -203,21 +233,73 @@ object Account {
         if (listInFlight) return
         if (!force && System.currentTimeMillis() - lastList < 4500) return
         listInFlight = true; lastList = System.currentTimeMillis()
-        val my = epoch
-        async(s.token, "list", JSONObject(), my) { r ->
+        val my = epoch; val gen = mutations
+        // Phone details: only with opt-in and while an account card is visible. Opt-out clears what was sent before (explicit nulls).
+        val body = JSONObject()
+        val share = shareStatus(c); val clear = !share && sentStatus(c)
+        var sending = false
+        if (share && System.currentTimeMillis() - cardShownAt < 3000) {
+            phoneStatus(c)?.let { (b, ch, n) -> body.put("battery", b).put("charging", ch).put("network", n); sending = true }
+        } else if (clear) body.put("battery", JSONObject.NULL).put("network", JSONObject.NULL).put("charging", JSONObject.NULL)
+        // A lost response does not imply the server missed the update.
+        if (sending && !sentStatus(c)) prefs(c).edit().putBoolean("account_status_sent", true).apply()
+        async(s.token, "list", body, my) { r ->
             listInFlight = false
             if (r.code == 401) { expired(c); return@async }
+            if (sending && !shareStatus(c)) { refreshList(c, true); return@async }
+            if (r.error == null && gen != mutations) { refreshList(c, true); return@async }    // a rename/revoke finished meanwhile: this answer is stale
+            if (r.error == null) {
+                if (clear && !shareStatus(c)) prefs(c).edit().putBoolean("account_status_sent", false).apply()
+            }
             val j = r.json
             if (r.error != null || j == null) { error = r.error; changed(); return@async }
             error = null
             val devs = ArrayList<Device>(); val msgs = ArrayList<Message>()
             j.optJSONArray("devices")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { o ->
-                devs += Device(o.optString("id"), o.optString("name").take(64), o.optString("kind"), o.optString("pub"), o.optLong("seen")) } }
+                devs += Device(o.optString("id"), o.optString("name").take(64), o.optString("kind"), o.optString("pub"), o.optLong("seen"),
+                    if (o.has("battery") && !o.isNull("battery")) o.optInt("battery").coerceIn(0, 100) else null,
+                    if (o.has("charging") && !o.isNull("charging")) o.optBoolean("charging") else null,
+                    if (o.isNull("network")) null else o.optString("network").ifEmpty { null }, o.optString("group").take(24), o.optLong("joined")) } }
+            val evs = ArrayList<Event>()
+            j.optJSONArray("events")?.let { a -> for (i in 0 until minOf(a.length(), 20)) a.optJSONObject(i)?.let { o ->
+                evs += Event(o.optString("kind"), o.optString("name").take(64), o.optString("id"), o.optLong("at")) } }
             j.optJSONArray("messages")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { o -> msgs += Message(o.optString("from"), o.optString("box")) } }
-            devices = devs
+            devices = devs; events = evs
+            if (!prefs(c).contains(eventsSeenKey(s))) prefs(c).edit().putLong(eventsSeenKey(s), evs.maxOfOrNull { it.at } ?: System.currentTimeMillis()).apply()   // first load: nothing counts as new
             requests = msgs.mapNotNull { m -> if (m.box in handled) null else decode(s, m, devs) ?: run { handled += m.box; dismiss(c, m.from); null } }
             closeStaleDialog()
             changed()
+        }
+    }
+
+    private fun phoneStatus(c: Context): Triple<Int, Boolean, String>? = try {
+        val i = c.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val lvl = i?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1; val scale = i?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val st = i?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val cm = c.getSystemService(ConnectivityManager::class.java)
+        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+        val net = when {
+            caps == null -> "other"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+            else -> "other"
+        }
+        if (lvl < 0 || scale <= 0) null else Triple((lvl * 100 / scale).coerceIn(0, 100), st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL, net)
+    } catch (_: Exception) { null }
+
+    /** Rename / regroup / sign out another session. Name <= 64, group <= 24 (empty group removes it). Revoking never unpairs or stops existing links. */
+    fun manage(c: Context, id: String, name: String?, group: String?, revoke: Boolean, done: (String?) -> Unit) {
+        val s = load(c) ?: return done(t("Not signed in", "Nicht angemeldet"))
+        if (revoke && id == s.id) return done(t("This phone is signed out with the Sign out button.", "Dieses Handy meldest du mit „Abmelden“ ab."))
+        val body = JSONObject().put("id", id)
+        name?.trim()?.take(64)?.takeIf { it.isNotEmpty() }?.let { body.put("name", it) }
+        group?.trim()?.take(24)?.let { body.put("group", it) }
+        if (revoke) body.put("revoke", true)
+        async(s.token, "manage", body, epoch) { r ->
+            if (r.code == 401) { expired(c); return@async }
+            if (r.error == null) { mutations++; refreshList(c, true) }
+            done(r.error)
         }
     }
 
@@ -344,13 +426,13 @@ object Account {
         }.generateKey()
     }
 
-    private fun save(c: Context, s: Session) {
+    private fun save(c: Context, s: Session): Boolean = try {
         val j = JSONObject().put("token", s.token).put("id", s.id).put("email", s.email)
             .put("priv", Base64.encodeToString(s.priv, Base64.NO_WRAP)).put("pub", s.pub)
         val ci = Cipher.getInstance("AES/GCM/NoPadding"); ci.init(Cipher.ENCRYPT_MODE, storeKey())
         val out = Base64.encodeToString(ci.iv + ci.doFinal(j.toString().toByteArray()), Base64.NO_WRAP)
-        c.getSharedPreferences("phonecast", Context.MODE_PRIVATE).edit().putString(SESSION_PREF, out).apply()
-    }
+        c.getSharedPreferences("phonecast", Context.MODE_PRIVATE).edit().putString(SESSION_PREF, out).commit()
+    } catch (_: Exception) { false }
 
     private fun load(c: Context): Session? {
         if (loaded) return session
@@ -363,7 +445,12 @@ object Account {
                 val j = JSONObject(String(ci.doFinal(b, 12, b.size - 12)))
                 Session(j.getString("token"), j.getString("id"), j.optString("email"), Base64.decode(j.getString("priv"), Base64.DEFAULT), j.getString("pub"))
             }
-        } catch (_: Exception) { null }
+        } catch (_: Exception) {
+            // Stored session unreadable (Keystore key lost/invalid): drop it so the user can sign in again instead of being stuck.
+            c.getSharedPreferences("phonecast", Context.MODE_PRIVATE).edit().remove(SESSION_PREF).apply()
+            error = t("Couldn't read the saved sign-in. Sign in again.", "Die gespeicherte Anmeldung konnte nicht gelesen werden. Melde dich erneut an.")
+            null
+        }
         return session
     }
 
@@ -375,13 +462,25 @@ object Account {
         private val codeView = u.label("", 30f, bold = true).apply { letterSpacing = 0.15f }
         private val note = u.label("", 13f, secondary = true)
         private val err = u.label("", 14f).apply { setTextColor(u.red) }
-        private val rows = u.Rows()
+        private val devBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        private var devSig = ""
+        private val actBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        private var actSig = ""
+        private var actOpen = false
+        private val actHead = u.label("", 15f, bold = true).apply {
+            minimumHeight = u.dp(48); gravity = Gravity.CENTER_VERTICAL; setTextColor(u.accent); setPadding(0, u.dp(6), 0, u.dp(6)); isClickable = true
+            setOnClickListener { actOpen = !actOpen; if (actOpen) markEventsSeen(a); render() }
+        }
+        private val activity = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; addView(actHead); addView(actBox) }
+        private val shareNote = u.label("", 13f, secondary = true)
+        private val shareBtn: TextView = u.tonal("") { setShareStatus(a, !shareStatus(a)); render() } as TextView
+        private val shareBox = u.details(t("Share this phone's status", "Status dieses Handys teilen"), shareNote, shareBtn)
         private val signInBtn = u.primary(t("Sign in with Google", "Mit Google anmelden")) { startSignIn(a) }
         private val browserBtn = u.tonal(t("Open the browser page again", "Browser-Seite erneut öffnen")) { openBrowser(a) }
         private val cancelBtn = u.quiet(t("Cancel", "Abbrechen")) { cancelSignIn() }
-        private val backup = u.details(t("Mirror quality backup", "Sicherung der Spiegelqualität"),
-            u.tonal(t("Back up quality settings", "Qualität sichern")) { SettingsSync.push(a) },
-            u.tonal(t("Restore quality settings", "Qualität wiederherstellen")) { SettingsSync.pull(a) })
+        private val backup = u.details(t("Settings backup", "Einstellungen sichern"),
+            u.tonal(t("Back up settings", "Einstellungen sichern")) { SettingsSync.push(a) },
+            u.tonal(t("Restore settings", "Einstellungen wiederherstellen")) { SettingsSync.pull(a) })
         private val refreshBtn = u.tonal(t("Refresh", "Aktualisieren")) { refreshList(a, true) }
         private val outBtn = u.quiet(t("Sign out", "Abmelden"), u.red) {
             AlertDialog.Builder(a).setTitle(t("Sign out?", "Abmelden?"))
@@ -390,8 +489,8 @@ object Account {
                 .setPositiveButton(t("Sign out", "Abmelden")) { _, _ -> signOut(a) }
                 .setNegativeButton(tr("Cancel"), null).show()
         }
-        val view: View = u.card(u.title(t("PhoneCast account", "PhoneCast-Konto")), status, codeView, note, err, rows.view,
-            signInBtn, browserBtn, cancelBtn, refreshBtn, backup, outBtn)
+        val view: View = u.card(u.title(t("PhoneCast account", "PhoneCast-Konto")), status, codeView, note, err, devBox,
+            signInBtn, browserBtn, cancelBtn, refreshBtn, activity, shareBox, backup, outBtn)
         private val onChange = { render() }
 
         init {
@@ -403,8 +502,108 @@ object Account {
 
         /** From the activity tick: lists devices every ~5 s, only while this card is on screen. */
         fun refresh() {
-            if (signedIn(a) && view.isShown) { refreshList(a); askNext(a) }
+            if (signedIn(a) && view.isShown) { cardShownAt = System.currentTimeMillis(); refreshList(a); askNext(a); if (actOpen) markEventsSeen(a) }
             render()
+        }
+
+        private fun netName(n: String?) = when (n) {
+            "wifi" -> t("Wi-Fi", "WLAN"); "cellular" -> t("Mobile data", "Mobilfunk"); "ethernet" -> "Ethernet"; null -> null; else -> t("Network", "Netzwerk")
+        }
+
+        private fun ago(at: Long): String {
+            if (at <= 0) return ""
+            val d = System.currentTimeMillis() - at
+            return if (d < 2 * 60_000) t("just now", "gerade eben") else DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+        }
+
+        private fun toast(s: String) = android.widget.Toast.makeText(a, s, android.widget.Toast.LENGTH_LONG).show()
+
+        private fun field(hint: String, value: String, max: Int) = EditText(a).apply {
+            setText(value); setSelection(text.length); this.hint = hint; filters = arrayOf(InputFilter.LengthFilter(max)); setSingleLine(); textSize = 16f
+        }
+
+        /** Rename / group; sign out another session. Only offered while the device is still in the current list. */
+        private fun manageDialog(d: Device) {
+            if (a.isFinishing || a.isDestroyed) return
+            val mine = d.id == myId(a)
+            val name = field(t("Name", "Name"), d.name, 64); val group = field(t("Group (optional)", "Gruppe (optional)"), d.group, 24)
+            val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(u.dp(22), u.dp(8), u.dp(22), 0); addView(name); addView(group) }
+            val b = AlertDialog.Builder(a).setTitle(if (mine) t("This phone", "Dieses Handy") else d.name).setView(box)
+                .setPositiveButton(t("Save", "Speichern")) { _, _ ->
+                    val n = name.text.toString().trim(); val g = group.text.toString().trim()
+                    val nn = if (n.isNotEmpty() && n != d.name) n else null; val gg = if (g != d.group) g else null
+                    if (nn != null || gg != null) manage(a, d.id, nn, gg, false) { err -> if (err != null) toast(err) }
+                }
+                .setNegativeButton(tr("Cancel"), null)
+            if (!mine) b.setNeutralButton(t("Sign out…", "Abmelden …")) { _, _ ->
+                if (a.isFinishing || a.isDestroyed) return@setNeutralButton
+                AlertDialog.Builder(a).setTitle(t("Sign out ${d.name}?", "${d.name} abmelden?"))
+                    .setMessage(t("This signs that device out of your PhoneCast account. It does not unpair it and does not stop links that already exist; computers and phones you paired keep working. It can sign in again later.",
+                        "Das Gerät wird von deinem PhoneCast-Konto abgemeldet. Die Kopplung wird nicht gelöst und bestehende Verbindungen laufen weiter. Es kann sich später wieder anmelden."))
+                    .setPositiveButton(t("Sign out", "Abmelden")) { _, _ -> manage(a, d.id, null, null, true) { err -> if (err != null) toast(err) } }
+                    .setNegativeButton(tr("Cancel"), null).show()
+            }
+            b.show()
+        }
+
+        private fun renderDevices() {
+            val me = myId(a); val now = System.currentTimeMillis()
+            val list = devices.sortedWith(compareBy<Device>({ it.id != me }, { it.group.isEmpty() }, { it.group.lowercase() }, { it.name.lowercase() }))
+            class R(val d: Device, val sub: String, val active: Boolean)
+            val rows = list.map { d ->
+                val parts = ArrayList<String>()
+                if (d.id == me) parts += t("This phone", "Dieses Handy")
+                if (d.group.isNotEmpty()) parts += d.group
+                d.battery?.let { parts += "$it %" + if (d.charging == true) " ⚡" else "" }
+                netName(d.network)?.let { parts += it }
+                val active = now - d.seen < 2 * 60_000
+                parts += if (active) t("active now", "gerade aktiv") else t("last contact ${ago(d.seen)}", "zuletzt ${ago(d.seen)}")
+                R(d, parts.joinToString(" · "), active)
+            }
+            val sig = rows.joinToString("\n") { it.d.id + "\t" + it.d.name + "\t" + it.sub + "\t" + it.active }
+            if (sig == devSig) return
+            devSig = sig
+            devBox.removeAllViews()
+            if (list.isEmpty()) { devBox.addView(u.label(t("No devices yet.", "Noch keine Geräte."), 15f, secondary = true)); return }
+            if (list.size == 1 && list[0].id == me) devBox.addView(u.label(t("No other devices yet. Sign in on your computer too.", "Noch keine anderen Geräte. Melde dich auch am Computer an."), 13f, secondary = true))
+            rows.forEach { r ->
+                val d = r.d
+                val dot = View(a).apply { background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(if (r.active) u.green else u.grey) } }
+                val texts = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; addView(u.label(d.name, 15f)); addView(u.label(r.sub, 13f, secondary = true)) }
+                devBox.addView(LinearLayout(a).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; minimumHeight = u.dp(52); setPadding(0, u.dp(6), 0, u.dp(6))
+                    isClickable = true; setOnClickListener { manageDialog(d) }
+                    addView(dot, LinearLayout.LayoutParams(u.dp(8), u.dp(8)).apply { marginEnd = u.dp(10) })
+                    addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(u.label("›", 18f, secondary = true))
+                })
+            }
+        }
+
+        private fun renderActivity() {
+            val seen = eventsSeen(a); val me = myId(a)
+            val newCount = events.count { it.at > seen && it.kind == "joined" && it.id != me }
+            actHead.text = t("Activity", "Aktivität") + (if (newCount > 0) "  ·  " + t("$newCount new", "$newCount neu") else "") + "  " + if (actOpen) "▾" else "▸"
+            u.gone(actBox, !actOpen)
+            val sig = events.joinToString("\n") { "${it.kind}\t${it.name}\t${ago(it.at)}\t${it.at > seen}" }
+            if (sig == actSig) return
+            actSig = sig
+            actBox.removeAllViews()
+            if (events.isEmpty()) { actBox.addView(u.label(t("Nothing yet.", "Noch nichts."), 13f, secondary = true)); return }
+            events.forEach { e ->
+                val what = when (e.kind) {
+                    "joined" -> t("${e.name} signed in", "${e.name} hat sich angemeldet")
+                    "revoked" -> t("${e.name} was signed out from another device", "${e.name} wurde von einem anderen Gerät abgemeldet")
+                    "logout" -> t("${e.name} signed out", "${e.name} hat sich abgemeldet")
+                    else -> e.name
+                }
+                val fresh = e.at > seen && e.kind == "joined" && e.id != me
+                actBox.addView(LinearLayout(a).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(0, u.dp(5), 0, u.dp(5))
+                    addView(u.label(what, 14f, bold = fresh).apply { if (fresh) setTextColor(u.accent) })
+                    addView(u.label(ago(e.at), 12f, secondary = true))
+                })
+            }
         }
 
         private fun render() {
@@ -412,7 +611,7 @@ object Account {
             val c = code
             u.gone(signInBtn, on || starting); u.gone(cancelBtn, !starting)
             u.gone(browserBtn, c == null); u.gone(codeView, c == null)
-            u.gone(backup, !on); u.gone(refreshBtn, !on); u.gone(outBtn, !on); u.gone(rows.view, !on)
+            u.gone(backup, !on); u.gone(refreshBtn, !on); u.gone(outBtn, !on); u.gone(devBox, !on); u.gone(activity, !on); u.gone(shareBox, !on)
             u.gone(err, error == null); err.text = error ?: ""
             when {
                 starting -> {
@@ -424,11 +623,10 @@ object Account {
                     status.text = t("Signed in as ${email(a)}", "Angemeldet als ${email(a)}")
                     note.text = t("Your computers with PhoneCast find this phone through your account. Signing out doesn't unpair anything.",
                         "Deine Computer mit PhoneCast finden dieses Handy über das Konto. Abmelden löst keine Kopplung.")
-                    val me = myId(a)
-                    rows.set(devices.filter { it.id != me }.map { d ->
-                        val ago = (System.currentTimeMillis() - d.seen) / 60_000
-                        Ui.Row(d.name, if (ago < 2) t("online", "online") else if (ago < 60) t("$ago min ago", "vor $ago Min.") else t("a while ago", "vor längerer Zeit"), if (ago < 2) u.green else u.grey)
-                    }, t("No other devices yet. Sign in on your computer too.", "Noch keine anderen Geräte. Melde dich auch am Computer an."))
+                    renderDevices(); renderActivity()
+                    shareNote.text = t("Off by default. When on, other devices on your account can see this phone's battery level and network type (Wi-Fi, mobile data) while this screen is open. Turning it off removes them again.",
+                        "Standardmäßig aus. Wenn aktiviert, sehen andere Geräte deines Kontos Akkustand und Netzwerkart (WLAN, Mobilfunk) dieses Handys, solange dieser Bildschirm offen ist. Beim Ausschalten werden sie wieder entfernt.")
+                    shareBtn.text = if (shareStatus(a)) t("Sharing is on · Turn off", "Teilen ist an · Ausschalten") else t("Share battery and network", "Akku und Netzwerk teilen")
                 }
                 else -> {
                     status.text = t("Sign in to let your computers find this phone and pair without scanning a code.", "Melde dich an, damit deine Computer dieses Handy finden und ohne QR-Code koppeln können.")

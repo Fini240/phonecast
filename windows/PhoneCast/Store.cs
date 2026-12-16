@@ -88,6 +88,26 @@ sealed class Store
         if (dndChanged) Fire("settings");
     }
 
+    /// "18.4 W · full in 1 h 12 min (22:58)" from the phone's status (watts/fullMin/fullBy, 0.18.0+); null when not plugged in.
+    public static string ChargeText(JsonNode st)
+    {
+        if (st == null || !((bool?)st["charging"] ?? false)) return null;
+        var parts = new List<string>();
+        if (st["watts"] is JsonNode wn)
+        {
+            double w = (double)wn;
+            if (w >= 0.1) parts.Add($"{w:0.0} W");
+            else if (w <= -0.1) parts.Add(tr("using {0} more than the charger gives", $"{-w:0.0} W"));
+        }
+        if ((string)st["fullBy"] == "full") parts.Add(tr("full"));
+        else if ((int?)st["fullMin"] is int m && m > 0)
+        {
+            var d = m >= 60 ? $"{m / 60} h {m % 60} min" : $"{m} min";
+            parts.Add(tr("full in {0} ({1})", ((string)st["fullBy"] == "android" ? "" : "~") + d, DateTime.Now.AddMinutes(m).ToString("t")));
+        }
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
+    }
+
     public string PhoneSummary
     {
         get

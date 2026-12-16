@@ -22,3 +22,12 @@ test("drops unknown keys, rejects bad values and empty writes", async () => {
   assert.equal((await preferences(st, null, {}))[0], 400);
   assert.equal((await preferences(st, "u", []))[0], 400);
 });
+test("agent UI prefs are whitelisted and validated; old video-only backups still work", async () => {
+  const st = mk();
+  await preferences(st, "u", { settings: { agentFilter: "codex", agentLive: false, agentSpeakDone: true, maxSize: 0 } });
+  assert.deepEqual(st.m.get("prefs").settings, { maxSize: 0, agentFilter: "codex", agentLive: false, agentSpeakDone: true });
+  assert.equal((await preferences(st, "u", { settings: { agentFilter: "evil" } }))[0], 400);
+  assert.equal((await preferences(st, "u", { settings: { agentLive: "yes" } }))[0], 400);
+  const old = mk(); await preferences(old, "u", { settings: { maxSize: 1280, bitrateMbps: 8 } });
+  assert.deepEqual((await preferences(old, "u", {}))[1].settings, { maxSize: 1280, bitrateMbps: 8 });
+});

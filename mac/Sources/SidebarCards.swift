@@ -58,6 +58,7 @@ struct SidebarPhoneCard: View {
                         if let b = store.phoneStatus["battery"] as? Int {
                             let charging = store.phoneStatus["charging"] as? Bool ?? false
                             Label("\(b) %", systemImage: charging ? "battery.100.bolt" : b > 60 ? "battery.75" : b > 30 ? "battery.50" : "battery.25")
+                                .help(phoneChargeText(store.phoneStatus) ?? "")
                         }
                         Menu {
                             Button(tr("Mirror phone")) { Hub.shared.mirror() }

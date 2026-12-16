@@ -26,3 +26,16 @@ GOOGLE_CLIENT_ID = "1044980126383-jgqhuqaedcrnep8hvrnm7g2m14rsieki.apps.googleus
 name = "LOGIN_LIMIT"
 namespace_id = "17001"
 simple = { limit = 10, period = 60 }
+
+[[durable_objects.bindings]]
+name = "GUESTS"
+class_name = "Guest"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Guest"]
+
+[[ratelimits]]
+name = "GUEST_LIMIT"
+namespace_id = "17002"
+simple = { limit = 10, period = 60 }

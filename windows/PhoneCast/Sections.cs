@@ -115,6 +115,7 @@ sealed class OverviewSection : Section
         {
             phone.Set("Battery", (int?)st["battery"] is int b ? $"{b} %" + (((bool?)st["charging"] ?? false) ? tr(" · charging") : "") : null,
                 (int?)st["battery"] is int b2 && b2 <= 15 ? Ui.Red : null);
+            phone.Set("Charging", Store.ChargeText(st));
             phone.Set("Battery temperature", st["batteryTemp"] is JsonNode t ? $"{(double)t:0.0} °C" : null, st["batteryTemp"] is JsonNode t2 && (double)t2 >= 42 ? Ui.Orange : null);
             int th = (int?)st["thermal"] ?? -1;
             phone.Set("Heat", th >= 0 ? tr(Thermal[Math.Clamp(th, 0, 6)]) : null, th >= 3 ? Ui.Red : th >= 2 ? Ui.Orange : null);
@@ -125,7 +126,7 @@ sealed class OverviewSection : Section
         }
         else
         {
-            foreach (var k in new[] { "Battery", "Battery temperature", "Heat", "Network", "Free storage" }) phone.Set(k, null);
+            foreach (var k in new[] { "Battery", "Charging", "Battery temperature", "Heat", "Network", "Free storage" }) phone.Set(k, null);
             phone.Set("Link", S.LinkState);
         }
         mirrorBtn.Enabled = ringBtn.Enabled = dnd.Enabled = S.Connected;

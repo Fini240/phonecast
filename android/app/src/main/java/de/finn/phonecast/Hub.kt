@@ -26,7 +26,6 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.StatFs
 import android.provider.MediaStore
-import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
 import org.json.JSONArray
@@ -140,6 +139,9 @@ class HubService : Service() {
         const val EXTRA_TEXT = "text"
         const val ACTION_QUEUE_FILES = "de.finn.phonecast.QUEUE_FILES"
         const val EXTRA_PAIR = "pair"
+        /** Optional receiver of ACTION_SEND_FILES / ACTION_SEND_TEXT (the Share sheet's choice); absent = the only computer. */
+        const val EXTRA_OS = "os"
+        const val EXTRA_NAME = "name"
 
         @Volatile var instance: HubService? = null
             private set
@@ -265,7 +267,7 @@ class HubService : Service() {
             ACTION_SEND_FILES -> {
                 val uris = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(EXTRA_URIS, Uri::class.java)
                     else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(EXTRA_URIS)
-                uris?.let { sendFiles(it) }
+                uris?.let { sendFiles(it, intent.getStringExtra(EXTRA_OS), intent.getStringExtra(EXTRA_NAME)) }
             }
             ACTION_QUEUE_FILES -> {
                 val uris = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(EXTRA_URIS, Uri::class.java)
@@ -282,8 +284,12 @@ class HubService : Service() {
             ACTION_SEND_TEXT -> intent.getStringExtra(EXTRA_TEXT)?.let { t ->
                 // a shared link opens in the Mac's browser; other text goes to its clipboard
                 val url = t.trim()
-                if (Regex("^https?://\\S+$").matches(url) && connected) sendJson(HubProto.EVENT, JSONObject().put("e", "open").put("url", url))
-                else sendClip(t)
+                val os = intent.getStringExtra(EXTRA_OS); val nm = intent.getStringExtra(EXTRA_NAME)
+                if (Regex("^https?://\\S+$").matches(url) && connected) {
+                    val to = clients.filter { matchesRecipient(it.os, it.name, os, nm) }
+                    if (to.isEmpty()) toast("Device disconnected")
+                    else to.forEach { it.control(HubProto.EVENT, JSONObject().put("e", "open").put("url", url).toString().toByteArray()) }
+                } else sendClip(t, os, nm)
             }
             Extras.ACTION_STOP_RING -> if (::extras.isInitialized) extras.ring(false)
         }
@@ -371,7 +377,7 @@ class HubService : Service() {
             while (c in clients && c.isOpen) {
                 val q = Outbox.claim(this, pair) ?: break
                 try {
-                    sendStream(c, q.name, q.size, 0) { Outbox.open(this, q) }
+                    sendStream(c, q.name, q.size, 0, history = true) { Outbox.open(this, q) }
                     Outbox.done(this, q); sent++
                 } catch (e: Exception) {
                     Log.w(TAG, "queued send ${q.name}", e)
@@ -385,20 +391,8 @@ class HubService : Service() {
     }
 
     private fun sendOne(c: Client, u: Uri, req: Int = 0, kind: String? = null) {
-        var name = "file"; var size = -1L
-        try {
-            contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cur ->
-                if (cur.moveToFirst()) {
-                    cur.getString(0)?.let { name = it }
-                    if (!cur.isNull(1)) size = cur.getLong(1)
-                }
-            }
-        } catch (_: Exception) {}   // e.g. MMS parts have no name/size columns
-        if (name == "file") {
-            val ext = contentResolver.getType(u)?.let { android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
-            name = "picture" + (ext?.let { ".$it" } ?: "")
-        }
-        sendStream(c, name, size, req, kind) { contentResolver.openInputStream(u)!! }
+        val (name, size) = Outbox.shareInfo(this, u)
+        sendStream(c, name, size, req, kind, history = req == 0 && kind == null) { contentResolver.openInputStream(u)!! }
     }
 
     /** The Mac asked for a photo/video ([req] = its request id, so it knows where the file belongs). */
@@ -449,7 +443,7 @@ class HubService : Service() {
      * Returns only when the file went through: confirmed by the computer (FILE_RESULT) when it supports fileAck,
      * else when everything was sent. Throws otherwise, after telling the computer (FILE_CANCEL).
      */
-    private fun sendStream(c: Client, name: String, size: Long, req: Int, kind: String? = null, open: () -> java.io.InputStream) {
+    private fun sendStream(c: Client, name: String, size: Long, req: Int, kind: String? = null, history: Boolean = false, open: () -> java.io.InputStream) {
         val id = fileIds.getAndIncrement()
         val st = FileXfer.Outgoing(id)
         c.outgoing[id] = st
@@ -480,7 +474,9 @@ class HubService : Service() {
             c.bulk(HubProto.FILE_END, ByteBuffer.allocate(4).putInt(id).array())
             ended = true
             if (c.fileAck) FileXfer.outcome(true, st.await(FileXfer.ACK_TIMEOUT_MS))?.let { throw java.io.IOException(it) }
+            if (history) TransferHistory.record(this, false, name, true, c.name)
         } catch (e: Exception) {
+            if (history) TransferHistory.record(this, false, name, false, c.name)
             // best effort: on the priority queue, so it isn't stuck behind chunks (a closed connection drops it)
             if (!ended) c.control(HubProto.FILE_CANCEL, ByteBuffer.allocate(4).putInt(id).array())
             throw e
@@ -805,6 +801,7 @@ class HubService : Service() {
                 }
                 target = null
                 result(true)
+                TransferHistory.record(this@HubService, true, name, true, from.name)
                 android.media.MediaScannerConnection.scanFile(this@HubService, arrayOf(saved.path), null, null)
                 transfer = null; updateNotification(); return
             }
@@ -814,6 +811,7 @@ class HubService : Service() {
             } catch (e: Exception) { Log.w(TAG, "receive $name", e); false }
             if (!committed) { abort("couldn't save the file"); return }
             result(true)
+            if (!clip) TransferHistory.record(this@HubService, true, name, true, from.name)
             transfer = null; updateNotification()
             if (clip) {
                 // a picture copied on the Mac: onto this phone's clipboard, ready to paste. Android pastes
@@ -859,6 +857,7 @@ class HubService : Service() {
             out = null
             uri?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) {} }
             target?.delete()
+            if (!clip) TransferHistory.record(this@HubService, true, name, false, from.name)
             if (error != null) {
                 Log.w(TAG, "receive $name failed: $error")
                 if (from.fileAck) from.control(HubProto.FILE_STOP, ByteBuffer.allocate(4).putInt(id).array())
@@ -895,6 +894,14 @@ class HubService : Service() {
             o.put("battery", bat.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / scale)
             o.put("charging", bat.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
             o.put("batteryTemp", bat.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0)
+            // charging speed + time to full (older computers ignore the extra keys)
+            try {
+                Charge.read(getSystemService(BatteryManager::class.java), bat)?.let { c ->
+                    c.watts?.let { o.put("watts", Math.round(it * 10) / 10.0) }
+                    c.fullMin?.let { o.put("fullMin", it) }
+                    c.by?.let { o.put("fullBy", it) }
+                }
+            } catch (_: Exception) {}
         }
         val pm = getSystemService(PowerManager::class.java)
         o.put("thermal", pm.currentThermalStatus)

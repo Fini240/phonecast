@@ -1,10 +1,13 @@
-// Opt-in settings backup: one tiny latest copy per account, only harmless mirror quality.
+// Opt-in settings backup: one tiny latest copy per account, selected quality and agent preferences.
 // Integration: in the Account DO route for POST /account/preferences (after auth) call
 //   const [status, data] = await preferences(this.ctx.storage, me, await req.json().catch(() => null));
 const num = (v, ok) => (Number.isInteger(v) && ok(v) ? v : undefined);
 const FIELDS = {
   maxSize: (v) => num(v, (n) => n === 0 || (n >= 320 && n <= 7680)), // longest side px, 0 = native
   bitrateMbps: (v) => num(v, (n) => n >= 1 && n <= 100),
+  agentFilter: (v) => (["all", "you", "active", "claude", "codex"].includes(v) ? v : undefined),
+  agentLive: (v) => (typeof v === "boolean" ? v : undefined), // ongoing agent notification
+  agentSpeakDone: (v) => (typeof v === "boolean" ? v : undefined),
 };
 
 export async function preferences(st, me, b) {

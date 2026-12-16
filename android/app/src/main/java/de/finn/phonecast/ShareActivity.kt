@@ -46,6 +46,20 @@ class ShareActivity : Activity() {
                 .show()
             return
         }
+        // Several computers connected: the user picks the receiver; a share never goes to all of them by mistake.
+        val live = HubService.instance?.computers.orEmpty().distinct()
+        if (live.size > 1 && svc.action != null) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle(tr("Send to:"))
+                .setItems(live.map { it.first }.toTypedArray()) { _, which ->
+                    svc.putExtra(HubService.EXTRA_OS, live[which].second).putExtra(HubService.EXTRA_NAME, live[which].first)
+                    go(svc)
+                    finish()
+                }
+                .setOnCancelListener { finish() }
+                .show()
+            return
+        }
         go(svc)
         finish()
     }

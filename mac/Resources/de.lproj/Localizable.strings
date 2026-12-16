@@ -490,3 +490,4 @@
 "The pointer can go onto the phone too" = "Der Zeiger kann auch aufs Handy";
 "Push it into the green phone (drag it where your phone lies) and an arrow appears on the phone: click to tap, drag to swipe, scroll to scroll, right click = back, and type into the selected field. Works from the PC's mouse too, through this Mac. Needs PhoneCast's accessibility switch on the phone." = "Schieb ihn ins grüne Handy (zieh es dorthin, wo dein Handy liegt), dann erscheint ein Pfeil auf dem Handy: Klick tippt, Ziehen wischt, Scrollen scrollt, Rechtsklick = Zurück, und du tippst ins ausgewählte Feld. Geht auch mit der Maus des PCs, über diesen Mac. Braucht den Bedienungshilfen-Schalter von PhoneCast auf dem Handy.";
 "Could not read the sleep setting." = "Die Ruhezustandseinstellung konnte nicht gelesen werden.";
+"Charging" = "Laden"; "full" = "voll"; "full in %@ (%@)" = "voll in %@ (%@)"; "using %@ more than the charger gives" = "braucht %@ mehr, als das Ladegerät liefert";

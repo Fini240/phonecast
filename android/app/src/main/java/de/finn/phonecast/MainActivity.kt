@@ -269,7 +269,9 @@ class MainActivity : Activity() {
         val agentCard = u.card(u.title("Agents"), agentSummary,
             u.grid(2, "Open chats" to { show("agents") },
                 "New chat" to { show("agents"); agents?.newChat() }))
-        val sharingCard = u.card(castStatus.view, castBtn)
+        val chargeView = u.label("", 13f, secondary = true).apply { visibility = View.GONE }
+        val sharingCard = u.card(castStatus.view, chargeView, castBtn)
+        updaters += { updateCharge(chargeView) }
         val pcLink = u.tonal("Open PC dashboard") { show("pc"); if (pcSub != "control") showPc("control") }
 
         updaters += {
@@ -855,9 +857,15 @@ class MainActivity : Activity() {
         updaters += { accountCard.refresh() }
         return u.page2("Settings", left = listOf(
             accountCard.view,
+            TransferHistory.view(this, u),
             u.card(u.title("Computers"),
                 u.tonal("Scan a computer's QR code") { scanComputer() },
                 u.details("Paired computers", pairsBox),
+                u.quiet(loc("Share a file with a guest", "Datei mit Gast teilen")) {
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://phonecast-relay.fini240.workers.dev/share"))) }
+                    catch (_: Exception) { toast("No browser found") }
+                },
+                u.hint(loc("Opens a web page: one file up to 64 MiB, sent directly; both sides must be online.", "Öffnet eine Webseite: eine Datei bis 64 MiB, direkt gesendet; beide müssen online sein.")),
                 u.quiet("Queued files") {
                     val items = Outbox.items(this)
                     if (items.isEmpty()) toast("No files waiting to send")
@@ -984,9 +992,46 @@ class MainActivity : Activity() {
     private fun pickFiles(os: String, name: String) {
         if (os != "queue" && HubService.instance?.connected != true) { toast("Device disconnected"); return }
         filesTo = os; filesName = name
+        if (android.os.Build.VERSION.SDK_INT < 33) { openFilesPicker(); return }
+        AlertDialog.Builder(this).setTitle(tr("Send files"))
+            .setItems(arrayOf(loc("Files (including Drive)", "Dateien (auch Drive)"), loc("Photos and videos", "Fotos und Videos"))) { _, i ->
+                if (i == 0) openFilesPicker() else openPhotosPicker()
+            }.show()
+    }
+
+    private fun openFilesPicker() {
         @Suppress("DEPRECATION")
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_FILES)
+    }
+
+    /** System Photos picker (API 33+); same REQ_FILES callback, so sending and the offline queue are unchanged. */
+    private fun openPhotosPicker() {
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(Intent(android.provider.MediaStore.ACTION_PICK_IMAGES)
+                .putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, android.provider.MediaStore.getPickImagesMaxLimit()), REQ_FILES)
+        } catch (_: Exception) { openFilesPicker() }
+    }
+
+    private fun loc(en: String, de: String) = if (java.util.Locale.getDefault().language == "de") de else en
+
+    private var chargeAt = 0L
+    /** Charging line in the This Phone card: read at most every ~5 s, only while visible and plugged in. */
+    private fun updateCharge(v: TextView) {
+        val bat = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        if (bat == null || bat.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) == 0) { v.visibility = View.GONE; chargeAt = 0; return }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - chargeAt < 5000 && v.visibility == View.VISIBLE) return
+        chargeAt = now
+        val r = Charge.read(getSystemService(android.os.BatteryManager::class.java), bat)
+        val parts = mutableListOf(loc("Charging", "Lädt"))
+        r?.watts?.let { w -> parts += String.format(java.util.Locale.getDefault(), "%.1f W", w) }
+        r?.fullMin?.let { m ->
+            parts += if (m <= 0) loc("Full", "Voll")
+            else loc("full in ", "voll in ") + (if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min")
+        }
+        v.text = parts.joinToString(" · "); v.visibility = View.VISIBLE
     }
 
     private fun sendClipboard(os: String, name: String) {

@@ -7,7 +7,6 @@ import android.os.BatteryManager
 import android.os.PowerManager
 import android.os.SystemClock
 import java.nio.ByteBuffer
-import kotlin.math.abs
 
 /**
  * Phone health for the Mac's stats overlay (appended to Proto.STATS after the u32 resyncs):
@@ -41,9 +40,7 @@ object PhoneStats {
         val mv = bat?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
 
         val bm = ctx.getSystemService(BatteryManager::class.java)
-        var cur = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).toLong() // µA (some phones: mA)
-        if (cur == Long.MIN_VALUE || cur == Int.MIN_VALUE.toLong()) cur = 0
-        if (abs(cur) in 1..19_999) cur *= 1000 // reported in mA
+        val cur = Charge.microAmps(bm)
         val deciWatts = (cur * mv / 100_000_000L).toInt() // µA * mV = pW; 1e8 pW = 0.1 W
 
         val pm = ctx.getSystemService(PowerManager::class.java)

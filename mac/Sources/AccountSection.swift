@@ -7,9 +7,23 @@ import CryptoKit
 /// Integration: `AccountSection()` in Settings; needs `PhoneProfiles.activateAccountPhone(id:name:mirrorKey:phoneKey:)`.
 private let accountBase = "https://phonecast-relay.fini240.workers.dev/account/"
 
-private struct AcctDevice: Decodable, Identifiable { let id: String; let name: String; let kind: String; let pub: String; let seen: Double }
+private struct AcctDevice: Decodable, Identifiable {
+    let id: String; var name: String; let kind: String; let pub: String; let seen: Double
+    var battery: Int?; var charging: Bool?; var network: String?; var group: String?; var joined: Double?
+}
 private struct AcctMessage: Decodable { let from: String; let box: String }
-private struct AcctList: Decodable { let devices: [AcctDevice]; let messages: [AcctMessage] }
+private struct AcctEvent: Decodable {
+    let kind: String; let name: String; let id: String; let at: Double
+    var uid: String { "\(kind)-\(id)-\(Int(at))" }
+}
+private struct AcctList: Decodable { let devices: [AcctDevice]; let messages: [AcctMessage]; let events: [AcctEvent]? }
+
+/// Account timestamps are epoch milliseconds (seconds tolerated).
+private func acctDate(_ t: Double) -> Date { Date(timeIntervalSince1970: t > 1e11 ? t / 1000 : t) }
+private func acctAgo(_ t: Double) -> String {
+    let f = RelativeDateTimeFormatter(); f.unitsStyle = .short
+    return f.localizedString(for: acctDate(t), relativeTo: Date())
+}
 private struct AcctError: Error { let text: String }
 
 private struct Session: Codable { var token: String; var id: String; var email: String; var key: Data }
@@ -54,10 +68,15 @@ private final class AccountModel: ObservableObject {
     @Published var busy = false
     @Published var waiting: [String: String] = [:]   // phone id -> verification code (request pending)
     @Published var confirm: Incoming?
+    @Published var events: [AcctEvent] = []
+    @Published var seenAt: Double = UserDefaults.standard.object(forKey: "accountEventsSeenAt") as? Double ?? -1
+    @Published var managing: Set<String> = []        // device ids with a manage call running
 
     private var pending: [String: String] = [:]      // phone id -> request
     private var gen = 0                              // bumps on sign-in/out so stale results are dropped
+    private var rev = 0                              // bumps on every local edit so an older list can't overwrite it
     private var inFlight = false
+    private var again = false                        // a refresh was requested while one was running
     private var pollTask: Task<Void, Never>?
     private var loop: Task<Void, Never>?
 
@@ -102,10 +121,14 @@ private final class AccountModel: ObservableObject {
                 self.signInCode = code
                 NSWorkspace.shared.open(u)
                 let deadline = Date().addingTimeInterval(300)
+                var misses = 0
                 while Date() < deadline {
                     try await Task.sleep(nanoseconds: 3_000_000_000)
                     guard self.gen == g else { return }
-                    let p = try await self.call("poll", ["secret": secret])
+                    let p: Data
+                    do { p = try await self.call("poll", ["secret": secret]); misses = 0 }
+                    catch is CancellationError { return }
+                    catch { misses += 1; if misses >= 5 { throw error }; continue }   // one dropped request must not abort sign-in
                     guard self.gen == g else { return }
                     guard let po = try JSONSerialization.jsonObject(with: p) as? [String: Any] else { continue }
                     if let t = po["token"] as? String, let id = po["id"] as? String, isHex(id, 32) {
@@ -125,13 +148,13 @@ private final class AccountModel: ObservableObject {
     func signOut() {
         let s = session
         gen += 1; pollTask?.cancel(); signingIn = false
-        SessionStore.clear(); session = nil; devices = []; pending = [:]; waiting = [:]; confirm = nil
+        SessionStore.clear(); session = nil; devices = []; events = []; managing = []; again = false; pending = [:]; waiting = [:]; confirm = nil
         status = "Signed out. Phones already paired stay paired until you remove them."
         if let s { Task { _ = try? await self.call("logout", [:], token: s.token) } }
     }
 
     private func expired() {
-        gen += 1; SessionStore.clear(); session = nil; devices = []; pending = [:]; waiting = [:]; confirm = nil
+        gen += 1; SessionStore.clear(); session = nil; devices = []; events = []; managing = []; again = false; pending = [:]; waiting = [:]; confirm = nil
         status = "Session expired. Please sign in again."
     }
 
@@ -148,20 +171,28 @@ private final class AccountModel: ObservableObject {
     }
 
     func refresh() {
-        guard let s = session, !inFlight else { return }
+        guard let s = session else { return }
+        if inFlight { again = true; return }   // never dropped: runs once more when the current call ends
         inFlight = true; busy = true
-        let g = gen
+        let g = gen, r = rev
         Task {
-            defer { self.inFlight = false; self.busy = false }
+            defer {
+                self.inFlight = false; self.busy = false
+                if self.again { self.again = false; self.refresh() }
+            }
             do {
                 let d = try await self.call("list", [:], token: s.token)
                 guard self.gen == g else { return }
+                if self.rev != r { self.again = true; return }   // an edit happened meanwhile: this list may predate it
                 let l = try JSONDecoder().decode(AcctList.self, from: d)
                 self.devices = l.devices
+                self.events = l.events ?? []
+                if self.seenAt < 0 { self.markSeen() }           // first run: existing history isn't "new"
                 if self.status.hasPrefix("Could not") { self.status = "" }
                 for m in l.messages { self.handle(m, devices: l.devices) }
                 let ids = Set(l.devices.map(\.id))
                 for k in Array(self.pending.keys) where !ids.contains(k) { self.pending[k] = nil; self.waiting[k] = nil }
+                self.managing = self.managing.intersection(ids)
             } catch {
                 guard self.gen == g else { return }
                 if (error as? AcctError)?.text == "401" { self.expired() }
@@ -211,6 +242,43 @@ private final class AccountModel: ObservableObject {
         }
     }
 
+    // MARK: manage / activity
+    var newEvents: Int { events.filter { $0.at > seenAt }.count }
+
+    func markSeen() {
+        seenAt = max(events.map(\.at).max() ?? 0, 0)
+        UserDefaults.standard.set(seenAt, forKey: "accountEventsSeenAt")
+    }
+
+    /// Rename / regroup / sign out another session. Never touches this Mac's own session or any pairing.
+    func manage(_ dev: AcctDevice, name: String? = nil, group: String? = nil, revoke: Bool = false) {
+        guard let t = session?.token, let own = session?.id, dev.id != own || !revoke, !managing.contains(dev.id) else { return }
+        var body: [String: Any] = ["id": dev.id]
+        let n = name.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(64)) }
+        let gr = group.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(24)) }
+        if let n { if n.isEmpty { return }; body["name"] = n }
+        if let gr { body["group"] = gr }
+        if revoke { body["revoke"] = true }
+        let g = gen
+        rev += 1; managing.insert(dev.id)
+        Task {
+            defer { if self.gen == g { self.managing.remove(dev.id); self.refresh() } }
+            do {
+                _ = try await self.call("manage", body, token: t)
+                guard self.gen == g else { return }
+                if revoke { self.devices.removeAll { $0.id == dev.id }; self.pending[dev.id] = nil; self.waiting[dev.id] = nil; self.status = "\(dev.name) was signed out of the account." }
+                else if let i = self.devices.firstIndex(where: { $0.id == dev.id }) {
+                    if let n { self.devices[i].name = n }
+                    if let gr { self.devices[i].group = gr.isEmpty ? nil : gr }
+                }
+            } catch {
+                guard self.gen == g else { return }
+                if (error as? AcctError)?.text == "401" { self.expired() }
+                else { self.status = "Could not update \(dev.name): \(self.errText(error))" }
+            }
+        }
+    }
+
     // MARK: visibility loop
     func start() {
         loop?.cancel()
@@ -224,8 +292,114 @@ private final class AccountModel: ObservableObject {
     func stop() { loop?.cancel(); loop = nil }
 }
 
+private func netLabel(_ n: String?) -> String? {
+    switch n { case "wifi": return "Wi-Fi"; case "cellular": return tr("Cellular"); case "ethernet": return "Ethernet"; case "other": return tr("Other network"); default: return nil }
+}
+
+/// One device row: name, a compact detail line and a menu. Phones show their pairing state; other sessions can be signed out.
+private struct DeviceRow: View {
+    let dev: AcctDevice
+    let paired: Bool
+    let code: String?
+    let busy: Bool
+    let onPair: () -> Void
+    let onRename: (String) -> Void
+    let onSignOut: () -> Void
+    var isPhone: Bool { dev.kind == "android" }
+    @State private var renaming = false
+    @State private var draft = ""
+
+    private var detail: String {
+        var p: [String] = []
+        if let b = dev.battery { p.append("\(b)%" + (dev.charging == true ? " " + tr("charging") : "")) }
+        if let n = netLabel(dev.network) { p.append(n) }
+        if let g = dev.group, !g.isEmpty { p.append(g) }
+        if dev.seen > 0 { p.append(tr("Last contact %@", acctAgo(dev.seen))) }   // account contact, not an online state
+        return p.joined(separator: " · ")
+    }
+
+    private func commit() {
+        let t = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        renaming = false
+        if !t.isEmpty && t != dev.name { onRename(t) }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if renaming {
+                TextField(tr("Name"), text: $draft).textFieldStyle(.roundedBorder).onSubmit(commit)
+                    .onChange(of: draft) { v in if v.count > 64 { draft = String(v.prefix(64)) } }
+                Button(tr("Save"), action: commit)
+                Button(tr("Cancel")) { renaming = false }
+            } else {
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(dev.name)
+                        if isPhone && paired && code == nil { Text(tr("Paired")).font(.caption).foregroundStyle(.secondary) }
+                    }
+                    if let c = code { Text(tr("Compare code: %@", c)).font(.system(.caption, design: .monospaced)).foregroundStyle(.orange) }
+                    else if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                if isPhone && (!paired || code != nil) { Button(code == nil ? tr("Pair") : tr("Resend"), action: onPair) }
+                Menu {
+                    Button(tr("Rename…")) { draft = dev.name; renaming = true }
+                    if isPhone && paired && code == nil { Button(tr("Pair again"), action: onPair) }
+                    Button(tr("Sign out of account…"), action: onSignOut)
+                } label: { Image(systemName: "ellipsis.circle") }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().disabled(busy)
+            }
+        }
+    }
+}
+
+private struct GroupRow: View {
+    let dev: AcctDevice
+    let own: Bool
+    let busy: Bool
+    let onSet: (String) -> Void
+    @State private var draft: String
+    init(dev: AcctDevice, own: Bool, busy: Bool, onSet: @escaping (String) -> Void) {
+        self.dev = dev; self.own = own; self.busy = busy; self.onSet = onSet
+        _draft = State(initialValue: dev.group ?? "")
+    }
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(own ? tr("%@ (this Mac)", dev.name) : dev.name).lineLimit(1)
+            Spacer()
+            TextField(tr("No group"), text: $draft).textFieldStyle(.roundedBorder).frame(width: 130)
+                .onSubmit { onSet(draft) }
+                .onChange(of: draft) { v in if v.count > 24 { draft = String(v.prefix(24)) } }
+            Button(tr("Set")) { onSet(draft) }.disabled(busy || draft.trimmingCharacters(in: .whitespaces) == (dev.group ?? ""))
+        }
+    }
+}
+
 struct AccountSection: View {
     @StateObject private var m = AccountModel()
+    @ObservedObject private var profiles = PhoneProfiles.shared
+    @State private var revoke: AcctDevice?
+    @State private var showActivity = false
+    @State private var showGroups = false
+
+    private func paired(_ d: AcctDevice) -> Bool {
+        profiles.profiles.contains { $0.accountId == d.id && profiles.isPaired($0) }
+    }
+
+    private func eventText(_ e: AcctEvent) -> String {
+        switch e.kind {
+        case "joined": return tr("%@ signed in", e.name)
+        case "revoked": return tr("%@ was signed out remotely", e.name)
+        case "logout": return tr("%@ signed out", e.name)
+        default: return e.name
+        }
+    }
+
+    private func row(_ d: AcctDevice) -> some View {
+        DeviceRow(dev: d, paired: paired(d), code: m.waiting[d.id], busy: m.managing.contains(d.id),
+                  onPair: { m.pair(d) }, onRename: { m.manage(d, name: $0) }, onSignOut: { revoke = d })
+            .id(d.id + d.name)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -240,17 +414,39 @@ struct AccountSection: View {
                 Text(tr("Keep Settings open on the phone to approve a pairing request.")).font(.caption).foregroundStyle(.secondary)
                 let phones = m.devices.filter { $0.kind == "android" }
                 if phones.isEmpty { Text(tr("No phones on this account yet. Sign in on the phone too.")).font(.caption).foregroundStyle(.secondary) }
-                ForEach(phones) { p in
-                    HStack {
-                        VStack(alignment: .leading) {
-                            Text(p.name)
-                            if let c = m.waiting[p.id] { Text(tr("Compare code: %@", c)).font(.system(.caption, design: .monospaced)).foregroundStyle(.orange) }
-                        }
-                        Spacer()
-                        Button(m.waiting[p.id] == nil ? tr("Pair") : tr("Resend")) { m.pair(p) }
-                    }
+                let others = m.devices.filter { $0.kind != "android" && $0.id != s.id }
+                ForEach(phones) { p in row(p) }
+                if !others.isEmpty {
+                    Text(tr("Other sign-ins")).font(.caption).foregroundStyle(.secondary).padding(.top, 2)
+                    ForEach(others) { o in row(o) }
                 }
                 Text(tr("Paired phones stay linked after sign-out. Use Forget to remove a phone.")).font(.caption).foregroundStyle(.secondary)
+                if !m.devices.isEmpty {
+                    DisclosureGroup(tr("Groups"), isExpanded: $showGroups) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(m.devices) { d in
+                                GroupRow(dev: d, own: d.id == s.id, busy: m.managing.contains(d.id)) { m.manage(d, group: $0) }
+                                    .id(d.id + (d.group ?? ""))
+                            }
+                        }.padding(.top, 4)
+                    }
+                }
+                if !m.events.isEmpty {
+                    DisclosureGroup(isExpanded: $showActivity) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(m.events, id: \.uid) { e in
+                                HStack {
+                                    Text(eventText(e)).fontWeight(e.at > m.seenAt ? .semibold : .regular)
+                                    Spacer()
+                                    Text(acctAgo(e.at)).foregroundStyle(.secondary)
+                                }.font(.caption)
+                            }
+                        }.padding(.top, 4)
+                    } label: {
+                        Text(m.newEvents > 0 ? tr("Activity · %d new", m.newEvents) : tr("Activity"))
+                    }
+                    .onChange(of: showActivity) { open in if !open { m.markSeen() } }
+                }
             } else if m.signingIn {
                 HStack {
                     ProgressView().controlSize(.small)
@@ -264,12 +460,19 @@ struct AccountSection: View {
             if !m.status.isEmpty { Text(m.status).font(.caption).foregroundStyle(.secondary) }
         }
         .onAppear { m.start() }
-        .onDisappear { m.stop() }
+        .onDisappear { m.stop(); if showActivity { m.markSeen() } }
         .alert(item: $m.confirm) { i in
             Alert(title: Text(tr("Pair with %@?", i.phone.name)),
                   message: Text(tr("The phone approved. Confirm this code matches the one on the phone: %@", i.code)),
                   primaryButton: .default(Text(tr("Codes match"))) { m.accept(i) },
                   secondaryButton: .cancel(Text(tr("Cancel"))) { m.reject(i) })
         }
+        .background(
+            Color.clear.alert(item: $revoke) { d in
+                Alert(title: Text(tr("Sign %@ out of the account?", d.name)),
+                      message: Text(tr("This only ends its account sign-in. It does not unpair the device or stop links that already exist; they keep working until you forget the phone.")),
+                      primaryButton: .destructive(Text(tr("Sign out"))) { m.manage(d, revoke: true) },
+                      secondaryButton: .cancel(Text(tr("Cancel"))))
+            })
     }
 }
