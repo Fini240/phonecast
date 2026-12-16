@@ -10,8 +10,8 @@ android {
         applicationId = "de.finn.phonecast"
         minSdk = 30
         targetSdk = 35
-        versionCode = 66
-        versionName = "0.15.2"
+        versionCode = 67
+        versionName = "0.15.3"
     }
     buildTypes {
         release {
@@ -30,4 +30,6 @@ dependencies {
     implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.1")
     // QR pairing (Pairing.kt): Google's code scanner, runs in Play services, no camera permission
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // plain JVM tests of the pure parts (DavFs, FileXfer): ./gradlew :app:testDebugUnitTest
+    testImplementation("junit:junit:4.13.2")
 }

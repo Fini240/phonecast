@@ -129,6 +129,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
         AgentWeb.shared.start()
         UpdateCheck.shared.start()
         AutoLock.shared.start()
+        _ = PhotoCache.shared   // empties the photo cache folder left by the last run
+        LidAwake.shared.onChange = { Hub.shared.refreshStatusItem(); Hub.shared.pushStatus() }
+        LidAwake.shared.alert = { Banners.shared.info($0, $1) }
         LidAwake.shared.start()
         AwdlGuard.shared.start()
         NativeNotify.shared.start()

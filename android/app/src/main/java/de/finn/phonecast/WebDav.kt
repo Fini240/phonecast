@@ -29,32 +29,40 @@ object WebDav {
     private const val TAG = "PhoneCastDav"
     const val PORT = 27186
     private const val IDLE_MS = 30 * 60_000L
+    /** At most this many connections at once (Finder keeps several keep-alive ones); more get 503. */
+    private const val MAX_CLIENTS = 16
 
     @Volatile private var server: ServerSocket? = null
     @Volatile private var lastUse = 0L
     @Volatile var password: String = ""
         private set
     const val USER = "phonecast"
-    private lateinit var root: File
+    /** Path checks, PUT staging, MOVE/COPY: the pure part, unit-tested (DavFsTest). */
+    @Volatile private lateinit var fs: DavFs
+    private val root: File get() = fs.root
 
     val running get() = server != null
 
     /** Starts (or keeps) the server; returns the password for this session. */
     @Synchronized fun start(storageRoot: String): String {
-        root = File(storageRoot).canonicalFile
+        fs = DavFs(File(storageRoot))
         lastUse = System.currentTimeMillis()
         if (server != null) return password
         val b = ByteArray(12).also { SecureRandom().nextBytes(it) }
         password = b.joinToString("") { "%02x".format(it) }
         val ss = ServerSocket(PORT, 32)
         server = ss
+        val pool = java.util.concurrent.ThreadPoolExecutor(MAX_CLIENTS, MAX_CLIENTS, 30, java.util.concurrent.TimeUnit.SECONDS,
+            java.util.concurrent.SynchronousQueue()) { r -> Thread(r, "dav-client") }.apply { allowCoreThreadTimeOut(true) }
         Thread({
             try {
                 while (true) {
                     val s = ss.accept()
-                    Thread({ serve(s) }, "dav-client").start()
+                    try { pool.execute { serve(s) } }
+                    catch (_: java.util.concurrent.RejectedExecutionException) { busy(s) }
                 }
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            } finally { pool.shutdown() }
         }, "dav-accept").start()
         Thread({
             while (server === ss) {
@@ -71,11 +79,27 @@ object WebDav {
         server = null
     }
 
+    /** Too many connections: a short 503 and close (on the accept thread, so it must not block). */
+    private fun busy(s: Socket) {
+        try {
+            s.soTimeout = 2_000
+            s.getOutputStream().apply {
+                write("HTTP/1.1 503 Service Unavailable\r\nServer: PhoneCast\r\nContent-Length: 0\r\nRetry-After: 1\r\nConnection: close\r\n\r\n".toByteArray())
+                flush()
+            }
+        } catch (_: Exception) {
+        } finally { try { s.close() } catch (_: Exception) {} }
+    }
+
     // ---- HTTP ----
 
     private class Req(val method: String, val path: String, val headers: Map<String, String>, val input: InputStream) {
         fun h(name: String) = headers[name.lowercase()]
-        val length get() = h("content-length")?.toLongOrNull() ?: 0L
+        val length get() = h("content-length")?.trim()?.toLongOrNull()?.coerceAtLeast(0) ?: 0L
+        val framing = Framing.of(method, h("content-length"), h("transfer-encoding"))
+        val chunked get() = framing == Framing.CHUNKED
+        /** The request body: decoded when chunked (it ends by itself then), else [input] limited by [length]. */
+        val body: InputStream by lazy { if (chunked) Chunked(input) else input }
     }
 
     private fun serve(s: Socket) {
@@ -131,10 +155,7 @@ object WebDav {
     }
 
     /** The file for a request path, never outside the storage root. */
-    private fun fileFor(path: String): File? {
-        val f = File(root, path.trimStart('/')).canonicalFile
-        return if (f.path == root.path || f.path.startsWith(root.path + "/")) f else null
-    }
+    private fun fileFor(path: String): File? = fs.resolve(path)
 
     // ---- Finder's ._ (AppleDouble) and .DS_Store files: kept in memory, never written to the phone ----
 
@@ -145,7 +166,8 @@ object WebDav {
     private fun handleJunk(r: Req, f: File, out: OutputStream) {
         val k = junkKey(f)
         when (r.method) {
-            "PUT" -> { val b = java.io.ByteArrayOutputStream(); copyN(r.input, b, minOf(r.length, 1L shl 20)); drain(r, r.length - minOf(r.length, 1L shl 20))
+            "PUT" -> { val b = java.io.ByteArrayOutputStream(); val cap = if (r.chunked) 1L shl 20 else minOf(r.length, 1L shl 20)
+                       DavFs.copyN(r.body, b, cap); drain(r, r.length - cap)
                        val had = junk.put(k, b.toByteArray()) != null; respond(out, if (had) 204 else 201, "") }
             "GET", "HEAD" -> { drain(r); val b = junk[k]; if (b == null) respond(out, 404, "") else {
                 out.write("HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: ${b.size}\r\n\r\n".toByteArray())
@@ -166,7 +188,14 @@ object WebDav {
         "<D:response><D:href>${href(path, false)}</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>$size</D:getcontentlength>" +
         "<D:getcontenttype>application/octet-stream</D:getcontenttype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"
 
+    /** Answers one request; false = close the connection afterwards (the body wasn't fully consumed). */
     private fun handle(r: Req, out: OutputStream): Boolean {
+        // without a usable Content-Length the body would be read as the next request: refuse and close
+        // (a chunked PUT is decoded: macOS's WebDAV client uploads that way)
+        if (r.framing == Framing.REFUSE_411 || r.framing == Framing.REFUSE_400) {
+            respond(out, if (r.framing == Framing.REFUSE_411) 411 else 400, "", extra = mapOf("Connection" to "close"))
+            return false
+        }
         if (!authorized(r)) {
             drain(r)
             respond(out, 401, "Unauthorized", extra = mapOf("WWW-Authenticate" to "Basic realm=\"PhoneCast\""))
@@ -174,6 +203,8 @@ object WebDav {
         }
         val f = fileFor(r.path) ?: run { drain(r); respond(out, 403, "Forbidden"); return true }
         if (isJunk(r.path)) { handleJunk(r, f, out); return true }
+        // our own staging files (an upload in progress, a MOVE's backup) are invisible
+        if (DavFs.isInternal(f.name)) { drain(r); respond(out, 404, ""); return true }
         when (r.method) {
             "OPTIONS" -> respond(out, 200, "", extra = mapOf("DAV" to "1, 2", "MS-Author-Via" to "DAV",
                 "Allow" to "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, MKCOL, MOVE, COPY, LOCK, UNLOCK"))
@@ -181,17 +212,20 @@ object WebDav {
             "PROPPATCH" -> { drain(r); multistatusOk(r.path, out) }
             "GET", "HEAD" -> get(r, f, out)
             "PUT" -> {
-                f.parentFile?.mkdirs()
-                val existed = f.exists()
-                f.outputStream().buffered(256 * 1024).use { o -> copyN(r.input, o, r.length) }
-                scan(f)
-                respond(out, if (existed) 204 else 201, "")
+                // into a hidden temp file, renamed over the target only when every byte arrived
+                val res = fs.put(f, r.body, if (r.chunked) -1 else r.length)
+                if (res.bodyRead) scan(f)
+                else if (res == DavFs.Put.IS_DIRECTORY || res == DavFs.Put.NO_PARENT) drain(r)   // body untouched
+                else Log.w(TAG, "PUT ${r.path}: $res")
+                val close = !res.bodyRead && res != DavFs.Put.IS_DIRECTORY && res != DavFs.Put.NO_PARENT
+                respond(out, res.code, "", extra = if (close) mapOf("Connection" to "close") else emptyMap())
+                if (close) return false
             }
             "DELETE" -> {
                 drain(r)
                 // never the storage root or its top-level folders (DCIM, Download…), like the Mac's file browser
-                if (f.path == root.path || f.parentFile?.canonicalPath == root.path && f.isDirectory) respond(out, 403, "Forbidden")
-                else { f.deleteRecursively(); respond(out, 204, "") }
+                val code = fs.delete(f)
+                respond(out, code, if (code == 403) "Forbidden" else "")
             }
             "MKCOL" -> { drain(r); respond(out, if (f.exists()) 405 else if (f.mkdirs()) 201 else 409, "") }
             "MOVE", "COPY" -> {
@@ -201,18 +235,18 @@ object WebDav {
                     fileFor(URLDecoder.decode(p.replace("+", "%2B"), "UTF-8"))
                 }
                 if (dest == null || !f.exists()) { respond(out, if (dest == null) 400 else 404, ""); return true }
-                val overwrite = r.h("overwrite") != "F"
-                if (dest.exists() && !overwrite) { respond(out, 412, ""); return true }
-                val existed = dest.exists()
-                if (existed) dest.deleteRecursively()
-                dest.parentFile?.mkdirs()
-                val ok = if (r.method == "MOVE") f.renameTo(dest) || (f.copyRecursively(dest) && f.deleteRecursively())
-                         else f.copyRecursively(dest)
-                if (ok && f.isDirectory.not() && r.method == "MOVE") {
+                if (DavFs.isInternal(dest.name)) { respond(out, 403, ""); return true }
+                val move = r.method == "MOVE"
+                val wasFile = f.isFile
+                // same path / one inside the other / protected folders refused; an existing destination is
+                // only replaced once the new one is complete (see DavFs.transfer)
+                val code = fs.transfer(f, dest, move, overwrite = !r.h("overwrite").equals("F", true))
+                val ok = code == 201 || code == 204
+                if (ok && wasFile && move) {
                     junk.remove(f.parent + "/._" + f.name)?.let { junk[dest.parent + "/._" + dest.name] = it }
                 }
-                scan(dest)
-                respond(out, if (!ok) 500 else if (existed) 204 else 201, "")
+                if (ok) scan(dest)
+                respond(out, code, "")
             }
             "LOCK" -> {
                 drain(r)
@@ -264,7 +298,7 @@ object WebDav {
         sb.append(entry(base, f))
         if (f.isDirectory && r.h("depth") != "0") {
             // hidden ._ files Finder writes are kept like any other file; Android's own dot-folders are listed too
-            f.listFiles()?.filter { !isJunk(it.name) }?.sortedBy { it.name.lowercase() }?.forEach { c ->
+            f.listFiles()?.filter { !isJunk(it.name) && !DavFs.isInternal(it.name) }?.sortedBy { it.name.lowercase() }?.forEach { c ->
                 sb.append(entry(base.trimEnd('/') + "/" + c.name, c))
             }
             val prefix = f.path + "/"
@@ -301,14 +335,14 @@ object WebDav {
         if (partial) h.append("Content-Range: bytes $start-$end/$len\r\n")
         h.append("\r\n")
         out.write(h.toString().toByteArray())
-        if (r.method == "GET" && n > 0) f.inputStream().use { i -> i.skip(start); copyN(i, out, n) }
+        if (r.method == "GET" && n > 0) f.inputStream().use { i -> i.skip(start); DavFs.copyN(i, out, n) }
     }
 
     private fun respond(out: OutputStream, code: Int, body: String, type: String = "text/plain; charset=utf-8", extra: Map<String, String> = emptyMap()) {
         val b = body.toByteArray()
         val reason = mapOf(200 to "OK", 201 to "Created", 204 to "No Content", 207 to "Multi-Status", 400 to "Bad Request", 401 to "Unauthorized",
-            403 to "Forbidden", 404 to "Not Found", 405 to "Method Not Allowed", 409 to "Conflict", 412 to "Precondition Failed",
-            416 to "Range Not Satisfiable", 500 to "Internal Server Error")[code] ?: "OK"
+            403 to "Forbidden", 404 to "Not Found", 405 to "Method Not Allowed", 409 to "Conflict", 411 to "Length Required",
+            412 to "Precondition Failed", 416 to "Range Not Satisfiable", 500 to "Internal Server Error", 503 to "Service Unavailable")[code] ?: "OK"
         val h = StringBuilder("HTTP/1.1 $code $reason\r\nServer: PhoneCast\r\nContent-Length: ${b.size}\r\n")
         if (b.isNotEmpty()) h.append("Content-Type: $type\r\n")
         extra.forEach { (k, v) -> h.append("$k: $v\r\n") }
@@ -316,15 +350,10 @@ object WebDav {
         out.write(h.toString().toByteArray()); out.write(b)
     }
 
-    private fun drain(r: Req, n: Long = r.length) { if (n > 0) copyN(r.input, null, n) }
-
-    private fun copyN(i: InputStream, o: OutputStream?, n: Long) {
-        val buf = ByteArray(256 * 1024); var left = n
-        while (left > 0) {
-            val k = i.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
-            if (k < 0) break
-            o?.write(buf, 0, k); left -= k
-        }
+    /** Skips the rest of the body ([n] bytes; a chunked body to its end) so the connection can be reused. */
+    private fun drain(r: Req, n: Long = r.length) {
+        if (r.chunked) { val buf = ByteArray(64 * 1024); while (r.body.read(buf) >= 0) {} }
+        else if (n > 0) DavFs.copyN(r.input, null, n)
     }
 
     private fun mime(name: String) =

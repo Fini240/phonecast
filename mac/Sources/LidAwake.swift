@@ -9,35 +9,56 @@ import IOKit.ps
 ///  - turns itself off on battery below `minBattery` %, after the chosen time, and when the Mac gets too hot
 ///  - a small watchdog process turns it off if PhoneCast quits or crashes
 ///  - the menu bar shows ☕︎ while it's on
+///  - PhoneCast only lets go of the setting (`lidAwakeOwned`, the watchdog) once `pmset -g` reads SleepDisabled 0
+///    again; a failed restore is retried every 15 s and shown, at launch and quit too
 final class LidAwake: ObservableObject {
-    static let shared = LidAwake()
+    static let shared = LidAwake(system: .live)
 
     static let rulePath = "/etc/sudoers.d/phonecast-lidawake"
-    private static let pmset = "/usr/bin/pmset"
+    static let pmset = "/usr/bin/pmset"
+    private static let ownedKey = "lidAwakeOwned"
 
     /// Sleep is really disabled right now (read back from `pmset -g`).
     @Published private(set) var on = false
     /// When it switches itself off; nil = until turned off.
     @Published private(set) var until: Date?
-    @Published private(set) var ready = FileManager.default.fileExists(atPath: LidAwake.rulePath)
+    @Published private(set) var ready: Bool
     @Published var lastNote = ""
-    @Published var minBattery: Int = UserDefaults.standard.object(forKey: "lidAwakeMinBattery") as? Int ?? 20 {
-        didSet { UserDefaults.standard.set(minBattery, forKey: "lidAwakeMinBattery"); check() }
+    /// PhoneCast switched sleep off and couldn't switch it back on yet: check() keeps trying.
+    @Published private(set) var restorePending = false
+    @Published var minBattery: Int {
+        didSet { defaults.set(minBattery, forKey: "lidAwakeMinBattery"); check() }
     }
 
-    private var watchdog: Process?
+    /// Menu bar + phone status refresh, and a visible notice (Banners); set by the app at launch.
+    var onChange: () -> Void = {}
+    var alert: (_ title: String, _ text: String) -> Void = { _, _ in }
+
+    private let sys: LidAwakeSystem
+    private let defaults: UserDefaults
+    private var watchdog: LidWatchdog?
     private var timer: Timer?
     private var hotSince: Date?
 
-    private init() {}
+    init(system: LidAwakeSystem, defaults: UserDefaults = .standard) {
+        sys = system; self.defaults = defaults
+        ready = system.ruleInstalled()
+        minBattery = defaults.object(forKey: "lidAwakeMinBattery") as? Int ?? 20
+    }
+
+    private var owned: Bool {
+        get { defaults.bool(forKey: Self.ownedKey) }
+        set { defaults.set(newValue, forKey: Self.ownedKey) }
+    }
 
     /// At launch: if an earlier PhoneCast run left sleep disabled (crash before the watchdog fired, or a forced quit
-    /// of both), switch it back on — a new session starts with normal sleep.
+    /// of both), switch it back on — a new session starts with normal sleep. If that fails, ownership and a
+    /// watchdog stay, and check() retries.
     func start() {
-        let d = UserDefaults.standard
-        if d.bool(forKey: "lidAwakeOwned"), Self.readSleepDisabled() { setPmset(false) }
-        d.set(false, forKey: "lidAwakeOwned")
-        on = Self.readSleepDisabled()
+        if owned {
+            if sys.readSleepDisabled() { restoreSleep() } else { owned = false }
+        }
+        on = sys.readSleepDisabled()
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.check() }
     }
 
@@ -50,13 +71,20 @@ final class LidAwake: ObservableObject {
             installRule { [weak self] ok in if ok { self?.enable(minutes: minutes, from: from) } }
             return
         }
-        if let b = Self.battery(), !b.charging, b.percent <= minBattery {
+        if let b = sys.battery(), !b.charging, b.percent <= minBattery {
             note(tr("Not turned on: the battery is at %d %% (limit %d %%).", b.percent, minBattery)); return
         }
         until = minutes > 0 ? Date().addingTimeInterval(TimeInterval(minutes * 60)) : nil
-        guard setPmset(true) else { until = nil; return }
-        UserDefaults.standard.set(true, forKey: "lidAwakeOwned")
+        // owned before the switch: if pmset half-works (switched, exit code bad), the restore path still owns it
+        owned = true
         startWatchdog()
+        guard setPmset(true) else {
+            until = nil
+            // half switched (disabled but pmset complained): undo it the safe way; otherwise nothing to hold
+            if sys.readSleepDisabled() { restoreSleep() } else { owned = false; stopWatchdog() }
+            changed(); return
+        }
+        restorePending = false
         hotSince = nil
         note(minutes > 0 ? tr("On until %@.", Self.time(until!)) : tr("On until you turn it off."))
         NSLog("lid awake on (\(minutes) min, from \(from))")
@@ -64,16 +92,41 @@ final class LidAwake: ObservableObject {
     }
 
     func disable(reason: String? = nil) {
-        stopWatchdog()
         let was = on
-        setPmset(false)
-        UserDefaults.standard.set(false, forKey: "lidAwakeOwned")
-        until = nil
-        if let reason {
-            note(reason)
-            if was { Banners.shared.info(tr("The Mac sleeps normally again"), reason) }
-        } else { note("") }
+        until = nil; hotSince = nil
+        if restoreSleep() {
+            if let reason {
+                note(reason)
+                if was { alert(tr("The Mac sleeps normally again"), reason) }
+            } else { note("") }
+        }
         changed()
+    }
+
+    /// Switches sleep back on and lets go of the setting only once `pmset -g` confirms it. On failure the setting
+    /// stays owned, the watchdog stays (or is started), the note says so, and check() retries.
+    @discardableResult
+    private func restoreSleep() -> Bool {
+        let r = sys.setSleepDisabled(false)
+        let still = sys.readSleepDisabled()
+        on = still
+        if !still {
+            stopWatchdog()
+            owned = false
+            restorePending = false
+            return true
+        }
+        owned = true
+        if watchdog?.isRunning != true { startWatchdog() }
+        let detail = r.out.trimmingCharacters(in: .whitespacesAndNewlines)
+        let msg = tr("Couldn't switch sleep back on yet (%@). PhoneCast keeps trying.", detail.isEmpty ? "pmset exit \(r.status)" : detail)
+        note(msg)
+        if !restorePending {
+            restorePending = true
+            NSLog("lid awake: restore failed: \(detail) (status \(r.status))")
+            alert(tr("The Mac may not sleep with the lid closed"), msg)
+        }
+        return false
     }
 
     /// The phone's Mac tab: "lidawake:off", "lidawake:<minutes>" (0 = until off).
@@ -99,16 +152,23 @@ final class LidAwake: ObservableObject {
     // MARK: safety checks (every 15 s)
 
     func check() {
-        let really = Self.readSleepDisabled()
+        if restorePending {
+            // an earlier switch-back failed: try again (and let go once it worked)
+            if restoreSleep() { note(tr("Sleep is switched back on.")); alert(tr("The Mac sleeps normally again"), "") }
+            changed(); return
+        }
+        let really = sys.readSleepDisabled()
         if really != on { on = really; changed() }
         guard on else { hotSince = nil; return }
         // someone else (Terminal) turned it on: we don't own it, leave it alone apart from showing it
-        guard UserDefaults.standard.bool(forKey: "lidAwakeOwned") else { return }
+        guard owned else { return }
+        // the watchdog died (killed, crashed) while PhoneCast still holds the setting: a crash now would leave it on
+        if watchdog?.isRunning != true { startWatchdog() }
         if let until, Date() >= until { disable(reason: tr("The time you set is up.")); return }
-        if let b = Self.battery(), !b.charging, b.percent <= minBattery {
+        if let b = sys.battery(), !b.charging, b.percent <= minBattery {
             disable(reason: tr("The battery is down to %d %%.", b.percent)); return
         }
-        switch ProcessInfo.processInfo.thermalState {
+        switch sys.thermal() {
         case .critical: disable(reason: tr("The Mac got too hot.")); return
         case .serious:
             if hotSince == nil { hotSince = Date() }
@@ -117,10 +177,15 @@ final class LidAwake: ObservableObject {
         }
     }
 
-    /// App quits normally.
+    /// App quits normally: a few quick tries. If sleep still can't be switched back on, the watchdog stays running
+    /// (it keeps retrying once PhoneCast is gone) and the setting stays owned, so the next launch retries too.
     func stopOnQuit() {
-        guard UserDefaults.standard.bool(forKey: "lidAwakeOwned") else { return }
-        stopWatchdog(); setPmset(false); UserDefaults.standard.set(false, forKey: "lidAwakeOwned")
+        guard owned else { return }
+        for i in 0..<3 {
+            if restoreSleep() { return }
+            if i < 2 { sys.sleep(0.5) }
+        }
+        NSLog("lid awake: sleep still disabled at quit; the watchdog keeps trying")
     }
 
     // MARK: the sudoers rule
@@ -128,13 +193,14 @@ final class LidAwake: ObservableObject {
     private var installing = false
 
     private func ruleWorks() -> Bool {
-        ready = FileManager.default.fileExists(atPath: Self.rulePath) && sudoOK()
+        ready = sys.ruleInstalled() && sudoOK()
         return ready
     }
 
     /// Installs the rule once (macOS asks for the password), then calls done on the main thread.
     func installRule(done: @escaping (Bool) -> Void = { _ in }) {
         guard !installing else { return }
+        guard sys.mayInstallRule else { note("rule install not allowed here"); done(false); return }   // tests
         let user = NSUserName()
         guard user.range(of: #"^[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil else {
             note(tr("Can't set it up for this user name.")); done(false); return
@@ -168,21 +234,19 @@ final class LidAwake: ObservableObject {
     func removeRule() {
         disable()
         admin("/bin/rm -f '\(Self.rulePath)'", prompt: "PhoneCast removes its keep-awake permission.") { [weak self] _ in
-            self?.ready = FileManager.default.fileExists(atPath: LidAwake.rulePath)
+            self?.ready = self?.sys.ruleInstalled() ?? false
             self?.changed()
         }
     }
 
-    private func sudoOK() -> Bool {
-        Self.run("/usr/bin/sudo", ["-n", "-l", Self.pmset, "-a", "disablesleep", "1"]).status == 0
-    }
+    private func sudoOK() -> Bool { sys.sudoOK() }
 
     // MARK: helpers
 
     @discardableResult
     private func setPmset(_ disabled: Bool) -> Bool {
-        let r = Self.run("/usr/bin/sudo", ["-n", Self.pmset, "-a", "disablesleep", disabled ? "1" : "0"])
-        on = Self.readSleepDisabled()
+        let r = sys.setSleepDisabled(disabled)
+        on = sys.readSleepDisabled()
         if r.status != 0 { note(tr("pmset failed: %@", r.out.trimmingCharacters(in: .whitespacesAndNewlines))); return false }
         return on == disabled
     }
@@ -190,12 +254,7 @@ final class LidAwake: ObservableObject {
     /// A detached shell that turns sleep back on once PhoneCast's process is gone (crash, force quit, update).
     private func startWatchdog() {
         stopWatchdog()
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", "while /bin/kill -0 \(getpid()) 2>/dev/null; do /bin/sleep 5; done; /usr/bin/sudo -n \(Self.pmset) -a disablesleep 0"]
-        p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
-        try? p.run()
-        watchdog = p
+        watchdog = sys.startWatchdog(getpid())
     }
 
     private func stopWatchdog() {
@@ -206,14 +265,29 @@ final class LidAwake: ObservableObject {
     private func note(_ s: String) { lastNote = s }
 
     private func changed() {
-        DispatchQueue.main.async {
-            Hub.shared.refreshStatusItem()
-            Hub.shared.pushStatus()
-        }
+        let f = onChange
+        DispatchQueue.main.async { f() }
     }
 
-    static func readSleepDisabled() -> Bool {
-        let out = run(pmset, ["-g"]).out
+    /// The watchdog: waits for PhoneCast (`pid`) to be gone, then switches sleep back on, retrying with a growing
+    /// pause (step, 2·step, … at most 30 s) until `pmset -g` no longer shows SleepDisabled 1, at most `tries` times.
+    static func watchdogScript(pid: Int32, sudo: String = "/usr/bin/sudo", pmset: String = pmset, tries: Int = 20, step: Int = 2) -> String {
+        """
+        while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 5; done
+        i=0
+        while [ $i -lt \(tries) ]; do
+          \(sudo) -n \(pmset) -a disablesleep 0 >/dev/null 2>&1
+          \(pmset) -g | /usr/bin/grep -Eq 'SleepDisabled[[:space:]]+1([[:space:]]|$)' || exit 0
+          i=$((i+1)); s=$((i*\(step))); [ $s -gt 30 ] && s=30
+          /bin/sleep $s
+        done
+        exit 1
+        """
+    }
+
+    static func readSleepDisabled() -> Bool { parseSleepDisabled(run(pmset, ["-g"]).out) }
+
+    static func parseSleepDisabled(_ out: String) -> Bool {
         for line in out.split(separator: "\n") where line.contains("SleepDisabled") {
             return line.split(whereSeparator: { $0 == " " || $0 == "\t" }).last == "1"
         }
@@ -245,4 +319,45 @@ final class LidAwake: ObservableObject {
         p.waitUntilExit()
         return (p.terminationStatus, String(decoding: data, as: UTF8.self))
     }
+}
+
+/// A running watchdog (a Process in the app, a stand-in in tests).
+protocol LidWatchdog: AnyObject {
+    var isRunning: Bool { get }
+    func terminate()
+}
+extension Process: LidWatchdog {}
+
+/// Everything LidAwake does to the system, so tests can fake it: they must never run the real pmset or a real
+/// watchdog (that one would switch this Mac's sleep setting when the test exits).
+struct LidAwakeSystem {
+    var setSleepDisabled: (Bool) -> (status: Int32, out: String)
+    var readSleepDisabled: () -> Bool
+    var sudoOK: () -> Bool
+    /// The sudoers rule file is there.
+    var ruleInstalled: () -> Bool
+    /// False in tests: installRule() would show a real admin prompt and write /etc/sudoers.d.
+    var mayInstallRule = true
+    var startWatchdog: (_ pid: Int32) -> LidWatchdog?
+    var battery: () -> (percent: Int, charging: Bool)?
+    var thermal: () -> ProcessInfo.ThermalState
+    var sleep: (TimeInterval) -> Void
+
+    static let live = LidAwakeSystem(
+        setSleepDisabled: { LidAwake.run("/usr/bin/sudo", ["-n", LidAwake.pmset, "-a", "disablesleep", $0 ? "1" : "0"]) },
+        readSleepDisabled: { LidAwake.readSleepDisabled() },
+        sudoOK: { LidAwake.run("/usr/bin/sudo", ["-n", "-l", LidAwake.pmset, "-a", "disablesleep", "1"]).status == 0 },
+        ruleInstalled: { FileManager.default.fileExists(atPath: LidAwake.rulePath) },
+        mayInstallRule: true,
+        startWatchdog: { pid in
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh")
+            p.arguments = ["-c", LidAwake.watchdogScript(pid: pid)]
+            p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+            do { try p.run() } catch { NSLog("lid awake: watchdog didn't start: \(error)"); return nil }
+            return p
+        },
+        battery: { LidAwake.battery() },
+        thermal: { ProcessInfo.processInfo.thermalState },
+        sleep: { Thread.sleep(forTimeInterval: $0) })
 }

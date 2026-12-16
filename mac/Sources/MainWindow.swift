@@ -820,6 +820,7 @@ struct PhotosView: View {
                                 // fetch the full file while the pointer rests on it, so a drag hands over a real file
                                 hoverTask?.cancel(); hoverTask = nil
                                 if inside { hoverTask = Task { try? await Task.sleep(for: .milliseconds(120)); if !Task.isCancelled { PhotoCache.shared.prefetch(p) } } }
+                                else { PhotoCache.shared.unhover(p) }
                             }
                             .onDrag { PhotoCache.shared.dragItem(p) } preview: {
                                 Group {
@@ -827,7 +828,12 @@ struct PhotosView: View {
                                 }
                                 .frame(width: 96, height: 96).clipShape(RoundedRectangle(cornerRadius: 6))
                             }
-                            .onAppear { if p.id == store.photos.last?.id { store.loadPhotos(more: true) } }
+                            .onAppear {
+                                // pull visible photos in the background: chats only accept a real file, not a promise
+                                PhotoCache.shared.want(p)
+                                if p.id == store.photos.last?.id { store.loadPhotos(more: true) }
+                            }
+                            .onDisappear { PhotoCache.shared.unwant(p) }
                         }
                     }
                     .padding(4)
@@ -875,36 +881,85 @@ struct PhotosView: View {
 /// Full-size copies of phone photos in a temp folder, so they can be dragged out of the Photos grid
 /// into Finder, Mail, a chat or a browser. Hovering prefetches; a drag before the file is here
 /// hands over a file promise that receivers like Finder wait for.
+/// The folder holds at most `diskLimit` (least recently used out, DiskLRU.swift) and is emptied at launch.
+/// A download nobody needs any more (tile scrolled away, pointer left, no drag waiting) is stopped on the phone.
 final class PhotoCache {
     static let shared = PhotoCache()
-    private var files: [String: URL] = [:]
+    private static let diskLimit: Int64 = 500 << 20
+    private let disk = DiskLRU(dir: FileManager.default.temporaryDirectory.appendingPathComponent("PhoneCast-PhotoCache"),
+                               limit: PhotoCache.diskLimit)
     private var waiting: [String: [(URL?) -> Void]] = [:]
     private var tokens: [String: UUID] = [:]
+    /// The phone request carrying each download (to stop it).
+    private var reqs: [String: Int] = [:]
+    /// Waiters that really need the file (a drag); background and hover waiters don't keep a download alive.
+    private var hard: [String: Int] = [:]
+    /// On-screen tiles the background queue would fetch, and the tile under the pointer.
+    private var visible = Set<String>()
+    private var hovered = Set<String>()
     private static let prefetchLimit: Int64 = 60 << 20     // don't pull big videos just because the pointer passed over them
 
-    func cached(_ uri: String) -> URL? {
-        guard let u = files[uri] else { return nil }
-        if FileManager.default.fileExists(atPath: u.path) { return u }
-        files[uri] = nil; return nil
-    }
+    /// First use is at launch (main.swift): whatever is in the folder is from an earlier run.
+    private init() { disk.reset() }
+
+    func cached(_ uri: String) -> URL? { disk.url(uri) }
 
     func prefetch(_ p: PhonePhoto) {
         guard p.size <= Self.prefetchLimit || p.size <= 0 else { return }
+        hovered.insert(p.uri)
+        queue.removeAll { $0.uri == p.uri }
         get(p.uri) { _ in }
     }
 
-    func get(_ uri: String, _ done: @escaping (URL?) -> Void) {
-        if let u = cached(uri) { done(u); return }
+    // Background queue for photos on screen: one download at a time, so the link isn't flooded and a hovered
+    // photo (prefetch above) still comes first. Tiles that scroll away drop out of the queue.
+    private var queue: [PhonePhoto] = []
+    private var queueBusy = false
+    private static let backgroundLimit: Int64 = 25 << 20
+
+    func want(_ p: PhonePhoto) {
+        if !p.video, p.size <= Self.backgroundLimit { visible.insert(p.uri) }
+        guard !p.video, p.size <= Self.backgroundLimit, cached(p.uri) == nil, waiting[p.uri] == nil,
+              !queue.contains(where: { $0.uri == p.uri }) else { return }
+        queue.append(p)
+        pump()
+    }
+
+    func unwant(_ p: PhonePhoto) {
+        queue.removeAll { $0.uri == p.uri }
+        visible.remove(p.uri); dropIfUnwanted(p.uri)
+    }
+
+    /// The pointer left the tile.
+    func unhover(_ p: PhonePhoto) { hovered.remove(p.uri); dropIfUnwanted(p.uri) }
+
+    /// A download in flight that no tile, hover or drag wants any more: the phone stops sending (FILE_STOP, if it
+    /// understands it), the partial file goes, and every waiter gets nil.
+    private func dropIfUnwanted(_ uri: String) {
+        guard let token = tokens[uri], hard[uri, default: 0] == 0, !visible.contains(uri), !hovered.contains(uri) else { return }
+        if let req = reqs[uri] { Hub.shared.cancelFetch(req) }   // its `failed` completes with nil
+        complete(uri, token, nil)
+    }
+
+    private func pump() {
+        guard !queueBusy, !queue.isEmpty else { return }
+        let p = queue.removeFirst()
+        if cached(p.uri) != nil { pump(); return }
+        queueBusy = true
+        get(p.uri) { [weak self] _ in self?.queueBusy = false; self?.pump() }
+    }
+
+    /// `hard`: the caller really needs it (a drag); otherwise it's a background/hover fetch that may be dropped.
+    /// `done` always runs once: with the file, or nil when it failed, was dropped or timed out.
+    func get(_ uri: String, hard needed: Bool = false, _ done: @escaping (URL?) -> Void) {
+        if let u = cached(uri) { if needed { disk.pin(uri) }; done(u); return }
+        if needed { hard[uri, default: 0] += 1 }
         if waiting[uri] != nil { waiting[uri]!.append(done); return }
         waiting[uri] = [done]
         let token = UUID(); tokens[uri] = token
-        let finish: (URL?) -> Void = { [weak self] u in
-            guard let self, self.tokens[uri] == token, let list = self.waiting.removeValue(forKey: uri) else { return }
-            self.tokens[uri] = nil
-            if let u { self.files[uri] = u }
-            list.forEach { $0(u) }
-        }
-        Hub.shared.fetchFile("photo.get", ["uri": uri], keep: false, quiet: true, failed: { finish(nil) }) { u in
+        let finish: (URL?) -> Void = { [weak self] u in self?.complete(uri, token, u) }
+        reqs[uri] = Hub.shared.fetchFile("photo.get", ["uri": uri], keep: false, quiet: true, into: disk.dir,
+                                         failed: { finish(nil) }) { u in
             // HEIC opens fine on the Mac, but most chats and websites refuse it: hand over a JPEG instead
             guard ["heic", "heif"].contains(u.pathExtension.lowercased()) else { finish(u); return }
             DispatchQueue.global(qos: .userInitiated).async {
@@ -912,8 +967,31 @@ final class PhotoCache {
                 DispatchQueue.main.async { finish(jpg ?? u) }
             }
         }
-        // a phone that never answers must not leave a drag hanging forever
-        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { finish(nil) }
+        watchdog(uri, token)
+    }
+
+    /// A phone that never answers must not leave a drag hanging forever: after 120 s without the transfer running,
+    /// give up (and stop it). A transfer that's still moving is left alone (a stall is caught by Hub's 60 s idle check).
+    private func watchdog(_ uri: String, _ token: UUID) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { [weak self] in
+            guard let self, self.tokens[uri] == token else { return }
+            if let req = self.reqs[uri] {
+                if Hub.shared.fetchInFlight(req) { self.watchdog(uri, token); return }
+                Hub.shared.cancelFetch(req)
+            }
+            self.complete(uri, token, nil)
+        }
+    }
+
+    private func complete(_ uri: String, _ token: UUID, _ u: URL?) {
+        guard tokens[uri] == token, let list = waiting.removeValue(forKey: uri) else {
+            if let u { disk.discard(u) }   // arrived after it was given up: don't leave it lying around
+            return
+        }
+        tokens[uri] = nil; reqs[uri] = nil
+        let pinned = hard.removeValue(forKey: uri) != nil
+        if let u { disk.add(uri, u); if pinned { disk.pin(uri) } }
+        list.forEach { $0(u) }
     }
 
     private static func jpeg(_ src: URL) -> URL? {
@@ -928,9 +1006,11 @@ final class PhotoCache {
 
     func dragItem(_ p: PhonePhoto) -> NSItemProvider {
         if let u = cached(p.uri), let item = NSItemProvider(contentsOf: u) {
+            disk.pin(p.uri)   // the receiver reads it after the drop: not evicted meanwhile
             item.suggestedName = u.deletingPathExtension().lastPathComponent
             return item
         }
+        get(p.uri, hard: true) { _ in }   // the drag needs it: start now, and no scroll/hover-out may stop it
         let ext = (p.name as NSString).pathExtension
         let heic = ["heic", "heif"].contains(ext.lowercased())       // arrives converted to JPEG, see get()
         let type = heic ? .jpeg : UTType(filenameExtension: ext) ?? (p.video ? .movie : .image)
@@ -939,7 +1019,7 @@ final class PhotoCache {
         item.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { [weak self] done in
             DispatchQueue.main.async {
                 guard let self else { done(nil, false, nil); return }
-                self.get(p.uri) { u in
+                self.get(p.uri, hard: true) { u in
                     done(u, false, u == nil ? NSError(domain: "PhoneCast", code: 1,
                         userInfo: [NSLocalizedDescriptionKey: "Couldn't get the photo from the phone"]) : nil)
                 }

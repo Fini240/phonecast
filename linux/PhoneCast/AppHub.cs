@@ -20,14 +20,18 @@ sealed unsafe partial class App : IPhoneLink
     double noPhoneLogged = -1000;
     PcScreen screen;
 
-    sealed class Incoming
-    {
-        public FileStream Fs; public string Path, Name, Kind; public long Size, Got; public int Req, Transfer, LastPct = -1;
-    }
-    readonly Dictionary<int, Incoming> incoming = new();
     readonly ConcurrentDictionary<int, Action<Reply>> pendingReq = new();
-    readonly ConcurrentDictionary<int, (Action<string> then, bool keep)> wanted = new();
-    int nextFileId = 1, nextReq = 1;
+    int nextReq = 1;
+
+    // files both ways (FileTransfer.cs, shared with the other platform)
+    FileTransfer files;
+    FileTransfer Files => LazyInitializer.EnsureInitialized(ref files, () =>
+    {
+        var f = new FileTransfer(new StoreTransfers(), () => DownloadsDir, Path.Combine(Path.GetTempPath(), "PhoneCast"))
+            { Log = Log, OnArrived = FileArrived, OnSent = FileSent };
+        f.SweepTemp();
+        return f;
+    });
 
     public static string DownloadsDir
     {
@@ -43,6 +47,7 @@ sealed unsafe partial class App : IPhoneLink
 
     void HubTick()
     {
+        if (hubUp && hub is HubLink fl) Files.Tick(fl);   // incoming files that stopped getting data
         if (hubUp || hubConnecting || Now < hubRetryAt || LoginPin == null) return;
         var c = WifiCandidates();
         if (c.Count == 0)
@@ -98,8 +103,7 @@ sealed unsafe partial class App : IPhoneLink
             hubUp = false; hubConnecting = false; hub = null;
             AgentHub.Shared.Emit = null; AgentHub.Shared.PhoneConnected = false;
             screen?.Stop();
-            foreach (var f in incoming.Values) { try { f.Fs.Dispose(); File.Delete(f.Path); } catch { } var tid = f.Transfer; Ui.Post(() => Store.Shared.FailTransfer(tid)); }
-            incoming.Clear();
+            Files.LinkClosed();
             foreach (var (id, done) in pendingReq.ToArray()) if (pendingReq.TryRemove(id, out _)) Ui.Post(() => done(new Reply(false, null, tr("The phone disconnected."), false)));
             if (!wasUp) hubIndex++;
             hubRetryAt = Now + (wasUp ? 2 : 3);
@@ -109,6 +113,8 @@ sealed unsafe partial class App : IPhoneLink
         {
             // the phone controlling this PC: straight from the network thread (lowest delay)
             if (t == HubLink.Input) { if (Settings.Bool("allowControl", true)) PcInput.Handle(p); return; }
+            // files: on the network thread too, so a slow disk slows the phone down instead of queueing chunks in memory
+            if (t >= HubLink.FileBegin && t <= HubLink.FileResult) { if (hub == h) Files.Handle(h, t, p); return; }
             // agent requests answer on their own threads (a send can wait seconds for the terminal)
             if (t == AgentHub.Req)
             {
@@ -169,65 +175,6 @@ sealed unsafe partial class App : IPhoneLink
                     Ui.Post(() => done(r));
                     break;
                 }
-            case HubLink.FileBegin:
-                {
-                    if (Json(p) is not JsonObject o) break;
-                    int id = (int?)o["id"] ?? 0;
-                    var name = SafeName((string)o["name"] ?? "file");
-                    int req = (int?)o["req"] ?? 0;
-                    // unrequested files say what they are for: "clipimg" (a copied picture), "screenshot" (new on the phone)
-                    var kind = (string)o["kind"];
-                    bool temp = kind == "clipimg" || (req != 0 && wanted.TryGetValue(req, out var w) && !w.keep);
-                    var dir = temp ? Path.Combine(Path.GetTempPath(), "PhoneCast") : DownloadsDir;
-                    Directory.CreateDirectory(dir);
-                    var path = Unique(Path.Combine(dir, name));
-                    long size = (long?)o["size"] ?? -1;
-                    try
-                    {
-                        var f = new Incoming { Fs = File.Create(path), Path = path, Name = name, Kind = kind, Size = size, Req = req };
-                        incoming[id] = f;
-                        if (kind != "clipimg")
-                        {
-                            var tcs = new TaskCompletionSource<int>();
-                            Ui.Post(() => tcs.SetResult(Store.Shared.BeginTransfer(name, false, size)));
-                            tcs.Task.ContinueWith(x => f.Transfer = x.Result);
-                        }
-                    }
-                    catch (Exception e) { Log("link: file " + e.Message); }
-                    break;
-                }
-            case HubLink.FileData:
-                {
-                    if (p.Length < 4) break;
-                    int id = p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3];
-                    if (!incoming.TryGetValue(id, out var f)) break;
-                    f.Fs.Write(p, 4, p.Length - 4);
-                    f.Got += p.Length - 4;
-                    if (f.Size > 0 && f.Transfer != 0)
-                    {
-                        int pct = (int)(f.Got * 100 / f.Size);
-                        if (pct != f.LastPct) { f.LastPct = pct; int tid = f.Transfer; Ui.Post(() => Store.Shared.Progress(tid, pct / 100.0)); }
-                    }
-                    break;
-                }
-            case HubLink.FileEnd:
-            case HubLink.FileCancel:
-                {
-                    if (p.Length < 4) break;
-                    int id = p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3];
-                    if (!incoming.Remove(id, out var f)) break;
-                    f.Fs.Dispose();
-                    int tid = f.Transfer;
-                    if (t == HubLink.FileCancel)
-                    {
-                        try { File.Delete(f.Path); } catch { }
-                        Ui.Post(() => Store.Shared.FailTransfer(tid));
-                        if (f.Req != 0) wanted.TryRemove(f.Req, out _);
-                        break;
-                    }
-                    FileArrived(f);
-                    break;
-                }
             case HubLink.Event:
                 {
                     if (Json(p) is not JsonObject o) break;
@@ -273,25 +220,19 @@ sealed unsafe partial class App : IPhoneLink
         }
     }
 
-    void FileArrived(Incoming f)
+    void FileArrived(string path, string kind, int tid, Action<string> then)
     {
-        var path = f.Path;
-        int tid = f.Transfer;
         var phone = hub?.PhoneName ?? "phone";
-        Action<string> then = null;
-        if (f.Req != 0 && wanted.TryRemove(f.Req, out var w)) then = w.then;
-        Log($"link: received {path}");
         Ui.Post(() =>
         {
-            if (tid != 0) Store.Shared.FinishTransfer(tid, path);
             if (then != null) { then(path); return; }
-            if (f.Kind == "clipimg")
+            if (kind == "clipimg")
             {
                 try { using var img = Image.FromFile(path); ClipboardSync.FromPhone(img); Banners.Info(tr("Picture copied from {0}", phone), tr("Paste it anywhere (Ctrl+V).")); }
                 catch (Exception e) { Log("link: clip picture " + e.Message); }
-                try { File.Delete(path); } catch { }
+                Files.DeleteTemp(path);
             }
-            else if (f.Kind == "screenshot")
+            else if (kind == "screenshot")
             {
                 // a new screenshot on the phone: also on the clipboard, ready to paste
                 try { using var img = Image.FromFile(path); ClipboardSync.FromPhone(img, path); } catch (Exception e) { Log("link: screenshot clip " + e.Message); }
@@ -301,19 +242,11 @@ sealed unsafe partial class App : IPhoneLink
         });
     }
 
-    static string SafeName(string n)
+    void FileSent(string name, string dir, bool clip) => Ui.Post(() =>
     {
-        foreach (var c in Path.GetInvalidFileNameChars()) n = n.Replace(c, '_');
-        n = n.Trim().TrimStart('.');
-        return n == "" ? "file" : n;
-    }
-
-    static string Unique(string path)
-    {
-        if (!File.Exists(path)) return path;
-        var dir = Path.GetDirectoryName(path); var b = Path.GetFileNameWithoutExtension(path); var e = Path.GetExtension(path);
-        for (int i = 2; ; i++) { var p = Path.Combine(dir, $"{b} {i}{e}"); if (!File.Exists(p)) return p; }
-    }
+        if (clip) Banners.Info(tr("Picture copied to the phone"), tr("Paste it there."));
+        else Banners.Info(tr("Sent to the phone: {0}", name), string.IsNullOrEmpty(dir) ? tr("In the phone's Downloads/PhoneCast") : dir);
+    });
 
     // =====================================================================
     // IPhoneLink (any thread)
@@ -376,11 +309,11 @@ sealed unsafe partial class App : IPhoneLink
     public void FetchFile(string m, JsonObject p, bool keep, Action<string> then)
     {
         int req = Interlocked.Increment(ref nextReq);
-        wanted[req] = (then, keep);
+        Files.Want(req, keep, then);
         p["req"] = req;
         Request(m, p, r =>
         {
-            if (!r.Ok) { wanted.TryRemove(req, out _); Banners.Info(tr("Couldn't get it from the phone"), r.Permission ? tr("Allow this in the PhoneCast app on the phone.") : r.Error); }
+            if (!r.Ok) { Files.Unwant(req); Banners.Info(tr("Couldn't get it from the phone"), r.Permission ? tr("Allow this in the PhoneCast app on the phone.") : r.Error); }
         });
     }
 
@@ -391,69 +324,20 @@ sealed unsafe partial class App : IPhoneLink
 
     public void SendClipImage(Image img)
     {
-        var tmp = Path.Combine(Path.GetTempPath(), "phonecast-clip.png");
+        // its own temp folder, removed once sent
+        var tmp = Path.Combine(Files.NewTempDir(), "phonecast-clip.png");
         try { img.Save(tmp); } catch (Exception e) { Log("clip png: " + e.Message); return; }
-        SendFiles(new[] { tmp }, clip: true);
+        SendFiles(new[] { tmp }, clip: true, deleteAfter: true);
     }
 
     void IPhoneLink.SendFiles(string[] paths, string dir) => SendFiles(paths, dir);
 
     /// Files (folders zipped) to the phone's Downloads/PhoneCast or [dir]; [clip] = a picture for its clipboard.
-    void SendFiles(string[] paths, string dir = null, bool clip = false)
+    void SendFiles(string[] paths, string dir = null, bool clip = false, bool deleteAfter = false)
     {
         var h = hub;
-        if (h == null || !hubUp) { Banners.Info(tr("The phone isn't linked"), tr("Open PhoneCast on the phone; the link connects by itself.")); return; }
-        var ids = paths.Select(_ => Interlocked.Increment(ref nextFileId)).ToArray();
-        new Thread(() =>
-        {
-            for (int i = 0; i < paths.Length; i++)
-            {
-                var path = paths[i]; string tmpZip = null; int tid = 0;
-                try
-                {
-                    if (Directory.Exists(path))
-                    {
-                        tmpZip = Path.Combine(Path.GetTempPath(), Path.GetFileName(path.TrimEnd('\\')) + ".zip");
-                        File.Delete(tmpZip);
-                        System.IO.Compression.ZipFile.CreateFromDirectory(path, tmpZip, System.IO.Compression.CompressionLevel.Fastest, true);
-                        path = tmpZip;
-                    }
-                    var fi = new FileInfo(path);
-                    if (!clip)
-                    {
-                        var tcs = new TaskCompletionSource<int>();
-                        Ui.Post(() => tcs.SetResult(Store.Shared.BeginTransfer(fi.Name, true, fi.Length)));
-                        tid = tcs.Task.Wait(2000) ? tcs.Task.Result : 0;
-                    }
-                    var begin = new JsonObject { ["id"] = ids[i], ["name"] = fi.Name, ["size"] = fi.Length };
-                    if (clip) begin["clip"] = true;
-                    if (!string.IsNullOrEmpty(dir)) begin["dir"] = dir;
-                    h.SendJson(HubLink.FileBegin, begin);
-                    using var fs = fi.OpenRead();
-                    var buf = new byte[256 * 1024 + 4];
-                    buf[0] = (byte)(ids[i] >> 24); buf[1] = (byte)(ids[i] >> 16); buf[2] = (byte)(ids[i] >> 8); buf[3] = (byte)ids[i];
-                    int n, lastPct = -1; long sent = 0;
-                    while ((n = fs.Read(buf, 4, buf.Length - 4)) > 0)
-                    {
-                        h.Send(HubLink.FileData, buf.AsSpan(0, n + 4).ToArray());
-                        sent += n;
-                        int pct = fi.Length > 0 ? (int)(sent * 100 / fi.Length) : 100;
-                        if (tid != 0 && pct != lastPct) { lastPct = pct; int t2 = tid; Ui.Post(() => Store.Shared.Progress(t2, pct / 100.0)); }
-                    }
-                    h.Send(HubLink.FileEnd, buf.AsSpan(0, 4).ToArray());
-                    var name = fi.Name; int t3 = tid;
-                    if (!clip) Ui.Post(() => { Store.Shared.FinishTransfer(t3, paths[0]); Banners.Info(tr("Sent to the phone: {0}", name), string.IsNullOrEmpty(dir) ? tr("In the phone's Downloads/PhoneCast") : dir); });
-                    else Ui.Post(() => Banners.Info(tr("Picture copied to the phone"), tr("Paste it there.")));
-                }
-                catch (Exception e)
-                {
-                    Log("link: send " + e.Message);
-                    int t4 = tid;
-                    if (t4 != 0) Ui.Post(() => Store.Shared.FailTransfer(t4));
-                }
-                finally { if (tmpZip != null) try { File.Delete(tmpZip); } catch { } }
-            }
-        }) { IsBackground = true, Name = "hub-send" }.Start();
+        if (h == null || !hubUp) { Banners.Info(tr("The phone isn't linked"), tr("Open PhoneCast on the phone; the link connects by itself.")); if (deleteAfter) foreach (var x in paths) Files.DeleteTemp(x); return; }
+        Files.Send(h, paths, dir, clip, deleteAfter);
     }
 
     /// The mirror window: show it if connected, else ask the phone to share and connect when it does.

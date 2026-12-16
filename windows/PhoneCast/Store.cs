@@ -391,15 +391,24 @@ sealed class Store
         public int Id; public string Name, Path; public bool Outgoing; public long Size; public double Progress; public TState State; public DateTime When;
     }
     public readonly List<Transfer> Transfers = new();
-    int nextTransfer = 1;
+    static int nextTransfer;
+
+    /// A transfer id, right away and from any thread (the row itself is added on the UI thread by AddTransfer).
+    public static int NewTransferId() => Interlocked.Increment(ref nextTransfer);
 
     public int BeginTransfer(string name, bool outgoing, long size)
     {
-        var t = new Transfer { Id = nextTransfer++, Name = name, Outgoing = outgoing, Size = size, When = DateTime.Now };
+        int id = NewTransferId();
+        AddTransfer(id, name, outgoing, size);
+        return id;
+    }
+
+    public void AddTransfer(int id, string name, bool outgoing, long size)
+    {
+        var t = new Transfer { Id = id, Name = name, Outgoing = outgoing, Size = size, When = DateTime.Now };
         Transfers.Insert(0, t);
         if (Transfers.Count > 200) Transfers.RemoveAt(Transfers.Count - 1);
         Fire("transfers");
-        return t.Id;
     }
 
     public void Progress(int id, double f) { if (Transfers.Find(t => t.Id == id) is Transfer t) { t.Progress = f; Fire("transfers"); } }
@@ -419,4 +428,14 @@ sealed class Store
         t.Tick += (_, _) => { t.Stop(); t.Dispose(); a(); };
         t.Start();
     }
+}
+
+/// FileTransfer's view of the transfers list: ids at once (any thread), rows changed on the UI thread in call order.
+sealed class StoreTransfers : ITransferSink
+{
+    public int NewId() => Store.NewTransferId();
+    public void Add(int id, string name, bool outgoing, long size) => Ui.Post(() => Store.Shared.AddTransfer(id, name, outgoing, size));
+    public void Progress(int id, double fraction) => Ui.Post(() => Store.Shared.Progress(id, fraction));
+    public void Finish(int id, string path) => Ui.Post(() => Store.Shared.FinishTransfer(id, path));
+    public void Fail(int id) => Ui.Post(() => Store.Shared.FailTransfer(id));
 }

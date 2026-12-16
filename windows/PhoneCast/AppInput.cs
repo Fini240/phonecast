@@ -19,6 +19,8 @@ sealed unsafe partial class App
             case 0x2000: case 0x2001: // render targets / device reset: our textures are gone
                 videoTex = IntPtr.Zero; overlayTex = IntPtr.Zero; overlayBmp?.Dispose(); overlayBmp = null; overlayDirty = true; link?.Send(CT.Keyframe);
                 break;
+#if !LINUX
+            // the Win32 menu of the mirror window (Linux draws its own menu bar: AppMenu.cs)
             case Sdl.SYSWMEVENT:
                 {
                     byte* m = (byte*)Sdl.Ptr(ref e, 8);
@@ -29,6 +31,7 @@ sealed unsafe partial class App
                     }
                     break;
                 }
+#endif
             case Sdl.DROPFILE:
                 {
                     // files dropped on the window go to the phone
@@ -112,6 +115,9 @@ sealed unsafe partial class App
 
     void MouseButton(int button, bool down, int x, int y)
     {
+#if LINUX
+        if (mode != Mode.Game && MenuMouse(x, y, button, down, false)) return;
+#endif
         var name = ButtonName(button);
         if (name == null) return;
         switch (mode)
@@ -141,6 +147,9 @@ sealed unsafe partial class App
 
     void MouseMove(int x, int y, int xr, int yr)
     {
+#if LINUX
+        if (mode != Mode.Game && MenuMouse(x, y, 0, false, true)) return;
+#endif
         switch (mode)
         {
             case Mode.Normal: if (leftDown) Send(TouchA.Move, MouseId, Norm(x, y)); break;
@@ -198,6 +207,9 @@ sealed unsafe partial class App
 
     void KeyDown(int sc, bool repeat, ushort mods)
     {
+#if LINUX
+        if (MenuKey(sc)) return;
+#endif
         bool ctrl = (mods & Sdl.KMOD_CTRL) != 0 && (mods & Sdl.KMOD_ALT) == 0;
         bool shift = (mods & Sdl.KMOD_SHIFT) != 0;
         if (sc == 68) { if (!repeat) ToggleFullScreen(); return; } // F11

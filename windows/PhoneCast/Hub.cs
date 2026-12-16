@@ -10,12 +10,13 @@ namespace PhoneCast;
 /// The phone's "link" (HubService, TLS on port 27185), next to the mirror: notifications, clipboard,
 /// files, now playing, ring, links. Same packets as the Mac: [u8 type][u32 len][payload] both ways.
 /// Login: QR pairing (proofs bound to the phone's certificate) or the PIN; the certificate is pinned.
-sealed class HubLink
+sealed class HubLink : ITransferLink
 {
     public const int Port = 27185;
     public const byte Hello = 1, HelloOK = 2, HelloBad = 3, Ping = 4, Pong = 5, Status = 6, Nonce = 7,
         Notif = 10, NotifGone = 11, NotifAction = 12,
-        FileBegin = 20, FileData = 21, FileEnd = 22, FileCancel = 23,
+        FileBegin = FilePacket.Begin, FileData = FilePacket.Data, FileEnd = FilePacket.End, FileCancel = FilePacket.Cancel,
+        FileStop = FilePacket.Stop, FileResult = FilePacket.Result,
         Clip = 30, CastReady = 40, CastStopped = 41, CastRequest = 42,
         ScreenStart = 50, ScreenStop = 51, ScreenFormat = 52, ScreenConfig = 53, ScreenFrame = 54, ScreenKey = 55, ScreenDenied = 56,
         Input = 60, MacAction = 61,
@@ -35,6 +36,9 @@ sealed class HubLink
     public Action<string> OnClosed;
     public bool UsedQr { get; private set; }
     public string PhoneName { get; private set; } = "phone";
+    /// The phone answers files with FileStop/FileResult (it said "fileAck" in HELLO_OK).
+    public bool FileAck { get; private set; }
+    public bool IsClosed => closed;
 
     readonly int port;
     public HubLink(string host, int port = Port) { this.host = host; this.port = port; }
@@ -67,7 +71,7 @@ sealed class HubLink
             if (pt == Nonce) nonce = pp;
             tcp.ReceiveTimeout = 15000; // the phone pings back; we ping every second
 
-            var hello = new JsonObject { ["name"] = Environment.MachineName, ["os"] = "windows" };
+            var hello = new JsonObject { ["name"] = Environment.MachineName, ["os"] = "windows", ["fileAck"] = true };
             if (login.UseQr && nonce != null && login.PairKey != null)
             {
                 UsedQr = true;
@@ -91,6 +95,7 @@ sealed class HubLink
                 {
                     var o = JsonNode.Parse(Encoding.UTF8.GetString(p)) as JsonObject ?? new JsonObject();
                     PhoneName = (string)o["name"] ?? "phone";
+                    FileAck = o["fileAck"] is JsonValue fa && fa.TryGetValue<bool>(out var fab) && fab;
                     // the mirror key: also the internet relay's room and tunnel key (Relay.cs)
                     if (o["mirrorKey"] is JsonNode mk && (string)mk is string k && k != "" && k != Settings.Str("mirrorKey")) Settings.Set("mirrorKey", k);
                     if (UsedQr && o["proof"] is not null)

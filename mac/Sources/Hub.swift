@@ -11,6 +11,7 @@ enum HT {
     static let hubNonce: UInt8 = 7   // phone->mac, 16 bytes, first packet (QR pairing proofs)
     static let notif: UInt8 = 10, notifGone: UInt8 = 11, notifAction: UInt8 = 12
     static let fileBegin: UInt8 = 20, fileData: UInt8 = 21, fileEnd: UInt8 = 22, fileCancel: UInt8 = 23
+    static let fileStop: UInt8 = 24, fileResult: UInt8 = 25   // receiver -> sender, only with "fileAck" (Transfer.swift)
     static let clip: UInt8 = 30
     static let castReady: UInt8 = 40, castStopped: UInt8 = 41, castRequest: UInt8 = 42
     static let screenStart: UInt8 = 50, screenStop: UInt8 = 51, screenFormat: UInt8 = 52, screenConfig: UInt8 = 53
@@ -47,6 +48,8 @@ final class HubLink {
     private(set) var ready = false
     /// The phone's nonce (QR proofs are HMACs over it); nil from phones older than QR pairing.
     private(set) var nonce: Data?
+    /// The phone said "fileAck" in HELLO_OK: it understands FILE_STOP / FILE_RESULT (set before `onReady`).
+    private(set) var fileAck = false
     /// HELLO_OK check (the phone's QR proof); false closes the link.
     var verifyOK: ((Data) -> Bool)?
     private var helloSent = false
@@ -138,6 +141,7 @@ final class HubLink {
         if t == HT.hubNonce { if !helloSent, p.count == 16 { nonce = p; sayHello() }; return }
         if t == HT.helloOK {
             if let v = verifyOK, !v(p) { finish("the phone couldn't prove the QR pairing"); return }
+            fileAck = ((try? JSONSerialization.jsonObject(with: p)) as? [String: Any])?["fileAck"] as? Bool == true
             ready = true; onReady?()
         }
         if t == HT.helloBad {
@@ -194,8 +198,9 @@ final class Hub: NSObject, NSMenuDelegate {
     private var clipFromPhone = -1
     private var nextReq = 1
     private var pending: [Int: (Result<Any, HubError>) -> Void] = [:]
-    /// Files the Mac asked for (request id -> what to do once it's here).
-    private var wanted: [Int: (URL) -> Void] = [:]
+    /// Files the Mac asked for (request id -> what to do once it's here, or when it can't come).
+    private struct Fetch { let then: (URL) -> Void; let failed: (() -> Void)? }
+    private var wanted: [Int: Fetch] = [:]
     private var bag: Set<AnyCancellable> = []
 
     struct HubError: Error { let message: String; let permission: Bool }
@@ -206,6 +211,8 @@ final class Hub: NSObject, NSMenuDelegate {
     var onOpenMain: (() -> Void)?
 
     func start() {
+        // zips of folders an earlier run was sending when it quit or crashed
+        DispatchQueue.global(qos: .utility).async { TransferTemp.cleanStaleZips() }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = Self.menuGlyph(lit: false)
         statusItem.button?.imagePosition = .imageLeading
@@ -289,7 +296,7 @@ final class Hub: NSObject, NSMenuDelegate {
             DispatchQueue.main.async {
                 guard let self else { answer(nil); return }
                 let pinned = UserDefaults.standard.string(forKey: "phoneKey")
-                var o: [String: Any] = ["name": Pairing.name]
+                var o: [String: Any] = ["name": Pairing.name, "fileAck": true]   // FILE_STOP / FILE_RESULT understood
                 // an own relay (defaults relayURL): the phone learns it here, at home
                 if UserDefaults.standard.string(forKey: "relayURL") != nil { o["relay"] = Relay.base }
                 // QR proof, bound to the certificate this Mac sees (a relay through another phone fails)
@@ -386,10 +393,7 @@ final class Hub: NSObject, NSMenuDelegate {
                         ? "The phone's key doesn't match the paired one. Reinstalled PhoneCast on the phone? Settings → Forget phone key"
                         : "Looking for the phone…"
                 self.screen.stop()
-                self.incoming.values.forEach { $0.abort() }; self.incoming.removeAll()
-                self.incomingReq.values.forEach { self.store.failTransfer($0.1) }; self.incomingReq.removeAll()
-                let p = self.pending; self.pending.removeAll()
-                p.values.forEach { $0(.failure(HubError(message: "The phone disconnected.", permission: false))) }
+                self.dropTransfers()
                 Banners.shared.endCall()
                 if why == "qr not known" {
                     // the phone hasn't scanned this Mac's QR code: next try uses the PIN (with key check)
@@ -453,11 +457,15 @@ final class Hub: NSObject, NSMenuDelegate {
     /// The PIN or addresses changed.
     func reconnect() {
         link?.onClose = nil; link?.close("reconnecting"); link = nil
+        dropTransfers()   // onClose (which would do it) is unhooked above
         store.connected = false; candidateIndex = 0; connect()
     }
 
     private func tick() {
         guard let l = link, connected else { return }
+        // an incoming file that stalled (phone app killed mid-send, data lost): give it up, don't wait forever
+        let now = Date()
+        for (id, f) in incoming where f.isIdle(now: now) { failIncoming(id, .idle, l: l, stopSender: true) }
         if CACurrentMediaTime() - lastPong > (viaRelay ? 12 : 5) { l.close("the phone stopped answering"); return }
         // back on the same Wi-Fi as the phone: drop the relay for the direct way (at most every 5 min,
         // in case this Wi-Fi keeps devices apart and only the relay works)
@@ -502,24 +510,54 @@ final class Hub: NSObject, NSMenuDelegate {
         }
     }
 
-    /// Ask for a file (photo, file browser item); `then` runs with the downloaded file.
+    /// Ask for a file (photo, file browser item); `then` runs with the downloaded file, `failed` when it can't
+    /// come (phone said no, transfer failed or stalled, link lost, cancelFetch). Returns the request id.
     /// `quiet`: no Transfers row and no error banner (background prefetch, e.g. for dragging a photo out).
-    func fetchFile(_ m: String, _ p: [String: Any], keep: Bool, quiet: Bool = false,
-                   failed: (() -> Void)? = nil, then: @escaping (URL) -> Void) {
+    /// `into`: folder for the temp copy (the photo cache), instead of the system temp folder.
+    @discardableResult
+    func fetchFile(_ m: String, _ p: [String: Any], keep: Bool, quiet: Bool = false, into: URL? = nil,
+                   failed: (() -> Void)? = nil, then: @escaping (URL) -> Void) -> Int {
         let req = nextReq; nextReq += 1
-        wanted[req] = then
+        wanted[req] = Fetch(then: then, failed: failed)
         if !keep { tempReqs.insert(req) }
         if quiet { quietReqs.insert(req) }
+        if let into { fetchDirs[req] = into }
         var q = p; q["req"] = req
         request(m, q) { [weak self] r in
-            guard case .failure(let e) = r else { return }
-            self?.wanted[req] = nil; self?.tempReqs.remove(req); self?.quietReqs.remove(req)
+            guard case .failure(let e) = r, let self, self.wanted[req] != nil else { return }
             if !quiet { Banners.shared.info("Couldn't get it from the phone", e.message) }
-            failed?()
+            self.failFetch(req)
         }
+        return req
     }
     private var tempReqs = Set<Int>()
     private var quietReqs = Set<Int>()
+    private var fetchDirs: [Int: URL] = [:]
+    /// Fetches given up before their FILE_BEGIN arrived: stopped as soon as it does.
+    private var cancelledReqs = Set<Int>()
+
+    /// Don't want a requested file any more (a photo tile scrolled away): stop the phone sending it and drop
+    /// the partial file. `failed` runs for it.
+    func cancelFetch(_ req: Int) {
+        if let id = incomingReq.first(where: { $0.value.0 == req })?.key {
+            failIncoming(id, .cancelled, l: link, stopSender: true)
+        } else if wanted[req] != nil {
+            cancelledReqs.insert(req)
+            failFetch(req)
+        }
+    }
+
+    /// The requested file is arriving right now (FILE_BEGIN seen, not stalled).
+    func fetchInFlight(_ req: Int) -> Bool {
+        guard let id = incomingReq.first(where: { $0.value.0 == req })?.key, let f = incoming[id] else { return false }
+        return !f.isIdle()
+    }
+
+    private func failFetch(_ req: Int) {
+        guard req != 0 else { return }
+        tempReqs.remove(req); quietReqs.remove(req); fetchDirs[req] = nil
+        wanted.removeValue(forKey: req)?.failed?()
+    }
 
     // MARK: packets (on the link queue)
 
@@ -539,19 +577,24 @@ final class Hub: NSObject, NSMenuDelegate {
                 l.send(HT.agentResp, d)
             }
         case HT.fileData:
-            guard p.count >= 4 else { return }
-            let id = Int(p.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).bigEndian })
+            guard let id = FileWire.id(p) else { return }
             let body = p.dropFirst(4)
-            DispatchQueue.main.async { self.incoming[id]?.write(body) }
+            DispatchQueue.main.async {
+                // a late chunk from a link that's gone must not land in a new link's file with the same id
+                guard self.link === l, let f = self.incoming[Int(id)] else { return }
+                if !f.write(body) { self.failIncoming(Int(id), f.failure ?? .cancelled, l: l, stopSender: true) }
+            }
+        // answers to files the Mac sends; SendAcks is thread-safe and the send queue waits on it
+        case HT.fileStop:
+            if let id = FileWire.id(p) { acks.stop(id) }
+        case HT.fileResult:
+            if let r = FileWire.parseResult(p) { acks.deliver(r) }
         default:
             DispatchQueue.main.async { self.mainPacket(l, t, p) }
         }
     }
 
-    private func fileId(_ p: Data) -> Int? {
-        guard p.count >= 4 else { return nil }
-        return Int(p.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).bigEndian })
-    }
+    private func fileId(_ p: Data) -> Int? { FileWire.id(p).map { Int($0) } }
 
     private func mainPacket(_ l: HubLink, _ t: UInt8, _ p: Data) {
         guard link === l else { return }
@@ -605,42 +648,59 @@ final class Hub: NSObject, NSMenuDelegate {
                 let req = o["req"] as? Int ?? 0
                 // unrequested files say what they are for: "screenshot" (new on the phone), "clipimg" (a copied picture)
                 let kind = o["kind"] as? String
+                if req != 0, cancelledReqs.remove(req) != nil {
+                    // given up before it started: tell the phone to stop (an older phone sends it anyway; it's dropped)
+                    if l.fileAck {
+                        l.send(HT.fileStop, FileWire.idData(UInt32(truncatingIfNeeded: id)))
+                        l.send(HT.fileResult, FileWire.result(id: id, ok: false, got: 0, error: IncomingFile.Failure.cancelled.text))
+                    }
+                    return
+                }
+                if incoming[id] != nil { failIncoming(id, .cancelled, l: nil, stopSender: false) }   // id reused: old one is dead
                 let tid = quietReqs.remove(req) != nil ? 0 : store.beginTransfer(name: name, outgoing: false, size: size)
-                incoming[id] = IncomingFile(name: name, size: size, temp: tempReqs.contains(req) || kind == "clipimg") { [weak self] f in
+                let f = IncomingFile(name: name, size: size, temp: tempReqs.contains(req) || kind == "clipimg",
+                                     base: fetchDirs.removeValue(forKey: req)) { [weak self] f in
                     self?.store.progress(tid, f)
                 }
+                incoming[id] = f
                 incomingReq[id] = (req, tid)
                 if let kind { incomingKind[id] = kind }
+                if let why = f.failure { failIncoming(id, why, l: l, stopSender: true) }   // couldn't even create the file
             }
         case HT.fileEnd:
             guard let id = fileId(p) else { return }
+            guard let f = incoming[id] else { return }
+            let url: URL
+            switch f.finish() {
+            case .failure(let why): failIncoming(id, why, l: l, stopSender: false); return
+            case .success(let u): url = u
+            }
+            incoming[id] = nil
             let (req, tid) = incomingReq.removeValue(forKey: id) ?? (0, 0)
             let kind = incomingKind.removeValue(forKey: id)
-            if let f = incoming.removeValue(forKey: id), let url = f.finish() {
-                NSLog("hub: received file \(url.path)")
-                store.finishTransfer(tid, url: url)
-                tempReqs.remove(req)
-                if kind == nil, req != 0, let then = wanted.removeValue(forKey: req) { then(url) }
-                else if kind == "clipimg", let img = NSImage(contentsOf: url) {
-                    let pb = NSPasteboard.general
-                    pb.clearContents(); pb.writeObjects([img])
-                    clipFromPhone = pb.changeCount; clipCount = pb.changeCount
-                    Banners.shared.info(tr("Picture copied from %@", store.phoneName), "Paste it anywhere (⌘V)")
-                    try? FileManager.default.removeItem(at: url)
-                }
-                else if kind == "screenshot", let img = NSImage(contentsOf: url) {
-                    // a new screenshot on the phone: also on the Mac's clipboard, ready to paste
-                    let pb = NSPasteboard.general
-                    pb.clearContents(); pb.writeObjects([img, url as NSURL])
-                    clipFromPhone = pb.changeCount; clipCount = pb.changeCount
-                    Banners.shared.file(url, from: store.phoneName + " · screenshot, copied")
-                }
-                else { Banners.shared.file(url, from: store.phoneName) }
+            if l.fileAck { l.send(HT.fileResult, FileWire.result(id: id, ok: true, got: f.got)) }
+            NSLog("hub: received file \(url.path)")
+            store.finishTransfer(tid, url: url)
+            tempReqs.remove(req); fetchDirs[req] = nil
+            if kind == nil, req != 0, let then = wanted.removeValue(forKey: req)?.then { then(url) }
+            else if kind == "clipimg", let img = NSImage(contentsOf: url) {
+                let pb = NSPasteboard.general
+                pb.clearContents(); pb.writeObjects([img])
+                clipFromPhone = pb.changeCount; clipCount = pb.changeCount
+                Banners.shared.info(tr("Picture copied from %@", store.phoneName), "Paste it anywhere (⌘V)")
+                try? FileManager.default.removeItem(at: url)
             }
+            else if kind == "screenshot", let img = NSImage(contentsOf: url) {
+                // a new screenshot on the phone: also on the Mac's clipboard, ready to paste
+                let pb = NSPasteboard.general
+                pb.clearContents(); pb.writeObjects([img, url as NSURL])
+                clipFromPhone = pb.changeCount; clipCount = pb.changeCount
+                Banners.shared.file(url, from: store.phoneName + " · screenshot, copied")
+            }
+            else { Banners.shared.file(url, from: store.phoneName) }
         case HT.fileCancel:
-            guard let id = fileId(p) else { return }
-            incoming.removeValue(forKey: id)?.abort()
-            if let (_, tid) = incomingReq.removeValue(forKey: id) { store.failTransfer(tid) }
+            guard let id = fileId(p), incoming[id] != nil else { return }
+            failIncoming(id, .cancelled, l: nil, stopSender: false)   // the sender gave up: it needs no answer
         case HT.screenStart:
             let b = [UInt8](p)
             let long = b.count >= 2 ? Int(b[0]) << 8 | Int(b[1]) : 1920
@@ -727,6 +787,38 @@ final class Hub: NSObject, NSMenuDelegate {
     private var incomingKind: [Int: String] = [:]
     private var nextFileId: UInt32 = 1
     private let sendQueue = DispatchQueue(label: "phonecast.hub.files")
+    /// FILE_STOP / FILE_RESULT for files the Mac sends.
+    private let acks = SendAcks()
+
+    /// An incoming file failed on this side (or the sender cancelled): partial file gone, Transfers row failed,
+    /// whoever asked for it told. With a phone that understands it: FILE_STOP (if it may still be sending) and
+    /// FILE_RESULT ok=false. `l` nil = say nothing to the phone.
+    private func failIncoming(_ id: Int, _ why: IncomingFile.Failure, l: HubLink?, stopSender: Bool) {
+        let f = incoming.removeValue(forKey: id)
+        f?.abort(why)
+        let (req, tid) = incomingReq.removeValue(forKey: id) ?? (0, 0)
+        incomingKind[id] = nil
+        store.failTransfer(tid)
+        if let l, l.fileAck {
+            if stopSender { l.send(HT.fileStop, FileWire.idData(UInt32(truncatingIfNeeded: id))) }
+            l.send(HT.fileResult, FileWire.result(id: id, ok: false, got: f?.got ?? 0, error: why.text))
+        }
+        NSLog("hub: incoming file \(id) failed: \(why.text)")
+        if tid != 0, why != .cancelled, let f {
+            Banners.shared.info(tr("Couldn't receive %@", f.url.lastPathComponent), why.text)
+        }
+        failFetch(req)
+    }
+
+    /// The link is gone (or replaced): every transfer on it fails, nobody waits for an answer that can't come.
+    private func dropTransfers() {
+        for id in Array(incoming.keys) { failIncoming(id, .cancelled, l: nil, stopSender: false) }
+        for req in Array(wanted.keys) { failFetch(req) }   // asked for, FILE_BEGIN never came
+        cancelledReqs.removeAll()
+        acks.stopAll()
+        let p = pending; pending.removeAll()
+        p.values.forEach { $0(.failure(HubError(message: "The phone disconnected.", permission: false))) }
+    }
 
     @objc func chooseFiles(_ s: Any?) { choose(dir: nil) }
 
@@ -744,54 +836,97 @@ final class Hub: NSObject, NSMenuDelegate {
             Banners.shared.info("Phone not connected", "Open PhoneCast on the phone; it connects by itself."); return
         }
         sendQueue.async {
-            for original in urls {
-                var u = original
-                var tempZip: URL?
-                if u.hasDirectoryPath {
-                    // folders go as one zip (like Finder's "Compress")
-                    let z = FileManager.default.temporaryDirectory.appendingPathComponent(u.lastPathComponent + ".zip")
-                    try? FileManager.default.removeItem(at: z)
-                    let pr = Process()
-                    pr.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-                    pr.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", u.path, z.path]
-                    try? pr.run(); pr.waitUntilExit()
-                    guard pr.terminationStatus == 0 else { continue }
-                    u = z; tempZip = z
-                }
-                guard let fh = try? FileHandle(forReadingFrom: u) else { continue }
-                let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1
-                let (id, tid) = DispatchQueue.main.sync { () -> (UInt32, Int) in
-                    self.nextFileId += 1
-                    return (self.nextFileId, self.store.beginTransfer(name: u.lastPathComponent, outgoing: true, size: Int64(size)))
-                }
-                var idBE = id.bigEndian
-                let idData = Data(bytes: &idBE, count: 4)
-                var begin: [String: Any] = ["id": Int(id), "name": u.lastPathComponent, "size": size]
-                if let dir { begin["dir"] = dir }
-                if clip { begin["clip"] = true }
-                l.send(HT.fileBegin, try! JSONSerialization.data(withJSONObject: begin))
-                // at most 4 chunks (1 MB) queued. Start at 0 and signal 4 times: libdispatch traps when a
-                // semaphore is freed below its starting value, which happens while sends are still in flight.
-                let window = DispatchSemaphore(value: 0)
-                for _ in 0..<4 { window.signal() }
-                var sent = 0, lastPct = -1, ok = true
-                while true {
-                    guard let chunk = try? fh.read(upToCount: 256 * 1024), !chunk.isEmpty else { break }
-                    window.wait()
-                    if self.link !== l { ok = false; break }
-                    l.send(HT.fileData, idData + chunk) { window.signal() }
-                    sent += chunk.count
-                    let pct = size > 0 ? sent * 100 / size : -1
-                    if pct != lastPct { lastPct = pct
-                        let f = size > 0 ? Double(sent) / Double(size) : 0
-                        DispatchQueue.main.async { self.store.progress(tid, f) } }
-                }
-                try? fh.close()
-                if ok { l.send(HT.fileEnd, idData) } else { l.send(HT.fileCancel, idData) }
-                DispatchQueue.main.async { ok ? self.store.finishTransfer(tid, url: original) : self.store.failTransfer(tid) }
-                if let tempZip { DispatchQueue.global().asyncAfter(deadline: .now() + 5) { try? FileManager.default.removeItem(at: tempZip) } }
-            }
+            for original in urls { self.sendOne(original, over: l, dir: dir, clip: clip) }
             DispatchQueue.main.async { done?() }
+        }
+    }
+
+    /// One file (a folder goes as one zip) on the send queue. Success only when every byte went out, and,
+    /// with a phone that answers (fileAck), when the phone confirmed it has them all.
+    private func sendOne(_ original: URL, over l: HubLink, dir: String?, clip: Bool) {
+        var u = original
+        var zipDir: URL?
+        defer { if let zipDir { try? FileManager.default.removeItem(at: zipDir) } }   // never left behind, sent or not
+        if original.hasDirectoryPath {
+            // folders go as one zip (like Finder's "Compress"), in a folder of their own: two folders with the same
+            // name sent at once must not share (or delete) each other's zip
+            zipDir = try? TransferTemp.zipFolder()
+            guard let zd = zipDir, let z = TransferTemp.zip(original, into: zd) else {
+                failSendEarly(original.lastPathComponent + ".zip", "Couldn't zip the folder."); return
+            }
+            u = z
+        }
+        let size = Int64((try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1)
+        guard let fh = try? FileHandle(forReadingFrom: u) else { failSendEarly(u.lastPathComponent, "Couldn't open the file."); return }
+        defer { try? fh.close() }
+        let (id, tid) = DispatchQueue.main.sync { () -> (UInt32, Int) in
+            self.nextFileId += 1
+            return (self.nextFileId, self.store.beginTransfer(name: u.lastPathComponent, outgoing: true, size: size))
+        }
+        acks.register(id)
+        defer { acks.remove(id) }
+        let idData = FileWire.idData(id)
+        var begin: [String: Any] = ["id": Int(id), "name": u.lastPathComponent, "size": size]
+        if let dir { begin["dir"] = dir }
+        if clip { begin["clip"] = true }
+        l.send(HT.fileBegin, try! JSONSerialization.data(withJSONObject: begin))
+        // at most 4 chunks (1 MB) queued. Start at 0 and signal 4 times: libdispatch traps when a
+        // semaphore is freed below its starting value, which happens while sends are still in flight.
+        let window = DispatchSemaphore(value: 0)
+        for _ in 0..<4 { window.signal() }
+        var sent: Int64 = 0, lastPct = -1
+        let outcome = FileStreamer.stream(size: size, read: { try fh.read(upToCount: $0) }) { chunk in
+            window.wait()
+            // the link changed or the phone said FILE_STOP: give the slot back and stop
+            if self.link !== l || self.acks.isStopped(id) { window.signal(); return false }
+            l.send(HT.fileData, idData + chunk) { window.signal() }
+            sent += Int64(chunk.count)
+            let pct = size > 0 ? Int(sent * 100 / size) : -1
+            if pct != lastPct { lastPct = pct
+                let f = size > 0 ? Double(sent) / Double(size) : 0
+                DispatchQueue.main.async { self.store.progress(tid, f) } }
+            return true
+        }
+        var ok = outcome.ok
+        var why: String?
+        switch outcome {
+        case .complete:
+            l.send(HT.fileEnd, idData)
+            if l.fileAck {
+                // "sent" only once the phone says it has the whole file (a full disk there is a failure here too)
+                switch acks.wait(id, timeout: 60) {
+                case .result(let r):
+                    ok = r.ok && (r.got < 0 || r.got == sent)
+                    if !ok { why = r.error ?? tr("The phone got %lld of %lld bytes.", r.got, sent) }
+                case .stopped:   // FILE_STOP (its FILE_RESULT with the reason may be right behind) or the link is gone
+                    ok = false
+                    if self.link === l { why = acks.resultAfterStop(id, grace: 2)?.error ?? tr("Stopped by the phone.") }
+                case .timedOut: ok = false; why = tr("The phone didn't confirm it got the file.")
+                }
+            }
+        case .readError(let e, _): why = tr("Couldn't read the file: %@", e)
+        case .sizeMismatch: why = tr("The file changed while it was being sent.")
+        case .stopped:
+            if self.link === l {
+                why = (l.fileAck ? acks.resultAfterStop(id, grace: 2)?.error : nil) ?? tr("Stopped by the phone.")
+            }
+        }
+        if !outcome.ok { l.send(HT.fileCancel, idData) }   // nothing more is coming: the phone drops the partial file
+        NSLog("hub: sent \(u.lastPathComponent): \(outcome)\(ok ? "" : " -> failed")")
+        DispatchQueue.main.async {
+            if ok { self.store.finishTransfer(tid, url: original) } else {
+                self.store.failTransfer(tid)
+                if let why { Banners.shared.info(tr("Couldn't send %@", u.lastPathComponent), why) }
+            }
+        }
+    }
+
+    /// Failed before a byte went out (zip or open failed): still a failed row, not silence.
+    private func failSendEarly(_ name: String, _ why: String) {
+        DispatchQueue.main.async {
+            let tid = self.store.beginTransfer(name: name, outgoing: true, size: -1)
+            self.store.failTransfer(tid)
+            Banners.shared.info(tr("Couldn't send %@", name), tr(why))
         }
     }
 
@@ -989,50 +1124,6 @@ final class Hub: NSObject, NSMenuDelegate {
             catch { NSLog("login item: \(error)") }
         }
     }
-}
-
-/// A file arriving from the phone: straight into ~/Downloads (like AirDrop), or a temp folder when the Mac asked
-/// for it only to look at it (Quick Look / open).
-final class IncomingFile {
-    private var fh: FileHandle?
-    private let url: URL
-    private let size: Int64
-    private var got: Int64 = 0
-    private var lastPct = -1
-    private let progress: (Double) -> Void
-
-    init(name: String, size: Int64, temp: Bool, progress: @escaping (Double) -> Void) {
-        self.size = size; self.progress = progress
-        let dir = temp
-            ? FileManager.default.temporaryDirectory.appendingPathComponent("PhoneCast-\(UUID().uuidString.prefix(8))")
-            : FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let safe = name.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
-        var u = dir.appendingPathComponent(safe.isEmpty ? "file" : safe)
-        let base = u.deletingPathExtension().lastPathComponent, ext = u.pathExtension
-        var n = 2
-        while FileManager.default.fileExists(atPath: u.path) {
-            u = dir.appendingPathComponent(ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)"); n += 1
-        }
-        url = u
-        FileManager.default.createFile(atPath: u.path, contents: nil)
-        fh = try? FileHandle(forWritingTo: u)
-    }
-
-    func write(_ d: Data) {
-        try? fh?.write(contentsOf: d)
-        got += Int64(d.count)
-        let pct = size > 0 ? Int(got * 100 / size) : -1
-        if pct != lastPct { lastPct = pct; progress(size > 0 ? Double(got) / Double(size) : 0) }
-    }
-
-    func finish() -> URL? {
-        try? fh?.close(); fh = nil
-        // bounce the Downloads stack in the Dock, the way AirDrop and Safari do
-        DistributedNotificationCenter.default().post(name: .init("com.apple.DownloadFileFinished"), object: url.path)
-        return url
-    }
-    func abort() { try? fh?.close(); fh = nil; try? FileManager.default.removeItem(at: url) }
 }
 
 /// This Mac's health: battery, CPU, memory, thermal state.
