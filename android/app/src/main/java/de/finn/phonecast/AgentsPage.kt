@@ -113,12 +113,15 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
 
     // ================================================================= list
 
+    private val hostLabel = u.label("", 14f, secondary = true).apply { setPadding(dp(20), 0, dp(16), dp(4)) }
     private val banner = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
     private val planBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+    private val usage = u.details("Usage left", planBox).apply { setPadding(dp(20), 0, dp(20), 0) }
     private var planSig = ""
     private val chips = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
     private val rows = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(24)) }
     private val rowCache = HashMap<String, Pair<String, View>>()
+    private lateinit var newChatButton: View
     private lateinit var searchBox: EditText
 
     private fun buildList() {
@@ -127,7 +130,8 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
             setPadding(dp(20), dp(20), dp(16), dp(4))
             addView(u.label("Agents", 30f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
             addView(iconButton(R.drawable.ic_more, tr("Settings")) { settingsMenu(it) })
-            addView(iconButton(R.drawable.ic_add, tr("New chat"), filled = true) { newChat() })
+            newChatButton = iconButton(R.drawable.ic_add, tr("New chat"), filled = true) { newChat() }
+            addView(newChatButton)
         }
         searchBox = EditText(a).apply {
             hint = tr("Search chats and folders"); textSize = 15f; setSingleLine(); imeOptions = EditorInfo.IME_ACTION_SEARCH
@@ -143,6 +147,7 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
             })
         }
         listPane.addView(head)
+        listPane.addView(hostLabel)
         listPane.addView(searchBox, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(8), dp(16), dp(4)) })
         listPane.addView(HorizontalScrollView(a).apply {
             isHorizontalScrollBarEnabled = false
@@ -151,7 +156,7 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
         listPane.addView(ScrollView(a).apply {
             addView(LinearLayout(a).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(planBox); addView(banner); addView(rows)
+                addView(banner); addView(usage); addView(rows)
             })
         }, LinearLayout.LayoutParams(-1, 0, 1f))
     }
@@ -173,6 +178,7 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 setTextColor(if (on) u.onTonal else if (warn) u.orange else u.text2)
                 background = RippleDrawable(ColorStateList.valueOf(0x22000000), pill(if (on) u.tonalBg else Color.TRANSPARENT, 18, if (on) 0 else u.divider), null)
+                minimumHeight = dp(48); isSelected = on
                 setPadding(dp(14), dp(7), dp(14), dp(7))
                 setOnClickListener { filter = id; prefs.edit().putString("filter", id).apply(); refreshList() }
             }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
@@ -181,12 +187,17 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
 
     private fun refreshList() {
         val all = Agents.sessions
+        hostLabel.text = Agents.hostName
+        u.gone(hostLabel, !Agents.connected)
+        u.gone(newChatButton, !Agents.connected)
+        u.gone(searchBox, all.isEmpty())
+        u.gone(chips, all.isEmpty())
         refreshChips(all)
         renderPlan()
         banner.removeAllViews()
         when {
-            !Agents.connected -> banner.addView(note(tr("Agents live on your Mac"),
-                tr("Open PhoneCast on the Mac. Your Claude Code and Codex chats show up here; you can reply, stop them and answer their questions.")))
+            !Agents.connected -> banner.addView(note(tr("Connect an agent host"),
+                tr("Open PhoneCast on your Mac or Linux PC to see your chats.")))
             !Agents.integrationInstalled -> banner.addView(note(tr("Turn on terminal control"),
                 tr("On the Mac: PhoneCast → Agents → Terminal integration. Then claude/codex started in a terminal can be answered from here. Chats are visible either way.")))
         }
@@ -251,15 +262,15 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
     /** "Usage left" card: each agent's plan windows as bars (used) with what's left and when it resets. */
     private fun renderPlan() {
         val p = Agents.plan
-        val sig = p.toString() + (System.currentTimeMillis() / 60000)
+        val sig = Agents.connected.toString() + p.toString() + (System.currentTimeMillis() / 60000)
         if (sig == planSig) return
         planSig = sig
         planBox.removeAllViews()
-        if (!Agents.connected || p.length() == 0) return
+        u.gone(usage, !Agents.connected || p.length() == 0)
+        if (usage.visibility == View.GONE) return
         val card = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(12), dp(16), dp(10)); background = pill(u.surface, 20)
         }
-        card.addView(u.label(tr("Usage left"), 13f, bold = true, secondary = true).apply { setPadding(0, 0, 0, dp(4)) })
         val now = System.currentTimeMillis() / 1000.0
         val tf = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
         // Claude: one block per account (the Mac groups chats by their account's weekly reset), labelled with
@@ -310,7 +321,7 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
         }
         if (p.optJSONArray("claude") == null && !Agents.tap)
             card.addView(u.label(tr("Claude's limits appear after turning on “Cost & plan limits” (⋯ above)."), 12f, secondary = true).apply { setPadding(0, dp(4), 0, 0) })
-        planBox.addView(card, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(6), dp(16), dp(4)) })
+        planBox.addView(card, LinearLayout.LayoutParams(-1, -2))
     }
 
     private fun rowSig(s: JSONObject) = listOf("title", "status", "stage", "last", "updatedAt", "managed", "attached", "model").joinToString("|") { s.optString(it) } + s.has("ask")
@@ -894,7 +905,7 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
         Agents.request("key", JSONObject().put("sid", open).put("key", k)) { _, e -> if (e != null) toast(e) else if (termMode) renderMessages(force = true) }
     }
 
-    private fun newChat(folder: String? = null, agent: String? = null) {
+    fun newChat(folder: String? = null, agent: String? = null) {
         val theme = if (u.dark) android.R.style.Theme_DeviceDefault_Dialog_Alert else android.R.style.Theme_DeviceDefault_Light_Dialog_Alert
         val c = android.view.ContextThemeWrapper(a, theme)
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), 0) }
@@ -963,7 +974,7 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
             }
             fillModels()
         }
-        val dlg = AlertDialog.Builder(a, theme).setTitle(tr("New chat on the Mac")).setView(ScrollView(c).apply { addView(box) })
+        val dlg = AlertDialog.Builder(a, theme).setTitle(tr("New chat on {0}", Agents.hostName)).setView(ScrollView(c).apply { addView(box) })
             .setNegativeButton(tr("Cancel"), null).setPositiveButton(tr("Start"), null).create()
         dlg.setOnShowListener {
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { b ->

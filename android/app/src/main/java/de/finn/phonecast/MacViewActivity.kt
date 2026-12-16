@@ -388,6 +388,7 @@ class MacViewActivity : Activity(), SurfaceHolder.Callback {
     }
 
     private fun toolbar(): View {
+        val target = (48 * resources.displayMetrics.density).toInt()
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(12, 6, 12, 6)
@@ -395,11 +396,13 @@ class MacViewActivity : Activity(), SurfaceHolder.Callback {
         }
         fun b(label: String, onTap: (TextView) -> Unit) = TextView(this).apply {
             text = label; setTextColor(Color.WHITE); textSize = 15f
-            setPadding(22, 12, 22, 12); alpha = 0.85f
+            minimumWidth = target; minimumHeight = target; gravity = Gravity.CENTER
+            setPadding(12, 0, 12, 0); alpha = 0.9f
             setOnClickListener { onTap(this) }
             row.addView(this)
         }
-        b("⌨") { showKeyboard() }
+        b("✕") { finish() }.contentDescription = tr("Close remote control")
+        b("⌨") { showKeyboard() }.contentDescription = tr("Keyboard")
         b("esc") { sendKey(53) }
         b("tab") { sendKey(48) }
         b("←") { sendKey(123) }; b("→") { sendKey(124) }; b("↑") { sendKey(126) }; b("↓") { sendKey(125) }
@@ -413,7 +416,6 @@ class MacViewActivity : Activity(), SurfaceHolder.Callback {
                 v.setBackgroundColor(if (mods and bit != 0) Color.argb(120, 80, 140, 255) else Color.TRANSPARENT)
             }.also { it.alpha = 0.55f }
         }
-        b("✕") { finish() }
         return HorizontalScrollView(this).apply { addView(row); isHorizontalScrollBarEnabled = false }
             .also { (it.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin = 8 }
     }

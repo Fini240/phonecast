@@ -204,7 +204,7 @@ object Agents {
     // ---- helpers for the UI ----
 
     fun needsYou(s: JSONObject) = s.optString("status") == "needs_input" || s.has("ask")
-    fun isActive(s: JSONObject) = s.optBoolean("live") || s.optString("status") == "working"
+    fun isActive(s: JSONObject) = s.optString("status") == "working" && !needsYou(s)
     fun children(sid: String) = sessions.filter { it.optString("parent") == sid }
     fun canSend(s: JSONObject) = !s.optBoolean("sub") && (s.optBoolean("managed") || s.optBoolean("canResume"))
 

@@ -37,7 +37,7 @@ import java.net.NetworkInterface
 
 /**
  * The phone app: a bottom bar with Home (link + quick actions), Mac (control it, media keys),
- * PC (Hermes dashboard: wake, sleep, boot, lights…; Moonlight), Cast (share this phone's screen) and Settings.
+ * PC (remote and optional dashboard), Agents and Settings.
  */
 class MainActivity : Activity() {
 
@@ -54,8 +54,10 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         dashWeb = DashWeb(this)
-        pcSub = getSharedPreferences("ui", MODE_PRIVATE).getString("pcsub2", "windows")!!
-        current = savedInstanceState?.getString("tab") ?: getSharedPreferences("ui", MODE_PRIVATE).getString("tab", "home")!!
+        pcSub = savedInstanceState?.getString("pcSub") ?: "windows"
+        filesTo = savedInstanceState?.getString("filesTo")
+        filesName = savedInstanceState?.getString("filesName")
+        current = savedInstanceState?.getString("tab") ?: "home"
         buildUi()
         HubService.start(this)
         resumeIfAsked(intent)
@@ -73,7 +75,13 @@ class MainActivity : Activity() {
         if (sid.isNotEmpty()) agents?.openChat(sid)
     }
 
-    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putString("tab", current) }
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putString("tab", current)
+        out.putString("pcSub", pcSub)
+        out.putString("filesTo", filesTo)
+        out.putString("filesName", filesName)
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -91,6 +99,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume(); LauncherIcon.appVisible = true
+        agents?.visible(current == "agents")
         // a new version: the pop-up (once per version) as soon as the check has an answer
         // (not on top of the first-open tour)
         val prompt = { if (tour?.running != true && Tour.seen(this)) UpdatePrompt.maybeShow(this, u) }
@@ -156,13 +165,13 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 isClickable = true
                 setOnClickListener { show(id) }
-                contentDescription = name
+                contentDescription = tr(name)
                 // Material 3 navigation: the selected icon sits in a pill
                 addView(FrameLayout(this@MainActivity).apply {
                     addView(ImageView(this@MainActivity).apply { setImageResource(icon) },
                         FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
                 }, LinearLayout.LayoutParams(dp(60), dp(32)))
-                addView(TextView(this@MainActivity).apply { text = tr(name); textSize = 12f; gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) })
+                addView(TextView(this@MainActivity).apply { text = if (id == "settings" && !rail) settingsTabLabel() else tr(name); textSize = 12f; maxLines = 1; setAutoSizeTextTypeUniformWithConfiguration(10, 12, 1, TypedValue.COMPLEX_UNIT_SP); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) })
             }
             tabViews[id] = tab
             if (rail) bar.addView(tab, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
@@ -206,13 +215,17 @@ class MainActivity : Activity() {
     private var tour: Tour? = null
 
     private fun show(target: String) {
-        val id = if (target in pages) target else "home"   // e.g. the old Cast tab
+        val id = if (target in pages) target else "home"
+        if (id == "pc" && current != id && pcSub in listOf("windows", "control")) {
+            showPc(if (Dashboard.base.isNotEmpty() && HubService.instance?.has("windows") != true) "control" else "windows")
+        }
         current = id
-        getSharedPreferences("ui", MODE_PRIVATE).edit().putString("tab", id).apply()
+        if (target == "home") (pages[id] as? ScrollView)?.scrollTo(0, 0)
         pages.forEach { (k, v) -> v.visibility = if (k == id) View.VISIBLE else View.GONE }
         agents?.visible(id == "agents")
         tabViews.forEach { (k, t) ->
             val on = k == id
+            t.isSelected = on
             val pill = t.getChildAt(0) as FrameLayout
             pill.background = if (on) GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(u.tonalBg) } else null
             (pill.getChildAt(0) as ImageView).setColorFilter(if (on) u.onTonal else u.text2)
@@ -232,93 +245,78 @@ class MainActivity : Activity() {
         // one card per linked computer (a Mac and a PC can both be linked), or one "nothing connected" card
         val computersBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val noneStatus = u.Status()
-        val noneCard = u.card(noneStatus.view)
-        var computersSig = "-"
-        val cardStatus = HashMap<String, Ui.Status>()
-
-        // setup checklist: only shown while something is missing
-        val setupRows = u.Rows()
-        val setupFix = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val setupCard = u.card(u.title("Finish setting up"), setupRows.view, setupFix)
-        var setupSig = ""
+        val pair = u.primary("Pair a computer") { scanComputer() }
+        val noneCard = u.card(noneStatus.view, pair,
+            u.quiet("Connection settings") { show("settings"); (pages["settings"] as? ScrollView)?.scrollTo(0, 0) })
+        val gettingStarted = u.card(u.title("Before you connect"),
+            u.label("Install PhoneCast on your computer. The QR code is in Settings on the computer.", 15f, secondary = true),
+            u.tonal("Get the desktop app") {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Fini240/phonecast#get-started")))
+            })
+        var computersSig: String? = null
+        val cardStatus = HashMap<Pair<String, String>, Ui.Status>()
+        val network = u.card(u.title("Network status"), devices.view)
+        val agentSummary = u.label("", 15f, secondary = true)
+        val agentCard = u.card(u.title("Agents"), agentSummary,
+            u.grid(2, "Open chats" to { show("agents") },
+                "New chat" to { show("agents"); agents?.newChat() }))
+        val sharingCard = u.card(castStatus.view, castBtn)
+        val pcLink = u.tonal("Open PC dashboard") { show("pc"); if (pcSub != "control") showPc("control") }
 
         updaters += {
             val hub = HubService.instance
             val comps = hub?.computers ?: emptyList()
-            val sharing = CaptureService.instance != null
+            val paired = comps.isNotEmpty() || Auth.pairs(this).isNotEmpty()
             val csig = comps.joinToString("|") { it.second + ":" + it.first }
             if (csig != computersSig) {
                 computersSig = csig
                 computersBox.removeAllViews(); cardStatus.clear()
                 if (comps.isEmpty()) computersBox.addView(noneCard)
-                for ((_, os) in comps.distinctBy { it.second }) {
+                for ((name, os) in comps) {
                     val st = u.Status()
-                    cardStatus[os] = st
-                    val pc = os == "windows"
-                    computersBox.addView(if (os == "quest") u.card(st.view, u.grid(2,
-                        "Send files" to { pickFiles(os) },
-                        "Clipboard" to { sendClipboard(os) },
-                    )) else u.card(st.view, u.grid(3,
-                        (if (pc) "PC screen" else "Mac screen") to { openControl(os) },
-                        "Send files" to { pickFiles(os) },
-                        "Clipboard" to { sendClipboard(os) },
-                    )))
+                    cardStatus[name to os] = st
+                    val actions = mutableListOf(
+                        Triple(R.drawable.ic_action_files, "Send files") { pickFiles(os, name) },
+                        Triple(R.drawable.ic_action_clipboard, "Send clipboard") { sendClipboard(os, name) },
+                    )
+                    if (os != "quest" && hub?.nameOf(os) == name) {
+                        actions += Triple(R.drawable.ic_action_remote, if (os == "windows") "View PC" else "View Mac") { openControl(os) }
+                        actions += Triple(R.drawable.ic_action_trackpad, "Trackpad") { openControl(os, trackpad = true) }
+                    }
+                    computersBox.addView(u.card(st.view, u.actions(*actions.toTypedArray())))
                 }
                 (transfer.parent as? ViewGroup)?.removeView(transfer)
                 computersBox.addView(transfer)
             }
             when {
                 hub == null -> noneStatus.set(u.grey, "Starting…", "")
-                comps.isEmpty() -> noneStatus.set(u.grey, "No computer connected",
-                    "Open PhoneCast on the Mac or PC. Same Wi-Fi or any network; pair once in Settings.")
+                !paired -> noneStatus.set(u.grey, "Connect a computer", "Open PhoneCast on your Mac or PC and scan its QR code.")
+                comps.isEmpty() -> noneStatus.set(u.grey, "No computer connected", "Open PhoneCast on a paired computer to reconnect.")
             }
-            for ((os, st) in cardStatus) {
-                val s = hub?.statusOf(os)
-                st.set(u.green, hub?.nameOf(os) ?: when (os) { "windows" -> "PC"; "quest" -> "Quest"; else -> "Mac" }, listOfNotNull(
+            pair.text = tr(if (paired) "Pair another computer" else "Scan a computer's QR code")
+            u.gone(pair, hub == null)
+            u.gone(gettingStarted, hub == null || paired)
+            u.gone(sharingCard, !paired && CaptureService.instance == null)
+            u.gone(pcLink, Dashboard.base.isBlank())
+            u.gone(agentCard, !Agents.connected)
+            if (Agents.connected) {
+                val chats = Agents.sessions.filterNot { it.optBoolean("sub") }
+                agentSummary.text = tr("Running: {0} · Needs input: {1}", chats.count(Agents::isActive), chats.count(Agents::needsYou))
+            }
+            for ((device, st) in cardStatus) {
+                val (name, os) = device
+                val s = hub?.statusOf(os, name)
+                st.set(u.green, name, listOfNotNull(
                     s?.optInt("rtt", -1)?.takeIf { it >= 0 }?.let { tr("Connected · {0} ms", it) } ?: tr("Connected"),
                     s?.optInt("battery", -1)?.takeIf { it >= 0 }?.let { "$it %" + if (s.optBoolean("charging")) " ⚡" else "" },
                 ).joinToString(" · "))
             }
-            if (hub?.has("windows") == true) getSharedPreferences("ui", MODE_PRIVATE).edit().putBoolean("seenWindows", true).apply()
+
             transfer.text = hub?.transfer ?: ""
             u.gone(transfer, hub?.transfer == null)
-            devices.set(deviceRows(), "Shown once a computer is connected.")
-
-            // setup checklist
-            val p = hub?.let { try { it.features.perms() } catch (_: Exception) { null } }
-            val steps = listOf(
-                // straight to the scanner: the computer's setup assistant shows the code
-                Triple("Pair a computer", Auth.pairs(this).isNotEmpty() || hub?.connected == true) { Pairing.scan(this) { ok, msg -> toast(msg); if (ok) tick() } },
-                Triple("Mouse & keyboard", InputService.instance != null) { openAccessibility() },
-                Triple("Notifications", NotifListener.instance != null) { openNotificationAccess() },
-                Triple("Messages, calls, photos", p?.let { q -> listOf("sms", "calls", "contacts", "photos").all { q.optBoolean(it) } } ?: true) { requestFeatures() },
-            )
-            val missing = steps.filter { !it.second }
-            u.gone(setupCard, missing.isEmpty())
-            // Order of work: until a computer is paired, setting up comes first and is the one main button;
-            // "Cast this phone" waits as a secondary button (it can't reach anything yet).
-            val unpaired = !steps[0].second
-            u.emphasize(castBtn, !unpaired || sharing)
-            val col = setupCard.parent as? ViewGroup
-            val statusCard: View = computersBox
-            if (col != null && statusCard != null && statusCard.parent === col) {
-                val want = if (unpaired) col.indexOfChild(statusCard) else col.indexOfChild(statusCard) + 1
-                val have = col.indexOfChild(setupCard)
-                if (unpaired && have > col.indexOfChild(statusCard) || !unpaired && have < col.indexOfChild(statusCard)) {
-                    col.removeView(setupCard); col.addView(setupCard, if (unpaired) want else want - 1)
-                }
-            }
-            setupRows.set(steps.map { (n, ok, _) -> Ui.Row(n, if (ok) "done" else "Set up ›", if (ok) u.green else u.orange) })
-            // each open step is a shortcut straight to where it's fixed
-            steps.forEachIndexed { i, (_, ok, fix) ->
-                setupRows.view.getChildAt(i)?.apply { if (ok) { setOnClickListener(null); isClickable = false } else setOnClickListener { fix() } }
-            }
-            val sig = missing.joinToString { it.first }
-            if (sig != setupSig) {
-                setupSig = sig
-                setupFix.removeAllViews()
-                missing.firstOrNull()?.let { (n, _, f) -> setupFix.addView(u.primary(tr("Set up: {0}", tr(n)), f)) }
-            }
+            val others = deviceRows()
+            u.gone(network, others.isEmpty())
+            devices.set(others)
         }
         val updateText = u.label("", 14f, secondary = true)
         lateinit var updateBtn: Button
@@ -337,20 +335,19 @@ class MainActivity : Activity() {
                 updateBtn.alpha = if (Updates.installing == null) 1f else 0.5f
             }
         }
-        // wide (Fold open): what you do first on the left, sharing and the other machines on the right
+        // Keep both screen directions on the left and secondary actions on the right.
         return u.page2("PhoneCast",
-            left = listOf(updateCard, setupCard, computersBox),
-            right = listOf(u.card(castStatus.view, castBtn), u.card(u.title("Devices"), devices.view)))
+            left = listOf(computersBox, sharingCard),
+            right = listOf(gettingStarted, agentCard, pcLink, network, updateCard))
+    }
+
+    private fun scanComputer() {
+        Pairing.scan(this) { ok, msg -> toast(msg); if (ok) tick() }
     }
 
     private fun deviceRows(): List<Ui.Row> {
         val hub = HubService.instance ?: return emptyList()
         val out = ArrayList<Ui.Row>()
-        for ((name, os) in hub.computers) {
-            val st = hub.statusOf(os)
-            val bat = st?.optInt("battery", -1) ?: -1
-            out += Ui.Row(name, if (bat >= 0) "$bat %" + (if (st!!.optBoolean("charging")) " ⚡" else "") else "connected", u.green)
-        }
         val names = hub.computers.map { it.first }.toSet()
         val devs = (hub.macStatus ?: hub.statusOf("windows"))?.optJSONArray("devices")
         if (devs != null) for (i in 0 until devs.length()) {
@@ -398,7 +395,7 @@ class MainActivity : Activity() {
                     la.optLong("until", 0).takeIf { it > 0 }?.let {
                         tr("Until {0}", android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(it * 1000)))
                     } ?: tr("Until you turn it off"))
-                else -> lidStatus.set(u.grey, if (pc) "Sleeps as usual" else "Sleeps when the lid closes", "Normal")
+                else -> lidStatus.set(u.grey, if (pc) "Sleeps as usual" else "Sleeps when the lid closes", "")
             }
             val note = la?.optString("note", "").orEmpty()
             lidHint.text = when {
@@ -410,15 +407,13 @@ class MainActivity : Activity() {
             lidButtons.alpha = if (connected) 1f else 0.5f
 
             val offered = st?.optJSONArray("shortcuts")
-            if (pc) shortcutsCard.visibility = if (connected && offered != null) View.VISIBLE else View.GONE
-            if (!pc || offered != null) {
-                val names = offered?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+            u.gone(shortcutsCard, !connected || (offered?.length() ?: 0) == 0)
+            if (offered != null) {
+                val names = (0 until offered.length()).map { offered.optString(it) }
                 if (names.joinToString("\n") != shownShortcuts) {      // rebuild only when the list changed
                     shownShortcuts = names.joinToString("\n")
                     shortcutsBox.removeAllViews()
-                    if (names.isEmpty()) shortcutsBox.addView(u.hint(if (pc) "None yet. Scripts in the PC's Shortcuts folder (PhoneCast → Settings → Shortcuts) show up here."
-                        else "None yet. Shortcuts you make in the Mac's Shortcuts app show up here."))
-                    else {
+                    if (names.isNotEmpty()) {
                         shortcutsBox.addView(u.grid(2, *names.map { n -> n to { macAction(os, "shortcut:$n") } }.toTypedArray()))
                         shortcutsBox.addView(u.hint(if (pc) "Tap one to run it on the PC." else "Tap one to run it on the Mac."))
                     }
@@ -426,7 +421,7 @@ class MainActivity : Activity() {
             }
             if (connected) status.set(u.green, hub!!.nameOf(os) ?: if (pc) "PC" else "Mac",
                 st?.optInt("rtt", -1)?.takeIf { it >= 0 }?.let { tr("Connected · {0} ms", it) } ?: "Connected")
-            else if (pc) status.set(u.grey, "PC not connected", "Install PhoneCast for Windows or Linux on the PC and pair it once (Settings → Scan computer's QR code).")
+            else if (pc) status.set(u.grey, "PC not connected", "Open PhoneCast on Windows or Linux to reconnect. For a new PC, scan its QR code.")
             else status.set(u.grey, "Mac not connected", "Open PhoneCast on the Mac.")
             stats.set(if (st == null || !connected) emptyList() else buildList {
                 st.optInt("battery", -1).takeIf { it >= 0 }?.let { add(Ui.Row("Battery", if (st.optBoolean("charging")) tr("{0} % · on power", it) else "$it %")) }
@@ -435,33 +430,39 @@ class MainActivity : Activity() {
                 if (!pc) add(Ui.Row("Heat", st.optString("thermal", "—")))
             })
         }
-        val right = mutableListOf<View>(
+        val commands = listOf<View>(
             u.card(u.title("Sound & media"), u.grid(3,
                 "Vol −" to { macAction(os, "voldown") }, "Mute" to { macAction(os, "mute") }, "Vol +" to { macAction(os, "volup") },
                 "⏮" to { macAction(os, "prev") }, "⏯" to { macAction(os, "play") }, "⏭" to { macAction(os, "next") },
             )),
             u.card(u.title(if (pc) "On the PC" else "On the Mac"), u.grid(2,
+                "Screenshot" to { macAction(os, "screenshot") }, "Get browser tab" to { macAction(os, "tab") },
                 "Lock" to { macAction(os, "lock") }, "Screen off" to { macAction(os, "displaysleep") },
-                "Screenshot" to { macAction(os, "screenshot") }, "Browser tab here" to { macAction(os, "tab") },
             )),
         )
-        right += shortcutsCard
-        val linux = HubService.instance?.statusOf(os)?.optString("platform") == "linux"
-        return u.page2(if (pc) (if (linux) "Linux PC" else "Windows PC") else "Mac",
-            left = listOf(
-                u.card(status.view, stats.view),
-                u.card(
-                    u.title(if (pc) "Control the PC" else "Control the Mac"),
+        val pairing = u.tonal("Pair a computer") { scanComputer() }
+        val dashboard = u.tonal("Open PC dashboard") { showPc("control") }
+        val controls = u.card(status.view, dashboard, pairing)
+        val remote = u.card(u.title(if (pc) "Control the PC" else "Control the Mac"),
                     u.primary(if (pc) "Open the PC's screen" else "Open the Mac's screen") { openControl(os) },
                     u.tonal("Trackpad & keyboard only") { openControl(os, trackpad = true) },
                     u.details("How it works",
                         u.hint("Tap = click, drag = drag, long press or two-finger tap = right click, two fingers = scroll."),
                         u.hint("Trackpad mode shows no picture: it saves battery and works on a slow connection.")),
-                ),
-                u.card(u.title(if (pc) "Stay awake" else "Lid closed"), lidStatus.view, lidButtons, lidHint),
-            ),
-            right = right,
-        )
+                )
+        val awake = u.card(u.title(if (pc) "Stay awake" else "Keep Mac awake"), lidStatus.view, lidButtons, lidHint)
+        val health = u.card(u.title("System status"), stats.view)
+        updaters += {
+            val connected = HubService.instance?.has(os) == true
+            u.gone(pairing, connected)
+            u.gone(dashboard, !pc || connected || Dashboard.base.isEmpty())
+            u.gone(remote, !connected)
+            u.gone(health, !connected || HubService.instance?.statusOf(os) == null)
+            u.gone(awake, !connected || HubService.instance?.statusOf(os)?.optJSONObject("lidAwake") == null)
+            commands.forEach { u.gone(it, !connected) }
+        }
+        return u.page2(if (pc) "PC" else "Mac", listOf(controls, remote) + commands,
+            listOf(awake, shortcutsCard, health))
     }
 
     private fun openControl(os: String, trackpad: Boolean = false) {
@@ -477,8 +478,13 @@ class MainActivity : Activity() {
     private fun pcContainer(): View {
         pcNative = pcPage()
         pcWindows = computerPage("windows")
-        val seg = u.Segmented("", listOf("Windows" to "windows", "Dashboard" to "control", "Chat" to "chat", "Builder" to "builder", "Studio" to "studio"),
-            { pcSub }, { showPc(it) })
+        val tools = listOf("Chat" to "chat", "Builder" to "builder", "Studio" to "studio")
+        val seg = u.Segmented("", listOf("Remote" to "windows", "Dashboard" to "control", "Tools" to "tools"),
+            { if (tools.any { it.second == pcSub }) "tools" else pcSub }, { target ->
+                if (target != "tools") showPc(target)
+                else AlertDialog.Builder(this).setTitle(tr("Dashboard tools"))
+                    .setItems(tools.map { tr(it.first) }.toTypedArray()) { _, i -> showPc(tools[i].second) }.show()
+            })
         pcSeg = seg
         val holder = FrameLayout(this)
         pcHolder = holder
@@ -497,7 +503,6 @@ class MainActivity : Activity() {
         pcSub = if (sub in listOf("control", "chat", "builder", "studio") && Dashboard.base.isNotEmpty()) sub else "windows"
         // without a dashboard there is nothing to switch between
         pcSeg?.view?.visibility = if (Dashboard.base.isNotEmpty()) View.VISIBLE else View.GONE
-        getSharedPreferences("ui", MODE_PRIVATE).edit().putString("pcsub2", pcSub).apply()
         holder.removeAllViews()
         val v = when (pcSub) { "windows" -> pcWindows!!; "control" -> pcNative!!; else -> dashWeb.view(pcSub, Dashboard.base, u) }
         (v.parent as? android.view.ViewGroup)?.removeView(v)
@@ -511,6 +516,7 @@ class MainActivity : Activity() {
         // inside a dashboard view: back in the page first, then back to the controls
         if (current == "pc" && pcSub !in listOf("control", "windows")) { if (!dashWeb.back(pcSub)) showPc("control"); return }
         if (current == "agents" && agents?.back() == true) return
+        if (current != "home") { show("home"); return }
         @Suppress("DEPRECATION") super.onBackPressed()
     }
 
@@ -523,6 +529,10 @@ class MainActivity : Activity() {
         val engines = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         var enginesSig = ""
         val msg = u.label("", 13f, secondary = true)
+        fun onlineOnly(view: View): View {
+            updaters += { u.gone(view, !Dashboard.online || Dashboard.error != null) }
+            return view
+        }
         fun act(path: String, body: org.json.JSONObject, ask: String? = null) {
             val go = {
                 msg.text = "…"
@@ -536,9 +546,9 @@ class MainActivity : Activity() {
         fun gb(v: Double) = if (v > 0) "%.1f GB".format(v / 1e9) else "—"
         fun pct(v: Double) = v.takeIf { it >= 0 }?.let { "%.0f %%".format(it) } ?: "—"
         updaters += {
-            if (current == "pc") Dashboard.poll()
+            if (current == "pc" && Dashboard.base.isNotBlank()) Dashboard.poll()
             val pc = Dashboard.pc
-            val st = Dashboard.stats
+            val st = Dashboard.stats.takeIf { Dashboard.error == null }
             val sub = Dashboard.error ?: st?.optJSONObject("boot")?.optString("message")?.takeIf { it != "null" } ?: ""
             when {
                 st == null -> status.set(u.grey, "PC", sub.ifEmpty { "Waiting for the dashboard…" })
@@ -597,16 +607,17 @@ class MainActivity : Activity() {
             })
         }
         return u.page("Dashboard",
-            u.card(status.view, stats.view),
-            u.card(u.title("Power"),
-                u.primary("Wake") { if (Dashboard.stats == null && Prefs.pcMac(this).isNotEmpty()) wakePc() else act("wake", j()) },
-                u.grid(2,
+            u.card(status.view,
+                u.primary("Wake PC") { if ((Dashboard.stats == null || Dashboard.error != null) && Prefs.pcMac(this).isNotEmpty()) wakePc() else act("wake", j()) }
+                    .also { wake -> updaters += { u.gone(wake, Dashboard.online && Dashboard.error == null) } },
+                onlineOnly(u.details("System status", stats.view)),
+                onlineOnly(u.details("Sleep, shut down or restart", u.grid(2,
                     "Sleep" to { act("power", j("action" to "suspend"), "Put the PC to sleep?") },
                     "Shut down" to { act("power", j("action" to "poweroff"), "Shut the PC down?") },
                     "Start Linux" to { act("boot", j("os" to "linux"), "Restart into Linux?") },
                     "Start Windows" to { act("boot", j("os" to "windows"), "Restart into Windows?") },
-                ), msg),
-            u.card(u.title("Monitors & lights"), u.grid(2,
+                ))), msg),
+            onlineOnly(u.card(u.title("Monitors & lights"), u.grid(2,
                 "Monitors on" to { act("display", j("action" to "on")) },
                 "Monitors off" to { act("display", j("action" to "off")) },
             ), u.swatches(
@@ -615,12 +626,12 @@ class MainActivity : Activity() {
                 0xFF3B82F6.toInt() to { act("rgb", j("color" to "blue")) },
                 0xFF22C55E.toInt() to { act("rgb", j("color" to "green")) },
                 off = { act("rgb", j("color" to "off")) },
-            ), u.tonal("Lights follow the PC's load") { act("rgbauto", j("on" to true)) }),
-            u.card(u.title("AI"), ai.view, engines, u.hint("Switching engines works while the PC runs Linux. Strata takes about 80 s to load.")),
+            ), u.tonal("Lights follow the PC's load") { act("rgbauto", j("on" to true)) })),
+            onlineOnly(u.card(u.title("AI"), ai.view, engines.also { box -> updaters += { u.gone(box, Dashboard.os != "linux") } }, u.hint("Switching engines works while the PC runs Linux. Strata takes about 80 s to load."))),
             tokensCard,
             u.card(u.title("Use the PC"),
                 u.label("Moonlight streams the PC (Sunshine) to this phone with touch, mouse and gamepad.", 14f, secondary = true),
-                u.primary("Open Moonlight") { openMoonlight() },
+                u.tonal("Open Moonlight") { openMoonlight() },
                 u.tonal("Full dashboard") { if (Dashboard.base.isNotEmpty()) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Dashboard.base))) },
                 u.hint("The controls only work over Tailscale (the dashboard refuses everything else).")),
         )
@@ -703,13 +714,13 @@ class MainActivity : Activity() {
         updaters += {
             val svc = CaptureService.instance
             when {
-                svc == null -> status.set(u.grey, "Screen not shared", "Faster next time: the “Cast to Mac” Quick Settings tile.")
+                svc == null -> status.set(u.grey, "This phone", "Show your phone screen on a computer.")
                 svc.clientAddress != null && UsbBridge.active && svc.clientAddress == "127.0.0.1" -> status.set(u.green, "Shown on the Mac", "over the USB cable")
                 svc.clientAddress == "127.0.0.1" && Relay.tunnels > 0 -> status.set(u.green, "Shown on a computer", "over the internet relay")
                 svc.clientAddress != null -> status.set(u.green, "Shown on a computer", svc.clientAddress ?: "")
                 else -> status.set(u.orange, "Sharing", "Waiting for the Mac or PC to connect…")
             }
-            startBtn.text = tr(if (svc == null) "Cast this phone" else "Stop sharing")
+            startBtn.text = tr(if (svc == null) "Share phone screen" else "Stop sharing")
             res.refresh(); rate.refresh(); audio.refresh()
             val allowed = DisplaySize.hasPermission(this)
             val changed = DisplaySize.changedSize(this)
@@ -738,7 +749,7 @@ class MainActivity : Activity() {
         castCards = mapOf(
             "quality" to u.card(u.title("Mirror quality"), res.view, rate.view, audio.view,
                 u.hint("A connected Mac or PC sets resolution and bitrate from its own Quality menu.")),
-            "shape" to u.card(u.title("Screen shape"), shapeView, grantHelp, shapeNormalBtn, shapeMacBtn),
+            "shape" to u.card(u.details("Screen shape", shapeView, grantHelp, shapeNormalBtn, shapeMacBtn)),
             "dim" to u.card(u.title("Dim while shown"), dim.view, dimBtn,
                 u.details("How it works", u.hint("Turns the phone's brightness all the way down while a computer shows it (saves battery and heat, and nobody next to you sees the screen). The computer's picture stays bright. With the adb grant from Screen shape it uses Extra dim too. Brightness comes back when sharing stops."))),
         )
@@ -751,9 +762,9 @@ class MainActivity : Activity() {
         val pinView = u.label("", 34f, bold = true).apply { letterSpacing = 0.18f; setTextIsSelectable(true); setPadding(0, dp(4), 0, dp(2)) }
         val addrRows = u.Rows()
         val keyView = u.mono()
-        val clip = u.SwitchRow("Copy to the Mac automatically", { Prefs.autoClip(this) }) { on -> Prefs.setAutoClip(this, on); tick() }
+        val clip = u.SwitchRow("Sync clipboard", { Prefs.autoClip(this) }) { on -> Prefs.setAutoClip(this, on); tick() }
         val relay = u.SwitchRow("Reachable away from home", { Prefs.relay(this) }) { on -> Prefs.setRelay(this, on); Relay.restart(this); tick() }
-        val shots = u.SwitchRow("Send new screenshots to the Mac", { Prefs.autoShots(this) }) { on -> Prefs.setAutoShots(this, on); tick() }
+        val shots = u.SwitchRow("Send new screenshots", { Prefs.autoShots(this) }) { on -> Prefs.setAutoShots(this, on); tick() }
         val dashView = u.label("", 14f, secondary = true)
         // install straight from here: same download + Android installer as the Home card
         val updInstall = u.primary("Install update") {
@@ -779,8 +790,8 @@ class MainActivity : Activity() {
                 Relay.online -> "Online: paired computers reach this phone from any network, no Tailscale needed"
                 else -> "Connecting to the PhoneCast relay…"
             })
-            shots.refresh("They land in Downloads/PhoneCast and on the Mac's clipboard")
-            clip.refresh(if (Prefs.autoClip(this) && InputService.instance == null) "Needs Mouse & keyboard (Permissions above)" else "Copy here, paste on the Mac")
+            shots.refresh("Save a copy on connected computers")
+            clip.refresh(if (Prefs.autoClip(this) && InputService.instance == null) "Needs Mouse & keyboard (Permissions above)" else "Copy here, paste on connected computers")
         }
         // every permission in one list, each with its own "Allow" (was spread over Cast and two Settings cards)
         fun perm(k: String) = HubService.instance?.let { try { it.features.perms().optBoolean(k) } catch (_: Exception) { null } } ?: false
@@ -791,17 +802,17 @@ class MainActivity : Activity() {
         val perms = listOf(
             u.PermRow("Mouse & keyboard", "The computer can tap and type on the phone", { InputService.instance != null }) { openAccessibility() },
             u.PermRow("Notifications", "Phone notifications show on the computer", { NotifListener.instance != null }) { openNotificationAccess() },
-            u.PermRow("Messages, calls, contacts & photos", "Read and answer them on the Mac",
+            u.PermRow("Messages, calls, contacts & photos", "Access them from your computer",
                 { listOf("sms", "calls", "callControl", "contacts", "photos").all { perm(it) } }) { requestFeatures() },
-            u.PermRow("Phone files", "Browse the phone's storage from the Mac", { perm("files") }) { openFiles() },
+            u.PermRow("Phone files", "Browse phone storage on your computer", { perm("files") }) { openFiles() },
             u.PermRow("Location", "Show the phone on the Mac's map", { perm("location") }) { requestLocation() },
             u.PermRow("Brightness", "Only for “Dim while shown”", { Dimmer.canWrite(this) }) { openWriteSettings() },
         )
         updaters += { perms.forEach { it.refresh() } }
-        val permCard = u.card(u.title("Permissions"), *perms.map { it.view }.toTypedArray(),
+        val permCard = u.card(u.details("Permissions", *perms.map { it.view }.toTypedArray(),
             u.details("Help",
                 u.hint("Sideloaded apps may first need App info → ⋮ → Allow restricted settings."),
-                u.hint("Mouse & keyboard uses an Accessibility service to tap for you. Games may treat tap injection like a cheat tool. Test on a throwaway account first.")))
+                u.hint("Mouse & keyboard uses an Accessibility service to tap for you. Games may treat tap injection like a cheat tool. Test on a throwaway account first."))))
         keyView.text = Auth.fingerprint()
         updaters += {
             dashView.text = if (Dashboard.base.isEmpty()) tr("Not set. With a Hermes-style dashboard, the PC tab shows your PC and its controls.")
@@ -820,8 +831,6 @@ class MainActivity : Activity() {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, dp(6), 0, 0)
-                    addView(View(this@MainActivity).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(u.green) } },
-                        LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(10) })
                     addView(u.label(pr.name, 16f), LinearLayout.LayoutParams(0, -2, 1f))
                     addView(u.quiet("Remove", u.red) {
                         AlertDialog.Builder(this@MainActivity).setTitle(tr("Remove {0}?", pr.name))
@@ -832,10 +841,10 @@ class MainActivity : Activity() {
                 })
             }
         }
-        return u.page("Settings",
-            u.card(u.title("Paired computers"), pairsBox,
-                u.primary("Scan a computer's QR code") { Pairing.scan(this) { ok, msg -> toast(msg); if (ok) tick() } },
-                u.hint("On the Mac or PC: PhoneCast → Settings shows the code. No PIN needed, and both sides prove a shared key on every connection."),
+        return u.page2("Settings", left = listOf(
+            u.card(u.title("Computers"),
+                u.tonal("Scan a computer's QR code") { scanComputer() },
+                u.details("Paired computers", pairsBox),
                 u.details("Pair with a PIN instead",
                     u.label("Enter this on the computer once:", 14f, secondary = true),
                     pinView, addrRows.view,
@@ -849,18 +858,19 @@ class MainActivity : Activity() {
                     })),
             permCard,
             u.card(u.title("Sync"), clip.view, shots.view, relay.view),
+            u.card(u.details("PC dashboard (optional)", dashView,
+                u.tonal("Set the dashboard address…") { askDashboard() })),
+            ), right = listOf(
             castCards.getValue("quality"),
             castCards.getValue("dim"),
             castCards.getValue("shape"),
-            u.card(u.title("PC dashboard (optional)"), dashView,
-                u.tonal("Set the dashboard address…") { askDashboard() }),
             u.card(u.title("Updates"), updMsg.apply { text = tr("PhoneCast {0}", Updates.current(this@MainActivity)) },
                 updInstall,
                 u.tonal("Check for updates") {
                     updMsg.text = tr("Checking…")
                     Updates.check(this, force = true) { m -> updMsg.text = m; tick() }
                 },
-                u.quiet("Show the tour") { tour?.start() }),
+                u.quiet("Show the tour") { tour?.start() })),
         )
     }
 
@@ -869,11 +879,7 @@ class MainActivity : Activity() {
     private fun tick() {
         // the PC tab: for a Windows PC with PhoneCast (linked now or before) and/or a Hermes dashboard (set here or on the Mac)
         Dashboard.base = Prefs.dashboard(this).ifEmpty { HubService.instance?.dashboardBase ?: "" }.trimEnd('/')
-        val hasPc = Dashboard.base.isNotEmpty() || HubService.instance?.has("windows") == true ||
-            getSharedPreferences("ui", MODE_PRIVATE).getBoolean("seenWindows", false)
         if (pcSeg?.view?.visibility == View.VISIBLE != Dashboard.base.isNotEmpty()) showPc(pcSub)
-        tabViews["pc"]?.visibility = if (hasPc) View.VISIBLE else View.GONE
-        if (!hasPc && current == "pc") show("home")
         updaters.forEach { it() }
         if (current == "agents") agents?.tick()
         ui.removeCallbacksAndMessages(null)
@@ -947,25 +953,26 @@ class MainActivity : Activity() {
         catch (_: Exception) { toast("Allow \"Modify system settings\" for PhoneCast in Android's settings") }
     }
 
-    /** Which computer the picked files go to (null = all). */
+    /** Preserve the chosen recipient across recreation while the picker is open. */
     private var filesTo: String? = null
+    private var filesName: String? = null
 
-    private fun pickFiles(os: String? = null) {
-        if (HubService.instance?.connected != true) { toast("The Mac isn't connected"); return }
-        filesTo = os
+    private fun pickFiles(os: String, name: String) {
+        if (HubService.instance?.connected != true) { toast("Device disconnected"); return }
+        filesTo = os; filesName = name
         @Suppress("DEPRECATION")
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), REQ_FILES)
     }
 
-    private fun sendClipboard(os: String? = null) {
+    private fun sendClipboard(os: String, name: String) {
         val clip = getSystemService(android.content.ClipboardManager::class.java).primaryClip
         clip?.takeIf { it.itemCount > 0 && it.description.hasMimeType("image/*") }?.getItemAt(0)?.uri?.let { img ->
-            HubService.instance?.takeIf { it.connected }?.sendClipImage(img, os) ?: toast("Not connected to the Mac"); return
+            HubService.instance?.takeIf { it.connected }?.sendClipImage(img, os, name) ?: toast("Device disconnected"); return
         }
         val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
         if (text.isNullOrEmpty()) { toast("The clipboard is empty"); return }
-        HubService.instance?.sendClip(text, os) ?: toast("Not connected to the Mac")
+        HubService.instance?.sendClip(text, os, name) ?: toast("Device disconnected")
     }
 
     // ---- start / stop sharing ----
@@ -1011,7 +1018,9 @@ class MainActivity : Activity() {
             val uris = ArrayList<Uri>()
             data.clipData?.let { c -> for (i in 0 until c.itemCount) uris.add(c.getItemAt(i).uri) }
             if (uris.isEmpty()) data.data?.let { uris.add(it) }
-            HubService.instance?.sendFiles(uris, filesTo) ?: toast("Not connected to the Mac")
+            val os = filesTo ?: return toast("Select the receiving device again")
+            val name = filesName ?: return toast("Select the receiving device again")
+            HubService.instance?.sendFiles(uris, os, name) ?: toast("Device disconnected")
             return
         }
         if (requestCode != REQ_CAPTURE) return

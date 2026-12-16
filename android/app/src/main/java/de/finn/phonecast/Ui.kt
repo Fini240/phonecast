@@ -139,19 +139,39 @@ class Ui(private val a: Activity) {
     fun primary(s: String, onClick: () -> Unit) = baseButton(s, accent, onAccent, onClick)
     /** Secondary actions. */
     fun tonal(s: String, onClick: () -> Unit) = baseButton(s, tonalBg, onTonal, onClick)
-    /** Switch a button between the card's main action and a secondary one (one primary per screen). */
-    fun emphasize(b: Button, primary: Boolean) {
-        b.setTextColor(if (primary) onAccent else onTonal)
-        b.background = ripple(rounded(if (primary) accent else tonalBg, 24), 24)
-    }
     /** Destructive or rare actions: text only. */
     fun quiet(s: String, color: Int = accent, onClick: () -> Unit) = baseButton(s, Color.TRANSPARENT, color, onClick)
+
+    /** Two actions per row, with the destination supplied by the device heading. */
+    fun actions(vararg items: Triple<Int, String, () -> Unit>) = GridLayout(a).apply {
+        columnCount = 2
+        items.forEach { (icon, name, action) ->
+            addView(tonal(name, action).apply {
+                val glyph = a.getDrawable(icon)!!.mutate().apply { setTint(accent) }
+                setCompoundDrawablesRelativeWithIntrinsicBounds(null, glyph, null, null)
+                compoundDrawablePadding = dp(6)
+                textSize = 14f
+                setPadding(dp(4), dp(12), dp(4), dp(12))
+                background = ripple(rounded(tonalBg, 16), 16)
+                setTextColor(onTonal)
+            }, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, GridLayout.FILL),
+                GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
+                width = 0
+                setMargins(dp(4), dp(8), dp(4), 0)
+            })
+        }
+    }
 
     /** Equal tonal buttons in a grid. */
     fun grid(cols: Int, vararg items: Pair<String, () -> Unit>) = GridLayout(a).apply {
         columnCount = cols
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
         for ((t, f) in items) addView(tonal(t, f).apply {
+            when (t) {
+                "⏮" -> contentDescription = tr("Previous track")
+                "⏯" -> contentDescription = tr("Play or pause")
+                "⏭" -> contentDescription = tr("Next track")
+            }
             // one line, shrinking a little in narrow cells (cover screen) instead of wrapping
             maxLines = 1; setPadding(dp(6), dp(10), dp(6), dp(10))
             val symbol = t.length <= 2 && t.any { it.code > 0x2000 }
@@ -220,7 +240,7 @@ class Ui(private val a: Activity) {
                     val cell = TextView(a).apply {
                         text = tr(name); textSize = 14f; gravity = Gravity.CENTER
                         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                        minHeight = dp(40)
+                        minHeight = dp(48)
                         isClickable = true
                         setOnClickListener { set(v); refresh() }
                     }
@@ -236,6 +256,7 @@ class Ui(private val a: Activity) {
             head.text = if (other != null && options.none { it.second == cur }) tr(t) + " · " + other.invoke(cur) else tr(t)
             options.forEachIndexed { i, (_, v) ->
                 val on = v == cur
+                cells[i].isSelected = on
                 cells[i].background = if (on) rounded(tonalBg, 17) else ripple(null, 17)
                 cells[i].setTextColor(if (on) onTonal else text2)
             }
@@ -304,7 +325,7 @@ class Ui(private val a: Activity) {
     inner class PermRow(name: String, why: String, private val ok: () -> Boolean, fix: () -> Unit) {
         private val dot = View(a)
         private val btn = baseButton("Allow", tonalBg, onTonal, fix).apply {
-            minHeight = dp(40); minimumHeight = dp(40); setPadding(dp(18), dp(6), dp(18), dp(6))
+            minHeight = dp(48); minimumHeight = dp(48); setPadding(dp(18), dp(6), dp(18), dp(6))
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) }
         }
         private val state = label("", 13f, secondary = true)
@@ -330,8 +351,9 @@ class Ui(private val a: Activity) {
     fun details(t: String, vararg views: View): View {
         val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE; views.forEach { addView(it) } }
         val title = tr(t)
-        val head = label("$title  ▸", 14f).apply {
-            setTextColor(accent); setPadding(0, dp(12), 0, dp(4))
+        val head = label("$title  ▸", 15f, bold = true).apply {
+            minimumHeight = dp(48); gravity = Gravity.CENTER_VERTICAL
+            setTextColor(accent); setPadding(0, dp(6), 0, dp(6))
             isClickable = true
             setOnClickListener {
                 val open = box.visibility != View.VISIBLE

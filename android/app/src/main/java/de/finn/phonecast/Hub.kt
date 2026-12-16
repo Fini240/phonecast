@@ -43,6 +43,9 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
+internal fun matchesRecipient(os: String, name: String, targetOs: String?, targetName: String?) =
+    (targetOs == null && targetName == null) || (os == targetOs && name == targetName)
+
 /**
  * The hub: an always-on connection to the Mac, separate from screen sharing.
  * Carries notifications, files, clipboard, device status, "cast now" signals and the
@@ -149,7 +152,7 @@ class HubService : Service() {
     // (by os, "mac" or "windows"); Home shows one card per computer.
     private fun client(os: String): Client? = clients.firstOrNull { it.os == os }
     /** What that computer last told us about itself (and, for the Mac, the devices it watches). */
-    fun statusOf(os: String): JSONObject? = client(os)?.status
+    fun statusOf(os: String, name: String? = null): JSONObject? = clients.firstOrNull { it.os == os && (name == null || it.name == name) }?.status
     fun nameOf(os: String): String? = client(os)?.name
     fun has(os: String): Boolean = client(os) != null
     /** The Mac's status (the Mac tab, devices). */
@@ -289,22 +292,22 @@ class HubService : Service() {
     /** Who a file goes to: the computer that asked, else every connected one. */
     private fun targets(): List<Client> = (origin.get() as? Client)?.let { listOf(it) } ?: clients.toList()
 
-    /** To every computer, or only to the one with [os]. */
-    fun sendClip(text: String, os: String? = null) {
-        val to = clients.filter { os == null || it.os == os }
-        if (to.isEmpty()) { toast("Not connected to the Mac"); return }
+    /** Share intents broadcast. A Home action always names one destination. */
+    fun sendClip(text: String, os: String? = null, name: String? = null) {
+        val to = clients.filter { matchesRecipient(it.os, it.name, os, name) }
+        if (to.isEmpty()) { toast("Device disconnected"); return }
         lastClip = text
         to.forEach { it.control(HubProto.CLIP, text.toByteArray()) }
-        toast(if (to.size == 1 && to[0].os == "windows") "Copied to the PC" else "Copied to the Mac")
+        toast(tr("Sent to {0}", to.joinToString { it.name }))
     }
 
     /** A copied picture -> the Mac's clipboard (FILE_BEGIN kind "clipimg"; the Mac keeps no copy in Downloads). */
-    fun sendClipImage(u: Uri, os: String? = null) {
-        val to = clients.filter { os == null || it.os == os }
-        if (to.isEmpty()) { toast("Not connected to the Mac"); return }
+    fun sendClipImage(u: Uri, os: String? = null, name: String? = null) {
+        val to = clients.filter { matchesRecipient(it.os, it.name, os, name) }
+        if (to.isEmpty()) { toast("Device disconnected"); return }
         xfer.execute {
             // the toast only once every computer has it (confirmed where the computer supports fileAck)
-            try { to.forEach { sendOne(it, u, 0, "clipimg") }; toast("Picture copied to the Mac") }
+            try { to.forEach { sendOne(it, u, 0, "clipimg") }; toast(tr("Sent to {0}", to.joinToString { it.name })) }
             catch (e: Exception) { Log.w(TAG, "clip image", e); toast("Couldn't send a file: ${e.message}") }
             transfer = null; updateNotification()
         }
@@ -317,9 +320,9 @@ class HubService : Service() {
     fun castStarted() = send(HubProto.CAST_READY)
     fun castStopped() = send(HubProto.CAST_STOPPED)
 
-    fun sendFiles(uris: List<Uri>, os: String? = null) {
-        val to = clients.filter { os == null || it.os == os }
-        if (to.isEmpty()) { toast("Not connected to the Mac"); return }
+    fun sendFiles(uris: List<Uri>, os: String? = null, name: String? = null) {
+        val to = clients.filter { matchesRecipient(it.os, it.name, os, name) }
+        if (to.isEmpty()) { toast("Device disconnected"); return }
         xfer.execute {
             for (c in to) for (u in uris) {
                 if (c !in clients) break

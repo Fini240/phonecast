@@ -9,6 +9,8 @@ import java.util.Locale
  */
 private val german: Boolean get() = Locale.getDefault().language == "de"
 
+fun settingsTabLabel() = if (german) "Optionen" else "Settings"
+
 fun tr(s: String, vararg args: Any?): String {
     var out = if (german) DE[s] ?: s else s
     args.forEachIndexed { i, a -> out = out.replace("{$i}", a?.toString() ?: "") }
@@ -16,6 +18,54 @@ fun tr(s: String, vararg args: Any?): String {
 }
 
 private val DE = mapOf(
+    "Access them from your computer" to "Vom Computer darauf zugreifen",
+    "Before you connect" to "Vor dem Verbinden",
+    "Browse phone storage on your computer" to "Handyspeicher am Computer durchsuchen",
+    "Close remote control" to "Fernsteuerung schließen",
+    "Computers" to "Computer",
+    "Connect a computer" to "Computer verbinden",
+    "Connect an agent host" to "Computer mit Agenten verbinden",
+    "Connection settings" to "Verbindungseinstellungen",
+    "Control a Windows or Linux PC. If you have a dashboard, open it here for power controls and tools." to "Steuere einen Windows- oder Linux-PC. Im optionalen Dashboard findest du Energieoptionen und Tools.",
+    "Copy here, paste on connected computers" to "Hier kopieren und auf verbundenen Computern einfügen",
+    "Dashboard tools" to "Dashboard-Tools",
+    "Device disconnected" to "Gerät nicht mehr verbunden",
+    "Get the desktop app" to "Desktop-App herunterladen",
+    "Install PhoneCast on your computer. The QR code is in Settings on the computer." to "Installiere PhoneCast auf deinem Computer. Den QR-Code findest du dort in den Einstellungen.",
+    "Keep Mac awake" to "Mac wach halten",
+    "Keyboard" to "Tastatur",
+    "Network status" to "Netzwerkstatus",
+    "New chat on {0}" to "Neuer Chat auf {0}",
+    "Next track" to "Nächster Titel",
+    "Open PC dashboard" to "PC-Dashboard öffnen",
+    "Open PhoneCast on Windows or Linux to reconnect. For a new PC, scan its QR code." to "Öffne PhoneCast unter Windows oder Linux zum Verbinden. Bei einem neuen PC scanne den QR-Code.",
+    "Open PhoneCast on a paired computer to reconnect." to "Öffne PhoneCast auf einem gekoppelten Computer, um die Verbindung wiederherzustellen.",
+    "Open PhoneCast on your Mac or Linux PC to see your chats." to "Öffne PhoneCast auf deinem Mac oder Linux-PC, um deine Chats zu sehen.",
+    "Open PhoneCast on your Mac or PC and scan its QR code." to "Öffne PhoneCast auf dem Mac oder PC und scanne den QR-Code.",
+    "Open chats" to "Chats öffnen",
+    "Pair another computer" to "Weiteren Computer koppeln",
+    "Play or pause" to "Wiedergabe oder Pause",
+    "Previous track" to "Vorheriger Titel",
+    "Running: {0} · Needs input: {1}" to "Aktiv: {0} · Rückfragen: {1}",
+    "Save a copy on connected computers" to "Kopie auf verbundenen Computern speichern",
+    "Select the receiving device again" to "Wähle das Zielgerät erneut aus",
+    "Send clipboard" to "Zwischenablage senden",
+    "Send files or your clipboard to a named device. View Mac or View PC shows the computer here. Share phone screen goes the other way." to "Sende Dateien oder die Zwischenablage an ein Gerät. „Mac anzeigen“ oder „PC anzeigen“ zeigt den Computer hier. „Handybildschirm teilen“ funktioniert umgekehrt.",
+    "Send new screenshots" to "Neue Screenshots senden",
+    "Sent to {0}" to "An {0} gesendet",
+    "Share phone screen" to "Handybildschirm teilen",
+    "Show your phone screen on a computer." to "Zeige deinen Handybildschirm auf einem Computer.",
+    "Sleep, shut down or restart" to "Ruhezustand, Ausschalten oder Neustart",
+    "Sync clipboard" to "Zwischenablage synchronisieren",
+    "System status" to "Systemstatus",
+    "This phone" to "Dieses Handy",
+    "Trackpad" to "Trackpad",
+    "View Mac" to "Mac anzeigen",
+    "View PC" to "PC anzeigen",
+    "Wake PC" to "PC aufwecken",
+    "Tools" to "Tools",
+    "Remote" to "Steuerung",
+    "Get browser tab" to "Browser-Tab holen",
     // update pop-up (UpdatePrompt.kt)
     "App updates" to "App-Updates",
     "PhoneCast {0} is available" to "PhoneCast {0} ist verfügbar",

@@ -32,9 +32,9 @@ class Tour(
 
     private val steps = listOf(
         Step(null, "Welcome to PhoneCast", "Your phone on your Mac and PC: its screen, notifications, messages, calls, photos and files, plus your computers on the phone. Here's a quick look."),
-        Step("home", "Home", "Your linked computers. Open a computer's screen, send it files or the clipboard, and see what still needs setting up."),
+        Step("home", "Home", "Send files or your clipboard to a named device. View Mac or View PC shows the computer here. Share phone screen goes the other way."),
         Step("mac", "Mac", "Control the Mac from here: its screen, media and volume, lock it, take a screenshot, or keep it awake with the lid closed."),
-        Step("pc", "PC", "The same for a Windows PC: its screen, mouse and keyboard, media, and more."),
+        Step("pc", "PC", "Control a Windows or Linux PC. If you have a dashboard, open it here for power controls and tools."),
         Step("agents", "Agents", "The AI agent sessions on your computers: follow them and answer from the phone."),
         Step("settings", "Settings", "What the computers may see and do, notification sync, quality and more."),
         Step(null, "Share and tiles", "Anywhere on the phone: Share → PhoneCast sends files and links to a computer, and the Quick Settings tiles cast the screen or the clipboard."),

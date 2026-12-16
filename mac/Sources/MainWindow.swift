@@ -74,8 +74,8 @@ struct MainView: View {
                 SidebarQuickControls().tourTarget("quick")
                 // grouped by what you do: the phone itself, talking, its files, your computers; Settings last
                 Section(tr("Navigation")) { rows([.overview, .mirror]) }
-                Section(tr("Communication")) { rows([.notifications, .messages, .calls, .contacts]) }
                 Section(tr("Files & media")) { rows([.photos, .files, .apps, .transfers]) }
+                Section(tr("Communication")) { rows([.notifications, .messages, .calls, .contacts]) }
                 Section(tr("Computers")) { rows(hasPc ? [.agents, .pc] : [.agents]) }
                 if store.connected, let np = store.nowPlaying {
                     Section(tr("Now playing")) { SidebarNowPlaying(np: np).selectionDisabled() }
