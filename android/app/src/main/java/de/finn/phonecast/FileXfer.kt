@@ -16,6 +16,58 @@ object FileXfer {
     const val ACK_TIMEOUT_MS = 60_000L
     const val IDLE_MS = 60_000L
 
+    /** Reserve the name before opening, even when two linked computers upload at once. */
+    fun reserve(dir: java.io.File, name: String): java.io.File {
+        val safe = name.replace('/', '_')
+        require(safe.isNotEmpty() && safe != "." && safe != "..")
+        val dot = safe.lastIndexOf('.').takeIf { it > 0 } ?: safe.length
+        var file = java.io.File(dir, safe)
+        var n = 2
+        while (!file.createNewFile()) {
+            file = java.io.File(dir, safe.take(dot) + " " + n++ + safe.substring(dot))
+        }
+        return file
+    }
+
+    /** Publish only after close and size validation. Concurrent uploads reserve distinct destinations. */
+    fun publish(part: java.io.File, name: String): java.io.File {
+        val file = reserve(part.parentFile!!, name)
+        if (!part.renameTo(file)) {
+            file.delete()
+            throw java.io.IOException("Couldn't save the file")
+        }
+        return file
+    }
+
+    /** Android can deny listing subfolders such as Android/data. Mark incomplete archives clearly.
+     * An unreadable root or file still fails the request. */
+    fun zipFolder(folder: java.io.File, dest: java.io.File): Boolean {
+        require(folder.isDirectory) { "Folder unavailable" }
+        val skipped = mutableListOf<String>()
+        java.util.zip.ZipOutputStream(dest.outputStream().buffered()).use { zip ->
+            folder.walkTopDown().onFail { dir, error ->
+                if (dir == folder) throw error
+                skipped.add(dir.relativeTo(folder).invariantSeparatorsPath)
+            }.forEach { file ->
+                if (DavFs.isInternal(file.name)) return@forEach
+                val path = folder.name + "/" + file.relativeTo(folder).invariantSeparatorsPath
+                if (file.isDirectory) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(path.trimEnd('/') + "/"))
+                } else {
+                    zip.putNextEntry(java.util.zip.ZipEntry(path))
+                    file.inputStream().use { it.copyTo(zip) }
+                }
+                zip.closeEntry()
+            }
+            if (skipped.isNotEmpty()) {
+                zip.putNextEntry(java.util.zip.ZipEntry("PhoneCast-skipped-folders.txt"))
+                zip.write(skipped.joinToString("\n", prefix = "Could not read these folders:\n").toByteArray())
+                zip.closeEntry()
+            }
+        }
+        return skipped.isEmpty()
+    }
+
     /** Why a received file can't be kept, or null when it is complete ([size] -1 = unknown). */
     fun receiveError(size: Long, got: Long, closed: Boolean): String? = when {
         !closed -> "couldn't save the file"

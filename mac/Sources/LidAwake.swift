@@ -55,10 +55,11 @@ final class LidAwake: ObservableObject {
     /// of both), switch it back on — a new session starts with normal sleep. If that fails, ownership and a
     /// watchdog stay, and check() retries.
     func start() {
+        let state = sys.readSleepDisabled()
+        on = state ?? owned
         if owned {
-            if sys.readSleepDisabled() { restoreSleep() } else { owned = false }
+            if state == false { owned = false } else { restoreSleep() }
         }
-        on = sys.readSleepDisabled()
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.check() }
     }
 
@@ -81,7 +82,7 @@ final class LidAwake: ObservableObject {
         guard setPmset(true) else {
             until = nil
             // half switched (disabled but pmset complained): undo it the safe way; otherwise nothing to hold
-            if sys.readSleepDisabled() { restoreSleep() } else { owned = false; stopWatchdog() }
+            if sys.readSleepDisabled() != false { restoreSleep() } else { owned = false; stopWatchdog() }
             changed(); return
         }
         restorePending = false
@@ -109,8 +110,8 @@ final class LidAwake: ObservableObject {
     private func restoreSleep() -> Bool {
         let r = sys.setSleepDisabled(false)
         let still = sys.readSleepDisabled()
-        on = still
-        if !still {
+        on = still ?? true
+        if still == false {
             stopWatchdog()
             owned = false
             restorePending = false
@@ -119,7 +120,9 @@ final class LidAwake: ObservableObject {
         owned = true
         if watchdog?.isRunning != true { startWatchdog() }
         let detail = r.out.trimmingCharacters(in: .whitespacesAndNewlines)
-        let msg = tr("Couldn't switch sleep back on yet (%@). PhoneCast keeps trying.", detail.isEmpty ? "pmset exit \(r.status)" : detail)
+        let reason = still == nil && r.status == 0 ? tr("Could not read the sleep setting.") :
+            (detail.isEmpty ? "pmset exit \(r.status)" : detail)
+        let msg = tr("Couldn't switch sleep back on yet (%@). PhoneCast keeps trying.", reason)
         note(msg)
         if !restorePending {
             restorePending = true
@@ -157,7 +160,7 @@ final class LidAwake: ObservableObject {
             if restoreSleep() { note(tr("Sleep is switched back on.")); alert(tr("The Mac sleeps normally again"), "") }
             changed(); return
         }
-        let really = sys.readSleepDisabled()
+        let really = sys.readSleepDisabled() ?? (owned || on)
         if really != on { on = really; changed() }
         guard on else { hotSince = nil; return }
         // someone else (Terminal) turned it on: we don't own it, leave it alone apart from showing it
@@ -246,8 +249,9 @@ final class LidAwake: ObservableObject {
     @discardableResult
     private func setPmset(_ disabled: Bool) -> Bool {
         let r = sys.setSleepDisabled(disabled)
-        on = sys.readSleepDisabled()
         if r.status != 0 { note(tr("pmset failed: %@", r.out.trimmingCharacters(in: .whitespacesAndNewlines))); return false }
+        guard let state = sys.readSleepDisabled() else { note(tr("Could not read the sleep setting.")); return false }
+        on = state
         return on == disabled
     }
 
@@ -277,7 +281,7 @@ final class LidAwake: ObservableObject {
         i=0
         while [ $i -lt \(tries) ]; do
           \(sudo) -n \(pmset) -a disablesleep 0 >/dev/null 2>&1
-          \(pmset) -g | /usr/bin/grep -Eq 'SleepDisabled[[:space:]]+1([[:space:]]|$)' || exit 0
+          if state=$(\(pmset) -g) && echo "$state" | /usr/bin/grep -Eq '^[[:space:]]*SleepDisabled[[:space:]]+0[[:space:]]*$'; then exit 0; fi
           i=$((i+1)); s=$((i*\(step))); [ $s -gt 30 ] && s=30
           /bin/sleep $s
         done
@@ -285,13 +289,20 @@ final class LidAwake: ObservableObject {
         """
     }
 
-    static func readSleepDisabled() -> Bool { parseSleepDisabled(run(pmset, ["-g"]).out) }
+    // A failed read is not confirmation that sleep has been restored.
+    static func readSleepDisabled() -> Bool? {
+        let r = run(pmset, ["-g"])
+        return r.status == 0 ? parseSleepDisabled(r.out) : nil
+    }
 
-    static func parseSleepDisabled(_ out: String) -> Bool {
-        for line in out.split(separator: "\n") where line.contains("SleepDisabled") {
-            return line.split(whereSeparator: { $0 == " " || $0 == "\t" }).last == "1"
+    static func parseSleepDisabled(_ out: String) -> Bool? {
+        for line in out.split(separator: "\n") {
+            let fields = line.split(whereSeparator: { $0.isWhitespace })
+            guard fields.count == 2, fields[0] == "SleepDisabled" else { continue }
+            if fields[1] == "1" { return true }
+            if fields[1] == "0" { return false }
         }
-        return false
+        return nil
     }
 
     static func battery() -> (percent: Int, charging: Bool)? {
@@ -332,7 +343,7 @@ extension Process: LidWatchdog {}
 /// watchdog (that one would switch this Mac's sleep setting when the test exits).
 struct LidAwakeSystem {
     var setSleepDisabled: (Bool) -> (status: Int32, out: String)
-    var readSleepDisabled: () -> Bool
+    var readSleepDisabled: () -> Bool?
     var sudoOK: () -> Bool
     /// The sudoers rule file is there.
     var ruleInstalled: () -> Bool

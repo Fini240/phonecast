@@ -363,20 +363,30 @@ class HubService : Service() {
                 if (f.isDirectory) {
                     // a unique temp per transfer (two folders with the same name may be on their way); the
                     // computer still sees "<folder>.zip"
-                    val z = java.io.File.createTempFile("send-", ".zip", zipDir.apply { mkdirs() }).also { zip = it }
-                    java.util.zip.ZipOutputStream(z.outputStream().buffered()).use { zo ->
-                        f.walkTopDown().filter { it.isFile }.forEach { file ->
-                            zo.putNextEntry(java.util.zip.ZipEntry(f.name + "/" + file.relativeTo(f).path))
-                            file.inputStream().use { it.copyTo(zo) }
-                            zo.closeEntry()
-                        }
+                    val complete = try {
+                        val tmp = java.io.File.createTempFile("send-", ".zip", zipDir.apply { mkdirs() })
+                        zip = tmp
+                        FileXfer.zipFolder(f, tmp)
+                    } catch (e: Exception) {
+                        // The request was accepted already. Receivers match CANCEL by transfer id,
+                        // so announce the failed request first, just like a failed file open.
+                        val id = fileIds.getAndIncrement()
+                        beginFile(c, id, f.name + ".zip", -1, req, null)
+                        c.control(HubProto.FILE_CANCEL, ByteBuffer.allocate(4).putInt(id).array())
+                        throw e
                     }
-                    sendStream(c, f.name + ".zip", z.length(), req) { z.inputStream() }
+                    val z = checkNotNull(zip)
+                    val suffix = if (complete) ".zip" else " (incomplete).zip"
+                    sendStream(c, f.name + suffix, z.length(), req) { z.inputStream() }
                 } else sendStream(c, f.name, f.length(), req) { f.inputStream() }
             } catch (e: Exception) { Log.w(TAG, "send $rel", e)
             } finally { zip?.delete() }
             transfer = null; updateNotification()
         }
+    }
+
+    private fun beginFile(c: Client, id: Int, name: String, size: Long, req: Int, kind: String?) {
+        c.control(HubProto.FILE_BEGIN, JSONObject().put("id", id).put("name", name).put("size", size).put("req", req).apply { if (kind != null) put("kind", kind) }.toString().toByteArray())
     }
 
     /**
@@ -390,7 +400,7 @@ class HubService : Service() {
         c.outgoing[id] = st
         var ended = false
         try {
-            c.control(HubProto.FILE_BEGIN, JSONObject().put("id", id).put("name", name).put("size", size).put("req", req).apply { if (kind != null) put("kind", kind) }.toString().toByteArray())
+            beginFile(c, id, name, size, req, kind)
             var sent = 0L; var lastPct = -1
             fun check() {
                 if (c !in clients || !c.isOpen) throw IllegalStateException("the Mac disconnected")
@@ -687,10 +697,9 @@ class HubService : Service() {
         init {
             try {
                 target = dir?.takeIf { Environment.isExternalStorageManager() }?.let {
-                    val d = java.io.File(features.storagePath(it)); d.mkdirs()
-                    var f = java.io.File(d, name.replace('/', '_')); var n = 2
-                    while (f.exists()) { f = java.io.File(d, name.substringBeforeLast('.') + " $n" + (if ('.' in name) "." + name.substringAfterLast('.') else "")); n++ }
-                    f
+                    val d = java.io.File(features.storagePath(it))
+                    if (!d.mkdirs() && !d.isDirectory) throw java.io.IOException("Couldn't create the folder")
+                    java.io.File.createTempFile(".phonecast-put-", ".part", d)
                 }
                 val t = target
                 if (t != null) {
@@ -735,8 +744,12 @@ class HubService : Service() {
             FileXfer.receiveError(size, got, closed)?.let { abort(it); return }
             val t = target
             if (t != null) {
+                val saved = try { FileXfer.publish(t, name) } catch (e: Exception) {
+                    abort(e.message ?: "Couldn't save the file"); return
+                }
+                target = null
                 result(true)
-                android.media.MediaScannerConnection.scanFile(this@HubService, arrayOf(t.path), null, null)
+                android.media.MediaScannerConnection.scanFile(this@HubService, arrayOf(saved.path), null, null)
                 transfer = null; updateNotification(); return
             }
             val u = uri ?: run { abort("couldn't create the file"); return }

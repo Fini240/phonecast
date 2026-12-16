@@ -27,14 +27,20 @@ final class DiskLRU {
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
     }
 
-    /// A finished download. Evicts older files past the limit (never this one); returns the evicted keys.
+    /// A finished download. Only active drags may exceed the limit; returns the evicted keys.
     @discardableResult
-    func add(_ key: String, _ url: URL, now: Date = Date()) -> [String] {
+    func add(_ key: String, _ url: URL, pinFor: TimeInterval = 0, now: Date = Date()) -> [String] {
         if let old = entries[key], old.url != url { delete(old.url) }
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
+        if size > limit && pinFor <= 0 {
+            entries[key] = nil
+            delete(url)
+            return [key]
+        }
         entries[key] = Entry(url: url, size: size, used: now, pinnedUntil: nil)
         touchFile(url, now)
-        return enforce(now: now, keep: key)
+        if pinFor > 0 { pin(key, for: pinFor, now: now) }
+        return enforce(now: now)
     }
 
     /// The file, if still there; counts as a use.
@@ -48,8 +54,15 @@ final class DiskLRU {
 
     /// Handed to a drag (the receiver may read it a bit later): not evicted for `seconds`.
     func pin(_ key: String, for seconds: TimeInterval = 60, now: Date = Date()) {
-        entries[key]?.pinnedUntil = now.addingTimeInterval(seconds)
+        let until = now.addingTimeInterval(seconds)
+        entries[key]?.pinnedUntil = until
         entries[key]?.used = now
+        // Recheck even if no more photos arrive. A later drag may have renewed the pin.
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, self.entries[key]?.pinnedUntil == until else { return }
+            self.entries[key]?.pinnedUntil = nil
+            self.enforce()
+        }
     }
 
     func remove(_ key: String) { if let e = entries.removeValue(forKey: key) { delete(e.url) } }
@@ -58,13 +71,12 @@ final class DiskLRU {
     func discard(_ url: URL) { if inside(url) { delete(url) } }
 
     @discardableResult
-    func enforce(now: Date = Date(), keep: String? = nil) -> [String] {
+    func enforce(now: Date = Date()) -> [String] {
         var total = totalBytes
         guard total > limit else { return [] }
         var out: [String] = []
         for (k, e) in entries.sorted(by: { $0.value.used < $1.value.used }) {
             if total <= limit { break }
-            if k == keep { continue }
             if let p = e.pinnedUntil, p > now { continue }
             entries[k] = nil; delete(e.url)
             total -= e.size; out.append(k)

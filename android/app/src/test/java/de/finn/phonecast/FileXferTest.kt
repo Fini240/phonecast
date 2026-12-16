@@ -9,6 +9,57 @@ import org.junit.Test
 import kotlin.concurrent.thread
 
 class FileXferTest {
+    @Test fun simultaneousUploadsReserveDifferentFiles() {
+        val dir = java.nio.file.Files.createTempDirectory("uploads").toFile()
+        try {
+            val original = dir.resolve("photo.jpg").apply { writeText("original") }
+            val start = java.util.concurrent.CountDownLatch(1)
+            val workers = (1..12).map { n -> thread {
+                start.await()
+                val part = java.io.File.createTempFile(".phonecast-put-", ".part", dir)
+                part.writeText("$n")
+                FileXfer.publish(part, original.name)
+            } }
+            start.countDown()
+            workers.forEach { it.join() }
+            assertEquals("original", original.readText())
+            assertEquals((1..12).map { "$it" }.toSet(), dir.listFiles()!!.filter { it != original }.map { it.readText() }.toSet())
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun unreadableSubfolderIsReportedButUnreadableRootFails() {
+        val dir = java.nio.file.Files.createTempDirectory("skip").toFile()
+        try {
+            val blocked = object : java.io.File(dir, "blocked") {
+                override fun listFiles(): Array<java.io.File>? = null
+            }
+            blocked.mkdir()
+            val root = object : java.io.File(dir.path) {
+                override fun listFiles() = arrayOf<java.io.File>(blocked)
+            }
+            val dest = dir.resolve("out.zip")
+            assertFalse(FileXfer.zipFolder(root, dest))
+            java.util.zip.ZipFile(dest).use {
+                val note = it.getEntry("PhoneCast-skipped-folders.txt")
+                assertTrue(it.getInputStream(note).bufferedReader().readText().contains("blocked"))
+            }
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) { FileXfer.zipFolder(blocked, dest) }
+        } finally { dir.deleteRecursively() }
+    }
+
+    @Test fun zipIncludesEmptyDirectoriesAndFailsOnMissingContents() {
+        val dir = java.nio.file.Files.createTempDirectory("zipping").toFile()
+        try {
+            val src = dir.resolve("folder")
+            src.resolve("empty").mkdirs()
+            val dest = dir.resolve("out.zip")
+            FileXfer.zipFolder(src, dest)
+            java.util.zip.ZipFile(dest).use { assertNotNull(it.getEntry("folder/empty/")) }
+            java.nio.file.Files.createSymbolicLink(src.resolve("gone").toPath(), dir.resolve("absent").toPath())
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) { FileXfer.zipFolder(src, dest) }
+        } finally { dir.deleteRecursively() }
+    }
+
     @Test fun receiveChecks() {
         assertNull(FileXfer.receiveError(size = 10, got = 10, closed = true))
         assertNull(FileXfer.receiveError(size = -1, got = 3, closed = true))       // unknown size: anything goes

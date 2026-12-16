@@ -990,8 +990,9 @@ final class PhotoCache {
         }
         tokens[uri] = nil; reqs[uri] = nil
         let pinned = hard.removeValue(forKey: uri) != nil
-        if let u { disk.add(uri, u); if pinned { disk.pin(uri) } }
-        list.forEach { $0(u) }
+        if let u { disk.add(uri, u, pinFor: pinned ? 60 : 0) }
+        let retained = u == nil ? nil : disk.url(uri)
+        list.forEach { $0(retained) }
     }
 
     private static func jpeg(_ src: URL) -> URL? {

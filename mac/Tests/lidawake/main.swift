@@ -14,6 +14,7 @@ final class FakeDog: LidWatchdog {
 /// The pretend Mac: `disabled` is what `pmset -g` reads; `failRestore` makes `disablesleep 0` not stick.
 final class FakeMac {
     var disabled = false
+    var unreadable = false
     var failRestore = false
     var calls: [Bool] = []
     var dogs: [FakeDog] = []
@@ -27,7 +28,7 @@ final class FakeMac {
                 if failRestore { return (1, "sudo: a password is required") }
                 disabled = false; return (0, "")
             },
-            readSleepDisabled: { [unowned self] in disabled },
+            readSleepDisabled: { [unowned self] in unreadable ? nil : disabled },
             sudoOK: { true },
             ruleInstalled: { true },
             mayInstallRule: false,
@@ -154,8 +155,21 @@ do {
     check(!mac.disabled && !d.bool(forKey: "lidAwakeOwned") && mac.running == 0, "half-failed enable is undone and released")
     _ = la
 }
-check(LidAwake.parseSleepDisabled(" SleepDisabled\t\t1\n hibernatemode 3") && !LidAwake.parseSleepDisabled(" SleepDisabled\t\t0")
-      && !LidAwake.parseSleepDisabled("no such line"), "pmset -g parsing")
+check(LidAwake.parseSleepDisabled(" SleepDisabled 1") == true && LidAwake.parseSleepDisabled(" SleepDisabled 0") == false
+      && LidAwake.parseSleepDisabled("no such line") == nil && LidAwake.parseSleepDisabled("SleepDisabled ?") == nil, "pmset -g parsing")
+do {
+    let (la, mac, d) = fresh()
+    la.enable(minutes: 5)
+    mac.unreadable = true
+    la.disable()
+    check(la.restorePending && d.bool(forKey: "lidAwakeOwned") && mac.running == 1, "unknown state retains recovery")
+    mac.unreadable = false
+    la.check()
+    check(!la.restorePending && mac.running == 0, "confirmed restore releases watchdog")
+}
+let broken = LidAwake.watchdogScript(pid: 99999999, sudo: "/usr/bin/false", pmset: "/usr/bin/false", tries: 2, step: 0)
+check(LidAwake.run("/bin/sh", ["-c", broken]).status == 1, "failed status read is not success")
+
 
 // 7. the watchdog shell script, against a fake sudo + pmset (state in files), with a pid that's already gone
 let dir = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("lidawake-\(getpid())")

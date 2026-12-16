@@ -588,7 +588,10 @@ final class Hub: NSObject, NSMenuDelegate {
         case HT.fileStop:
             if let id = FileWire.id(p) { acks.stop(id) }
         case HT.fileResult:
-            if let r = FileWire.parseResult(p) { acks.deliver(r) }
+            if let r = FileWire.parseResult(p) {
+                NSLog("hub: file result id=\(r.id) ok=\(r.ok) bytes=\(r.got)")
+                acks.deliver(r)
+            }
         default:
             DispatchQueue.main.async { self.mainPacket(l, t, p) }
         }
