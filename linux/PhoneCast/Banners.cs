@@ -33,7 +33,7 @@ static class Banners
         if (img == null) return AppIcon;
         try
         {
-            iconDir ??= Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"phonecast-{Environment.UserName}-icons")).FullName;
+            iconDir ??= Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"phonecast-{Environment.UserName}-icons", PhoneProfiles.ActiveId)).FullName;
             var f = Path.Combine(iconDir, Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(key)))[..16] + ".png");
             if (!System.IO.File.Exists(f)) System.IO.File.WriteAllBytes(f, img.Png());
             return f;

@@ -4,41 +4,47 @@ using System.Text.Json.Nodes;
 namespace PhoneCast;
 
 /// Small JSON settings file in %APPDATA%\PhoneCast (the Windows twin of the Mac's UserDefaults).
+/// Keys that belong to one phone (PhoneProfiles.IsPhoneKey) live in the active phone's own file under phones/<id>/.
 static class Settings
 {
     /// PHONECAST_SETTINGS_DIR: a separate settings folder (tests), else %APPDATA%\PhoneCast.
-    static readonly string Dir = Environment.GetEnvironmentVariable("PHONECAST_SETTINGS_DIR") is string d && d != ""
-        ? d : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PhoneCast");
+    static readonly string Dir = PhoneProfiles.BaseDir;
     static readonly string FilePath = Path.Combine(Dir, "settings.json");
-    static JsonObject root = Load();
+    static readonly string PhonePath = PhoneProfiles.ActiveFile;
+    static JsonObject root = Load(FilePath);
+    static JsonObject phone = Load(PhonePath);
 
-    static JsonObject Load()
+    static JsonObject Load(string path)
     {
-        try { return JsonNode.Parse(File.ReadAllText(FilePath)) as JsonObject ?? new JsonObject(); }
+        try { return JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? new JsonObject(); }
         catch { return new JsonObject(); }
     }
 
-    static void Save()
+    static JsonObject For(string k) => PhoneProfiles.IsPhoneKey(k) ? phone : root;
+
+    static void Save(string k)
     {
+        bool mine = PhoneProfiles.IsPhoneKey(k);
+        var path = mine ? PhonePath : FilePath;
         try
         {
-            Directory.CreateDirectory(Dir);
-            File.WriteAllText(FilePath + ".tmp", root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(FilePath + ".tmp", FilePath, true);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path + ".tmp", (mine ? phone : root).ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(path + ".tmp", path, true);
         }
         catch { }
     }
 
-    public static string Str(string k) => root[k]?.GetValue<string>();
-    public static int Int(string k, int def = 0) { try { return root[k]?.GetValue<int>() ?? def; } catch { return def; } }
-    public static double Dbl(string k, double def = 0) { try { return root[k]?.GetValue<double>() ?? def; } catch { return def; } }
-    public static bool Bool(string k, bool def = false) { try { return root[k]?.GetValue<bool>() ?? def; } catch { return def; } }
-    public static bool Has(string k) => root[k] != null;
-    public static void Set(string k, string v) { if (v == null) root.Remove(k); else root[k] = v; Save(); }
-    public static void Set(string k, int v) { root[k] = v; Save(); }
-    public static void Set(string k, double v) { root[k] = v; Save(); }
-    public static void Set(string k, bool v) { root[k] = v; Save(); }
-    public static void Remove(string k) { root.Remove(k); Save(); }
+    public static string Str(string k) => For(k)[k]?.GetValue<string>();
+    public static int Int(string k, int def = 0) { try { return For(k)[k]?.GetValue<int>() ?? def; } catch { return def; } }
+    public static double Dbl(string k, double def = 0) { try { return For(k)[k]?.GetValue<double>() ?? def; } catch { return def; } }
+    public static bool Bool(string k, bool def = false) { try { return For(k)[k]?.GetValue<bool>() ?? def; } catch { return def; } }
+    public static bool Has(string k) => For(k)[k] != null;
+    public static void Set(string k, string v) { if (v == null) For(k).Remove(k); else For(k)[k] = v; Save(k); }
+    public static void Set(string k, int v) { For(k)[k] = v; Save(k); }
+    public static void Set(string k, double v) { For(k)[k] = v; Save(k); }
+    public static void Set(string k, bool v) { For(k)[k] = v; Save(k); }
+    public static void Remove(string k) { For(k).Remove(k); Save(k); }
     public static string LogDir { get { var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PhoneCast"); Directory.CreateDirectory(d); return d; } }
 }
 

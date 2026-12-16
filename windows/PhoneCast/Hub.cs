@@ -61,7 +61,8 @@ sealed class HubLink : ITransferLink
                 if (cert == null) return false;
                 seenFp = Fingerprint(cert);
                 // after the first pairing only that phone's key is accepted
-                return pinned == null || pinned == seenFp;
+                // (an unpaired profile never adopts a phone another remembered profile already has)
+                return pinned == null ? !PhoneProfiles.KeyUsedByOther(seenFp) : pinned == seenFp;
             });
             // the OS picks the newest TLS; the phone itself only accepts TLS 1.3
             ssl.AuthenticateAsClient(new SslClientAuthenticationOptions { TargetHost = "PhoneCast" });

@@ -138,9 +138,27 @@ class HubService : Service() {
         const val ACTION_SEND_TEXT = "de.finn.phonecast.SEND_TEXT"
         const val EXTRA_URIS = "uris"
         const val EXTRA_TEXT = "text"
+        const val ACTION_QUEUE_FILES = "de.finn.phonecast.QUEUE_FILES"
+        const val EXTRA_PAIR = "pair"
 
         @Volatile var instance: HubService? = null
             private set
+
+        /** Intent that queues [uris] offline for the QR-paired computer [pairId] (see [Outbox]); the URIs' read grant travels with it. */
+        fun queueIntent(c: Context, uris: List<Uri>, pairId: String): Intent = Intent(c, HubService::class.java).apply {
+            action = ACTION_QUEUE_FILES
+            putExtra(EXTRA_PAIR, pairId)
+            putParcelableArrayListExtra(EXTRA_URIS, ArrayList(uris))
+            if (uris.isNotEmpty()) {
+                clipData = android.content.ClipData.newRawUri("", uris[0]).also { cd -> uris.drop(1).forEach { cd.addItem(android.content.ClipData.Item(it)) } }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+
+        /** Offline queue for one explicitly chosen QR-paired computer; copies in the background, toasts the result. */
+        fun queue(c: Context, uris: List<Uri>, pairId: String) {
+            try { c.startForegroundService(queueIntent(c, uris, pairId)) } catch (e: Exception) { Log.w(TAG, "can't queue", e) }
+        }
 
         fun start(c: Context) {
             try { c.startForegroundService(Intent(c, HubService::class.java)) }
@@ -249,6 +267,18 @@ class HubService : Service() {
                     else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(EXTRA_URIS)
                 uris?.let { sendFiles(it) }
             }
+            ACTION_QUEUE_FILES -> {
+                val uris = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(EXTRA_URIS, Uri::class.java)
+                    else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(EXTRA_URIS)
+                val pair = intent.getStringExtra(EXTRA_PAIR)
+                if (uris != null && pair != null) xfer.execute {
+                    val (ok, no) = Outbox.stage(this, pair, uris)
+                    val who = Auth.pairs(this)[pair]?.name ?: "computer"
+                    toast(if (ok > 0) tr("Queued {0} file(s) for {1}; sent when it reconnects (24 h)", ok, who) + (if (no > 0) tr(" – {0} skipped (limit)", no) else "")
+                        else tr("Couldn't queue (limit {0} files / 200 MB)", Outbox.MAX_ITEMS))
+                    if (ok > 0) clients.firstOrNull { it.qrId == pair }?.let { drainOutbox(it) }   // it connected meanwhile
+                }
+            }
             ACTION_SEND_TEXT -> intent.getStringExtra(EXTRA_TEXT)?.let { t ->
                 // a shared link opens in the Mac's browser; other text goes to its clipboard
                 val url = t.trim()
@@ -328,6 +358,28 @@ class HubService : Service() {
                 if (c !in clients) break
                 try { sendOne(c, u) } catch (e: Exception) { Log.w(TAG, "send $u", e); toast("Couldn't send a file: ${e.message}") }
             }
+            transfer = null; updateNotification()
+        }
+    }
+
+    /** Queued offline files go out only to a computer that just proved the QR secret of the pair they were queued for. */
+    private fun drainOutbox(c: Client) {
+        val pair = c.qrId ?: return
+        if (Outbox.count(this, pair) == 0) return
+        xfer.execute {
+            var sent = 0
+            while (c in clients && c.isOpen) {
+                val q = Outbox.claim(this, pair) ?: break
+                try {
+                    sendStream(c, q.name, q.size, 0) { Outbox.open(this, q) }
+                    Outbox.done(this, q); sent++
+                } catch (e: Exception) {
+                    Log.w(TAG, "queued send ${q.name}", e)
+                    Outbox.release(this, q, c in clients && c.isOpen)   // a lost connection isn't the file's fault
+                    break
+                }
+            }
+            if (sent > 0) toast(tr("Sent {0} queued file(s) to {1}", sent, c.name))
             transfer = null; updateNotification()
         }
     }
@@ -495,7 +547,7 @@ class HubService : Service() {
             if (relay.startsWith("wss://") && relay.length < 200 && relay != Prefs.relayUrl(this)) {
                 Prefs.setRelayUrl(this, relay); Relay.restart(this)
             }
-            val cl = Client(s, hello.optString("name", qr?.name ?: "Mac"), hello.optString("os", "mac"), hello.optBoolean("fileAck"))
+            val cl = Client(s, hello.optString("name", qr?.name ?: "Mac"), hello.optString("os", "mac"), hello.optBoolean("fileAck"), qr?.id)
             c = cl
             // the same computer reconnecting replaces its old connection; other computers stay
             clients.filter { it.name == cl.name && it.os == cl.os }.forEach { clients.remove(it); it.close() }
@@ -512,6 +564,7 @@ class HubService : Service() {
             updateNotification()
             pushStatus()
             extras.connected()
+            drainOutbox(cl)
 
             // files this computer is sending us; only this thread touches the map
             val files = HashMap<Int, Incoming>()
@@ -933,7 +986,7 @@ class HubService : Service() {
      * before bulk packets (file chunks), so a big transfer never delays a notification.
      */
     /** One linked computer; [os] "mac", "windows" or "quest" (a Meta Quest headset, from its HELLO). */
-    private class Client(val socket: Socket, val name: String, val os: String, val fileAck: Boolean = false) {
+    private class Client(val socket: Socket, val name: String, val os: String, val fileAck: Boolean = false, val qrId: String? = null) {
         /** What it last said about itself (STATUS). */
         @Volatile var status: JSONObject? = null
         /** Files this phone is sending it, by id (for FILE_STOP / FILE_RESULT). */

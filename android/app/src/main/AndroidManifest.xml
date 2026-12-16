@@ -154,7 +154,7 @@
         <activity
             android:name=".ShareActivity"
             android:exported="true"
-            android:label="PhoneCast to Mac"
+            android:label="Send with PhoneCast"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">

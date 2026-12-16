@@ -109,7 +109,7 @@ static class Toasts
         if (icon == null) return null;
         try
         {
-            var dir = Path.Combine(Settings.LogDir, "icons");
+            var dir = PhoneProfiles.ScopedDir(Path.Combine(Settings.LogDir, "icons"));   // icons are per phone (same package, other phone's icon)
             Directory.CreateDirectory(dir);
             var f = Path.Combine(dir, string.Concat(pkg.Split(Path.GetInvalidFileNameChars())) + ".png");
             if (!System.IO.File.Exists(f)) lock (icon) icon.Save(f, ImageFormat.Png);

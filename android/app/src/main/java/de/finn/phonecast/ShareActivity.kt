@@ -32,7 +32,23 @@ class ShareActivity : Activity() {
             val text = i.getStringExtra(Intent.EXTRA_TEXT)
             if (text != null) { svc.action = HubService.ACTION_SEND_TEXT; svc.putExtra(HubService.EXTRA_TEXT, text) }
         }
-        try { startForegroundService(svc) } catch (_: Exception) {}
+        // Offline file share: opt in per share by picking one QR-paired computer (see Outbox); nothing is queued otherwise.
+        val pairs = Auth.pairs(this).values.toList()
+        if (uris.isNotEmpty() && HubService.instance?.connected != true && pairs.isNotEmpty()) {
+            val names = pairs.map { it.name } + tr("Don't queue")
+            android.app.AlertDialog.Builder(this)
+                .setTitle(tr("Not connected – send later to:"))
+                .setItems(names.toTypedArray()) { _, which ->
+                    if (which < pairs.size) HubService.queue(this, uris, pairs[which].id)
+                    finish()
+                }
+                .setOnCancelListener { finish() }
+                .show()
+            return
+        }
+        go(svc)
         finish()
     }
+
+    private fun go(svc: Intent) { try { startForegroundService(svc) } catch (_: Exception) {} }
 }

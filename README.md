@@ -107,6 +107,24 @@ The one-line installer also adds the udev rule for the USB cable. See [Linux](#l
    back on. Or install from a computer with USB debugging: `adb install PhoneCast.apk`.
 2. Open PhoneCast and tap **Start sharing**. If the dialog offers it, choose **Share entire screen**.
 
+## Phones and accounts
+
+PhoneCast works without an account. Google sign-in is optional and currently in testing.
+On Android open **Settings → PhoneCast account**. On Mac open **Settings → Account**.
+On Windows or Linux use **Account** next to the phone picker.
+
+1. Choose **Sign in with Google** on both devices. Compare each browser code with the app that opened it. Only approve a login you started.
+2. Keep Settings open on the phone. On the computer select the phone and choose **Pair**.
+3. Compare the second code on the phone and computer before approving on each. A matching account by itself grants no phone access.
+
+You can also add another phone with QR pairing. The desktop remembers several phones and connects to one at a time. Switching restarts the desktop app. Finish transfers first. Use **Forget** to remove a local phone profile and remove the computer under **Paired computers** on Android. Signing out of Google leaves existing pairings intact. Account discovery works separately from the internet relay allowlist described below.
+
+**Send later.** When disconnected, use **Send files later** on Android or share a file to PhoneCast and choose a QR-paired computer. Android keeps a private copy for up to 24 hours of delivery attempts (8 files, 100 MB each, 200 MB total). Review or cancel under **Settings → Computers → Queued files**. Expired copies are removed on the next queue check. On desktop, confirm the prompt when sending regular files offline. Keep the app open and the files unchanged until that same phone reconnects. Desktop queues are in memory and disappear on quit or switching phones.
+
+**Account data.** The sign-in service checks Google identity and uses a hash of the account identifier to group device names, public keys, platform, last activity and hashed sessions. The browser requests no Drive, Contacts, Calendar or Photos permission. Pairing messages are encrypted between devices and expire after ten minutes. Up to 16 registrations are kept per account, with inactive devices removed after 90 days. Android can manually back up and restore just resolution and bitrate. The backup is removed when the last account registration is removed. Keep QR and pairing codes private.
+
+See [future features and test priorities](ROADMAP.md).
+
 ## Connect
 
 - **USB cable:** plug the phone into the Mac with a data cable and open PhoneCast on the Mac. Allow

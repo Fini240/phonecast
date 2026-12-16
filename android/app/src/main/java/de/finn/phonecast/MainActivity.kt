@@ -246,13 +246,22 @@ class MainActivity : Activity() {
         val computersBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val noneStatus = u.Status()
         val pair = u.primary("Pair a computer") { scanComputer() }
-        val noneCard = u.card(noneStatus.view, pair,
+        val later = u.tonal("Send files later") {
+            val pairs = Auth.pairs(this).values.toList()
+            AlertDialog.Builder(this).setTitle(tr("Send when this computer reconnects"))
+                .setItems(pairs.map { it.name }.toTypedArray()) { _, i ->
+                    pickFiles("queue", pairs[i].id)
+                }.show()
+        }
+        val noneCard = u.card(noneStatus.view, later, pair,
             u.quiet("Connection settings") { show("settings"); (pages["settings"] as? ScrollView)?.scrollTo(0, 0) })
         val gettingStarted = u.card(u.title("Before you connect"),
             u.label("Install PhoneCast on your computer. The QR code is in Settings on the computer.", 15f, secondary = true),
             u.tonal("Get the desktop app") {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Fini240/phonecast#get-started")))
             })
+        val homeAccount = Account.Card(this, u)
+        updaters += { homeAccount.refresh(); u.gone(homeAccount.view, Auth.pairs(this).isNotEmpty() || (HubService.instance?.computers?.isNotEmpty() ?: false)) }
         var computersSig: String? = null
         val cardStatus = HashMap<Pair<String, String>, Ui.Status>()
         val network = u.card(u.title("Network status"), devices.view)
@@ -294,6 +303,7 @@ class MainActivity : Activity() {
                 comps.isEmpty() -> noneStatus.set(u.grey, "No computer connected", "Open PhoneCast on a paired computer to reconnect.")
             }
             pair.text = tr(if (paired) "Pair another computer" else "Scan a computer's QR code")
+            u.gone(later, Auth.pairs(this).isEmpty())
             u.gone(pair, hub == null)
             u.gone(gettingStarted, hub == null || paired)
             u.gone(sharingCard, !paired && CaptureService.instance == null)
@@ -338,7 +348,7 @@ class MainActivity : Activity() {
         // Keep both screen directions on the left and secondary actions on the right.
         return u.page2("PhoneCast",
             left = listOf(computersBox, sharingCard),
-            right = listOf(gettingStarted, agentCard, pcLink, network, updateCard))
+            right = listOf(gettingStarted, homeAccount.view, agentCard, pcLink, network, updateCard))
     }
 
     private fun scanComputer() {
@@ -835,16 +845,30 @@ class MainActivity : Activity() {
                     addView(u.quiet("Remove", u.red) {
                         AlertDialog.Builder(this@MainActivity).setTitle(tr("Remove {0}?", pr.name))
                             .setMessage(tr("It can't connect until you scan its code again (or enter the PIN)."))
-                            .setPositiveButton(tr("Remove")) { _, _ -> Auth.removePair(this@MainActivity, pr.id); tick() }
+                            .setPositiveButton(tr("Remove")) { _, _ -> Outbox.cancelPair(this@MainActivity, pr.id); Auth.removePair(this@MainActivity, pr.id); tick() }
                             .setNegativeButton(tr("Cancel"), null).show()
                     }.apply { layoutParams = LinearLayout.LayoutParams(-2, -2) })
                 })
             }
         }
+        val accountCard = Account.Card(this, u)
+        updaters += { accountCard.refresh() }
         return u.page2("Settings", left = listOf(
+            accountCard.view,
             u.card(u.title("Computers"),
                 u.tonal("Scan a computer's QR code") { scanComputer() },
                 u.details("Paired computers", pairsBox),
+                u.quiet("Queued files") {
+                    val items = Outbox.items(this)
+                    if (items.isEmpty()) toast("No files waiting to send")
+                    else {
+                        val names = Auth.pairs(this)
+                        AlertDialog.Builder(this).setTitle(tr("Tap to cancel a transfer"))
+                            .setItems(items.map { it.name + " → " + names[it.pair]?.name }.toTypedArray()) { _, i ->
+                                if (!Outbox.cancel(this, items[i].id)) toast("Already sending")
+                            }.show()
+                    }
+                },
                 u.details("Pair with a PIN instead",
                     u.label("Enter this on the computer once:", 14f, secondary = true),
                     pinView, addrRows.view,
@@ -958,7 +982,7 @@ class MainActivity : Activity() {
     private var filesName: String? = null
 
     private fun pickFiles(os: String, name: String) {
-        if (HubService.instance?.connected != true) { toast("Device disconnected"); return }
+        if (os != "queue" && HubService.instance?.connected != true) { toast("Device disconnected"); return }
         filesTo = os; filesName = name
         @Suppress("DEPRECATION")
         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -1020,6 +1044,7 @@ class MainActivity : Activity() {
             if (uris.isEmpty()) data.data?.let { uris.add(it) }
             val os = filesTo ?: return toast("Select the receiving device again")
             val name = filesName ?: return toast("Select the receiving device again")
+            if (os == "queue") return HubService.queue(this, uris, name)
             HubService.instance?.sendFiles(uris, os, name) ?: toast("Device disconnected")
             return
         }

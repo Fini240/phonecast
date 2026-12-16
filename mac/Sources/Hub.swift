@@ -346,6 +346,7 @@ final class Hub: NSObject, NSMenuDelegate {
                 self.candidateIndex = 0; self.lastPong = CACurrentMediaTime()
                 self.sendStatus()
                 self.store.refreshAll()
+                self.flushOutbox(l)
                 AgentHub.shared.emit = { [weak l] o in
                     guard let l, let d = try? JSONSerialization.data(withJSONObject: o) else { return }
                     l.send(HT.agentEvent, d)
@@ -661,8 +662,10 @@ final class Hub: NSObject, NSMenuDelegate {
                 }
                 if incoming[id] != nil { failIncoming(id, .cancelled, l: nil, stopSender: false) }   // id reused: old one is dead
                 let tid = quietReqs.remove(req) != nil ? 0 : store.beginTransfer(name: name, outgoing: false, size: size)
-                let f = IncomingFile(name: name, size: size, temp: tempReqs.contains(req) || kind == "clipimg",
-                                     base: fetchDirs.removeValue(forKey: req)) { [weak self] f in
+                let isTemp = tempReqs.contains(req) || kind == "clipimg"
+                // saved files: ~/Downloads, or the active phone's own sub-folder (PhoneProfiles.swift)
+                let f = IncomingFile(name: name, size: size, temp: isTemp,
+                                     base: fetchDirs.removeValue(forKey: req) ?? (isTemp ? nil : PhoneProfiles.downloadsDir)) { [weak self] f in
                     self?.store.progress(tid, f)
                 }
                 incoming[id] = f
@@ -834,8 +837,16 @@ final class Hub: NSObject, NSMenuDelegate {
         if p.runModal() == .OK { sendFiles(p.urls, dir: dir, done: done) }
     }
 
-    func sendFiles(_ urls: [URL], dir: String? = nil, clip: Bool = false, done: (() -> Void)? = nil) {
+    /// Files waiting for the pinned phone to reconnect (memory only; see Outbox.swift).
+    let outbox = Outbox()
+
+    /// `offlineQueue: false` for screenshots and anything else that must not wait; clips and `dir` sends never queue.
+    func sendFiles(_ urls: [URL], dir: String? = nil, clip: Bool = false, offlineQueue: Bool = true, done: (() -> Void)? = nil) {
         guard let l = link, connected else {
+            if offlineQueue, dir == nil, !clip, let fp = UserDefaults.standard.string(forKey: "phoneKey") {
+                DispatchQueue.main.async { self.offerQueue(urls, for: fp); done?() }
+                return
+            }
             Banners.shared.info("Phone not connected", "Open PhoneCast on the phone; it connects by itself."); return
         }
         sendQueue.async {
@@ -843,6 +854,31 @@ final class Hub: NSObject, NSMenuDelegate {
             DispatchQueue.main.async { done?() }
         }
     }
+
+    /// Phone offline: ask, then keep regular files for exactly this pinned phone until it reconnects.
+    private func offerQueue(_ urls: [URL], for fp: String) {
+        let files = urls.filter { Outbox.snapshot($0) != nil }
+        guard !files.isEmpty else {
+            Banners.shared.info("Phone not connected", "Only regular files can wait for the phone; folders can't."); return
+        }
+        let a = NSAlert()
+        a.messageText = tr("Phone not connected")
+        a.informativeText = tr("Send %d file(s) when the phone reconnects? They stay on this Mac until then and are skipped if they change. Quitting PhoneCast forgets the queue.", files.count)
+        a.addButton(withTitle: tr("Send when connected")); a.addButton(withTitle: tr("Cancel"))
+        NSApp.activate(ignoringOtherApps: true)
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        let n = outbox.add(files, for: fp)
+        Banners.shared.info("Queued", "\(outbox.count) file(s) will go out when \(store.phoneName) reconnects" + (n < files.count ? " (some skipped: limit \(Outbox.maxFiles) files / 2 GB)." : "."))
+    }
+
+    /// Authenticated + pinned phone is back: hand its queued files to the normal transfer path.
+    private func flushOutbox(_ l: HubLink) {
+        guard let fp = l.certFingerprint, fp == UserDefaults.standard.string(forKey: "phoneKey"), outbox.owner == fp else { return }
+        let urls = outbox.take(for: fp)
+        if !urls.isEmpty { sendFiles(urls, offlineQueue: false) }
+    }
+
+    @objc func cancelQueuedFiles(_ s: Any?) { outbox.cancel() }
 
     /// One file (a folder goes as one zip) on the send queue. Success only when every byte went out, and,
     /// with a phone that answers (fileAck), when the phone confirmed it has them all.
@@ -999,6 +1035,10 @@ final class Hub: NSObject, NSMenuDelegate {
             info(store.linkState)
         }
         if let t = store.transfers.first(where: { $0.state == .running }) { info("\(t.outgoing ? "Sending" : "Receiving") \(t.name) \(Int(t.progress * 100)) %") }
+        if outbox.count > 0 {
+            info("Waiting for phone: \(outbox.count) file(s)")
+            _ = act("Cancel queued files", #selector(cancelQueuedFiles(_:)))
+        }
         m.addItem(.separator())
         _ = act("Open PhoneCast", #selector(openMain(_:)))
         if connected, let np = store.nowPlaying {

@@ -57,7 +57,7 @@ sealed class Store
     {
         bool was = Connected;
         Connected = on;
-        if (name != null) PhoneName = name;
+        if (name != null) { PhoneName = name; if (on) PhoneProfiles.NoteName(name); }
         LinkState = on ? tr("Connected") : tr("Looking for the phone…");
         if (!on) { Rtt = -1; Ringing = false; Media = null; Art = null; Call = null; Banners.EndCall(); }
         Fire("status");

@@ -26,7 +26,7 @@ sealed unsafe partial class App : IPhoneLink
     FileTransfer files;
     FileTransfer Files => LazyInitializer.EnsureInitialized(ref files, () =>
     {
-        var f = new FileTransfer(new StoreTransfers(), () => DownloadsDir, Path.Combine(Path.GetTempPath(), "PhoneCast"))
+        var f = new FileTransfer(new StoreTransfers(), () => DownloadsDir, PhoneProfiles.ScopedDir(Path.Combine(Path.GetTempPath(), "PhoneCast")))
             { Log = Log, OnArrived = FileArrived, OnSent = FileSent };
         f.SweepTemp();
         return f;
@@ -36,7 +36,7 @@ sealed unsafe partial class App : IPhoneLink
     {
         get
         {
-            var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "PhoneCast");
+            var d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "PhoneCast", PhoneProfiles.DownloadsSub);   // each phone has its own folder (the first keeps the plain one)
             Directory.CreateDirectory(d);
             return d;
         }
@@ -73,6 +73,7 @@ sealed unsafe partial class App : IPhoneLink
                 h.SendJson(HubLink.Status, new JsonObject { ["name"] = Environment.MachineName, ["os"] = "windows" });
                 var name = h.PhoneName;
                 Ui.Post(() => { Store.Shared.SetConnected(true, name); AutoLock.Changed(true); });
+                DeliverOutbox(h);
             }
             else
             {
@@ -316,8 +317,47 @@ sealed unsafe partial class App : IPhoneLink
     void SendFiles(string[] paths, string dir = null, bool clip = false, bool deleteAfter = false)
     {
         var h = hub;
-        if (h == null || !hubUp) { Banners.Info(tr("The phone isn't linked"), tr("Open PhoneCast on the phone; the link connects by itself.")); if (deleteAfter) foreach (var x in paths) Files.DeleteTemp(x); return; }
+        if (h == null || !hubUp)
+        {
+            // regular files for the default folder only (no clips, temp files or custom phone paths): offer to send when the phone is back
+            if (!clip && !deleteAfter && string.IsNullOrEmpty(dir) && QueueOffline(paths)) return;
+            Banners.Info(tr("The phone isn't linked"), tr("Open PhoneCast on the phone; the link connects by itself."));
+            if (deleteAfter) foreach (var x in paths) Files.DeleteTemp(x);
+            return;
+        }
         Files.Send(h, paths, dir, clip, deleteAfter);
+    }
+
+    readonly Outbox outbox = new();
+
+    /// Phone offline: after an explicit yes, keeps the files (path + size + time, not a copy) for the pinned phone.
+    /// False = nothing could be queued, the caller shows the usual "not linked" notice.
+    bool QueueOffline(string[] paths)
+    {
+        var key = Settings.Str("phoneKey");
+        if (key == null) return false;
+        outbox.Excluded = p => p.StartsWith(Files.TempRoot, StringComparison.OrdinalIgnoreCase);
+        var items = outbox.Prepare(paths, out var rejected);
+        if (items.Count == 0) return false;
+        var names = string.Join("\n", items.Take(5).Select(i => "• " + i.Name)) + (items.Count > 5 ? "\n…" : "");
+        var text = tr("The phone isn't linked. Send these {0} file(s) when the same phone reconnects?", items.Count) + "\n\n" + names
+            + "\n\n" + tr("Only if they're unchanged by then; they stay on this PC until then.")
+            + (rejected > 0 ? "\n" + tr("{0} other item(s) can't be queued (folders, links, too big or too many).", rejected) : "");
+        Ui.Post(() =>
+        {
+            if (MessageBox.Show(text, "PhoneCast", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            int kept = outbox.Add(key, items);
+            if (kept > 0) Banners.Info(tr("Waiting for the phone"), tr("{0} file(s) will be sent when it reconnects.", kept));
+        });
+        return true;
+    }
+
+    /// Right after the pinned phone logged in: sends what was queued for it, skipping files that changed.
+    void DeliverOutbox(HubLink h)
+    {
+        var ready = outbox.Take(Settings.Str("phoneKey"), out var skipped);
+        if (ready.Count > 0) { Banners.Info(tr("Sending queued files"), tr("{0} file(s) to {1}", ready.Count, h.PhoneName)); Files.Send(h, ready.ToArray()); }
+        if (skipped > 0) Banners.Info(tr("Queued files skipped"), tr("{0} file(s) changed, vanished or waited too long.", skipped));
     }
 
     /// The mirror window: show it if connected, else ask the phone to share and connect when it does.
@@ -373,7 +413,7 @@ sealed unsafe partial class App : IPhoneLink
     });
     void IPhoneLink.ShowConnect() => Post(() => ShowConnect());
     string IPhoneLink.PairCode() => PairCode();
-    public void ForgetPhoneKey() { Settings.Remove("phoneKey"); Post(() => { hub?.Close(); hubRetryAt = 0; }); }
+    public void ForgetPhoneKey() { Settings.Remove("phoneKey"); outbox.Clear(); Post(() => { hub?.Close(); hubRetryAt = 0; }); }
     public void NewPairCode()
     {
         Settings.Remove("pairId"); Settings.Remove("pairKey"); Settings.Set("qrPaired", false);

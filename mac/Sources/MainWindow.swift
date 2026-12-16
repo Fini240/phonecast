@@ -72,7 +72,7 @@ struct MainView: View {
                 SidebarBrand()
                 SidebarPhoneCard().tourTarget("phone")
                 SidebarQuickControls().tourTarget("quick")
-                // grouped by what you do: the phone itself, talking, its files, your computers; Settings last
+                // grouped by what you do: the phone itself, its files, talking, your computers; Settings last
                 Section(tr("Navigation")) { rows([.overview, .mirror]) }
                 Section(tr("Files & media")) { rows([.photos, .files, .apps, .transfers]) }
                 Section(tr("Communication")) { rows([.notifications, .messages, .calls, .contacts]) }
@@ -161,6 +161,7 @@ struct PhoneHeader: View {
                 }
                 if store.connected, !store.phoneSummary.isEmpty { Text(store.phoneSummary).font(.caption2).foregroundStyle(.tertiary) }
             }
+            PhonePickerMenu()
         }
         .padding(.vertical, 6)
         .selectionDisabled()
@@ -1254,7 +1255,9 @@ struct TransfersView: View {
         .toolbar {
             ToolbarItemGroup {
                 Button("Open Downloads") {
-                    NSWorkspace.shared.open(FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0])
+                    let dl = PhoneProfiles.downloadsDir
+                    try? FileManager.default.createDirectory(at: dl, withIntermediateDirectories: true)
+                    NSWorkspace.shared.open(dl)
                 }
                 Button { Hub.shared.chooseFiles(nil) } label: { Label("Send files or folders…", systemImage: "square.and.arrow.up") }
                     .labelStyle(.titleAndIcon).disabled(!store.connected)
@@ -1358,6 +1361,8 @@ struct SettingsView: View {
     private var form: some View {
         Form {
             if unpaired { pairSection.topic(.pair) }   // a new Mac starts here
+            PhonesSection()
+            AccountSection()
             Section("Notifications") {
                 Toggle("Show banners", isOn: Binding(get: { !store.muteAll }, set: { store.muteAll = !$0 }))
                 Toggle("Show them as macOS notifications (Notification Centre, Focus)", isOn: Binding(get: { NativeNotify.shared.wanted }, set: { NativeNotify.shared.wanted = $0 }))

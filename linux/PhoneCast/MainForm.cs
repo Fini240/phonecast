@@ -60,7 +60,7 @@ sealed class MainForm : Window
         Tray.SetFormIcon(this);
         DragDrop.SetAllowDrop(this, true);
 
-        var head = new StackPanel { Margin = new Thickness(8, 6, 0, 14), Children = { phoneName, phoneState } };
+        var head = new StackPanel { Margin = new Thickness(8, 6, 0, 14), Children = { phoneName, phoneState, BuildPhonePicker() } };
         nav.Background = Brushes.Transparent;
         var items = new List<Control>();
         foreach (var (k, t, g) in Sections)
@@ -110,6 +110,73 @@ sealed class MainForm : Window
             if (e.Key == Key.O && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift)) { Store.Shared.OpenPhoneWeb(); e.Handled = true; }
             else if (Tour.Running && e.Source is not TextBox) Tour.Key(e.Key);
         };
+    }
+
+    // ---------- remembered phones: the picker and the account button (under the phone's name) ----------
+
+    Button pickerButton;
+
+    Control BuildPhonePicker()
+    {
+        pickerButton = Ui.Button("", null);
+        pickerButton.Margin = new Thickness(0, 4, 6, 4);
+        pickerButton.MaxWidth = 130;
+        pickerButton.Click += (_, _) => ShowPhoneMenu();
+        var account = Ui.Button(tr("Account"), () => AccountUI.Open());
+        account.Margin = new Thickness(0, 4, 0, 4);
+        UpdatePicker();
+        PhoneProfiles.Changed += UpdatePicker;
+        return new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0), Children = { pickerButton, account } };
+    }
+
+    void UpdatePicker()
+    {
+        if (pickerButton == null) return;
+        pickerButton.Content = new TextBlock { Text = PhoneProfiles.Active.name + " ▾", TextTrimming = TextTrimming.CharacterEllipsis };
+    }
+
+    void ShowPhoneMenu()
+    {
+        var active = PhoneProfiles.ActiveId;
+        var all = PhoneProfiles.All;
+        var items = new List<(string, Action)>();
+        foreach (var p in all) { var id = p.id; items.Add(((id == active ? "✓ " : "    ") + p.name, () => SwitchPhone(id))); }
+        items.Add(("-", null));
+        items.Add((tr("Add a phone…"), AddPhone));
+        foreach (var p in all) { var id = p.id; var name = p.name; items.Add((tr("Rename {0}…", name), () => RenamePhone(id, name))); }
+        foreach (var p in all) { var id = p.id; var name = p.name; items.Add((tr("Forget {0}", name), () => ForgetPhone(id, name))); }
+        Ui.Menu(items.ToArray()).Open(pickerButton);
+    }
+
+    /// Switching restarts PhoneCast (the other phone's notifications, photos and files are never mixed in): ask when a transfer would be cut.
+    async Task<bool> OkToRestart(string extra = null)
+    {
+        bool busy = Store.Shared.Transfers.Any(t => t.State == Store.TState.Running);
+        if (!busy && extra == null) return true;
+        var text = (busy ? tr("A transfer is still running. PhoneCast restarts to switch phones and it would stop.") + " " : "") + extra;
+        return await Dialogs.Ask("PhoneCast", text.Trim(), tr("Continue"), tr("Cancel"));
+    }
+
+    async void SwitchPhone(string id) { if (id != PhoneProfiles.ActiveId && await OkToRestart()) PhoneProfiles.Switch(id); }
+
+    async void AddPhone()
+    {
+        if (await OkToRestart(tr("PhoneCast restarts and shows the pairing code (or PIN) for the new phone. The phones you already added stay saved."))) PhoneProfiles.AddAndSwitch();
+    }
+
+    async void RenamePhone(string id, string current)
+    {
+        var box = Ui.Input(); box.Text = current; box.MinWidth = 280;
+        if (await Dialogs.Ask(tr("Rename phone"), box, tr("OK"), tr("Cancel"), this)) PhoneProfiles.Rename(id, box.Text);
+    }
+
+    async void ForgetPhone(string id, string name)
+    {
+        bool isActive = id == PhoneProfiles.ActiveId;
+        var text = isActive
+            ? tr("Forget {0}? Its pairing and key maps are removed and PhoneCast restarts. Files already received stay in Downloads.", name)
+            : tr("Forget {0}? Its pairing and key maps are removed. Files already received stay in Downloads.", name);
+        if (await Dialogs.Ask("PhoneCast", text, tr("Forget"), tr("Cancel"))) PhoneProfiles.Forget(id);
     }
 
     void OnChanged(string what)

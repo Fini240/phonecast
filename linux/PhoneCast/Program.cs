@@ -22,7 +22,8 @@ static class Program
         if (args.Contains("--version")) { Console.WriteLine(App.Version); return; }
         if (args.Contains("--agents-selftest")) { AgentSelfTest.Run(args); return; }
         App.StartInTray = args.Contains("--tray") || args.Contains("--send");
-        if (!Single.Claim(args)) return;     // PhoneCast already runs: it got the files / shows its window
+        PhoneProfiles.WaitForPredecessor(args);   // relaunched for another phone: wait until the old PhoneCast is gone
+        if (!Single.Claim(args)) return;    // PhoneCast already runs: it got the files / shows its window
         App.StartArgs = args;
         DesktopEntry.Install();
         try { new App().Run(); }

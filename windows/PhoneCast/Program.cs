@@ -17,7 +17,9 @@ static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => App.Log("CRASH: " + e.ExceptionObject);
         var args = Environment.GetCommandLineArgs().Skip(1).ToArray();
         App.StartInTray = args.Contains("--tray") || args.Contains("--send");
-        if (!Single.Claim(args)) return;     // PhoneCast already runs: it got the files / shows its window
+        PhoneProfiles.WaitForPredecessor(args);   // relaunched for another phone: wait until the old PhoneCast is gone
+        PhoneProfiles.OnLeaving = Toasts.RemoveAll;   // the old phone's notifications don't stay in Action Center
+        if (!Single.Claim(args)) return;    // PhoneCast already runs: it got the files / shows its window
         App.StartArgs = args;
         Toasts.Start();                       // clicks and replies on Windows notifications
         try { new App().Run(); }

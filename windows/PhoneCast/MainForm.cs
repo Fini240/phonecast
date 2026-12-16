@@ -78,6 +78,7 @@ sealed class MainForm : Form
         phoneState.MaximumSize = new Size(LogicalToDeviceUnits(200), 0);
         head.Controls.Add(phoneName);
         head.Controls.Add(phoneState);
+        head.Controls.Add(BuildPhonePicker());
         nav.Dock = DockStyle.Fill;
         foreach (var (k, t, g) in Sections) nav.Items.Add(new NavItem { Key = k, Title = tr(t), Glyph = g });
         nav.SelectedIndexChanged += (_, _) => { if (nav.SelectedItem is NavItem n) ShowSection(n.Key); };
@@ -100,6 +101,90 @@ sealed class MainForm : Form
             if (e.Data?.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
                 Store.Shared.Link.SendFiles(files, current is FilesSection fs ? fs.DropFolder : null);
         };
+    }
+
+    // ---------- remembered phones: the picker and the account button (under the phone's name) ----------
+
+    FlatButton pickerButton;
+
+    Control BuildPhonePicker()
+    {
+        var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Color.Transparent, Margin = new Padding(0, 6, 0, 0) };
+        pickerButton = Ui.Button("", null);
+        pickerButton.Click += (_, _) => ShowPhoneMenu();
+        pickerButton.MaximumSize = new Size(LogicalToDeviceUnits(140), 0);
+        row.Controls.Add(pickerButton);
+        row.Controls.Add(Ui.Button(tr("Account"), () => AccountUI.Open()));
+        UpdatePicker();
+        PhoneProfiles.Changed += UpdatePicker;
+        return row;
+    }
+
+    void UpdatePicker()
+    {
+        if (IsDisposed || pickerButton == null) return;
+        pickerButton.Text = PhoneProfiles.Active.name + " ▾";
+    }
+
+    void ShowPhoneMenu()
+    {
+        var m = new ContextMenuStrip { Font = Ui.Body };
+        var active = PhoneProfiles.ActiveId;
+        var all = PhoneProfiles.All;
+        foreach (var p in all)
+        {
+            var id = p.id;
+            m.Items.Add(new ToolStripMenuItem(p.name, null, (_, _) => SwitchPhone(id)) { Checked = id == active });
+        }
+        m.Items.Add(new ToolStripSeparator());
+        m.Items.Add(new ToolStripMenuItem(tr("Add a phone…"), null, (_, _) => AddPhone()));
+        var ren = new ToolStripMenuItem(tr("Rename"));
+        var forget = new ToolStripMenuItem(tr("Forget"));
+        foreach (var p in all)
+        {
+            var id = p.id; var name = p.name;
+            ren.DropDownItems.Add(new ToolStripMenuItem(name, null, (_, _) => RenamePhone(id, name)));
+            forget.DropDownItems.Add(new ToolStripMenuItem(name, null, (_, _) => ForgetPhone(id, name)));
+        }
+        m.Items.Add(ren);
+        m.Items.Add(forget);
+        m.Show(pickerButton, new Point(0, pickerButton.Height));
+    }
+
+    bool TransfersRunning => Store.Shared.Transfers.Any(t => t.State == Store.TState.Running);
+
+    /// Switching restarts PhoneCast (the other phone's notifications, photos and files are never mixed in): ask when a transfer would be cut.
+    bool OkToRestart() => !TransfersRunning ||
+        MessageBox.Show(this, tr("A transfer is still running. PhoneCast restarts to switch phones and it would stop. Continue?"), "PhoneCast", MessageBoxButtons.OKCancel) == DialogResult.OK;
+
+    void SwitchPhone(string id) { if (id != PhoneProfiles.ActiveId && OkToRestart()) PhoneProfiles.Switch(id); }
+
+    void AddPhone()
+    {
+        if (!OkToRestart()) return;
+        if (MessageBox.Show(this, tr("PhoneCast restarts and shows the pairing code (or PIN) for the new phone. The phones you already added stay saved."), "PhoneCast", MessageBoxButtons.OKCancel) == DialogResult.OK)
+            PhoneProfiles.AddAndSwitch();
+    }
+
+    void RenamePhone(string id, string current)
+    {
+        using var f = new Form { Text = tr("Rename phone"), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(LogicalToDeviceUnits(320), LogicalToDeviceUnits(90)), Font = Ui.Body };
+        var box = new TextBox { Text = current, Left = LogicalToDeviceUnits(12), Top = LogicalToDeviceUnits(14), Width = LogicalToDeviceUnits(296) };
+        var ok = new Button { Text = tr("OK"), DialogResult = DialogResult.OK, Left = LogicalToDeviceUnits(150), Top = LogicalToDeviceUnits(50), Width = LogicalToDeviceUnits(75) };
+        var cancel = new Button { Text = tr("Cancel"), DialogResult = DialogResult.Cancel, Left = LogicalToDeviceUnits(233), Top = LogicalToDeviceUnits(50), Width = LogicalToDeviceUnits(75) };
+        f.Controls.AddRange(new Control[] { box, ok, cancel });
+        f.AcceptButton = ok; f.CancelButton = cancel;
+        if (f.ShowDialog(this) == DialogResult.OK) PhoneProfiles.Rename(id, box.Text);
+    }
+
+    void ForgetPhone(string id, string name)
+    {
+        bool isActive = id == PhoneProfiles.ActiveId;
+        if (isActive && !OkToRestart()) return;
+        var text = isActive
+            ? tr("Forget {0}? Its pairing and key maps are removed and PhoneCast restarts. Files already received stay in Downloads.", name)
+            : tr("Forget {0}? Its pairing and key maps are removed. Files already received stay in Downloads.", name);
+        if (MessageBox.Show(this, text, "PhoneCast", MessageBoxButtons.OKCancel) == DialogResult.OK) PhoneProfiles.Forget(id);
     }
 
     void OnChanged(string what)

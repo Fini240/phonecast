@@ -13,12 +13,15 @@
 // ALLOWED (optional secret, comma-separated rooms): only these rooms may use this relay, so a public
 // build doesn't run on someone else's free quota. `relay/allow.sh` adds the Mac's current room.
 import { DurableObject } from "cloudflare:workers";
+import { account } from "./account.js";
+export { Account } from "./account.js";
 
 const PORTS = new Set([27183, 27185]);   // mirror, link
 
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
+    if (u.pathname.startsWith("/account/")) return account(req, env);
     const m = u.pathname.match(/^\/v1\/([0-9a-f]{64})\/(phone|mac|accept|addrs)$/);
     if (!m) return new Response("PhoneCast relay\n", { status: u.pathname === "/" ? 200 : 404 });
     const allowed = (env.ALLOWED || "").split(",").map((s) => s.trim()).filter(Boolean);

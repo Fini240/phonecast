@@ -1163,6 +1163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
     }
 }
 
+PhoneProfiles.bootstrap()   // before anything reads the per-phone defaults
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate
