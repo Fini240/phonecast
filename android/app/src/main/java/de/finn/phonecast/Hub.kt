@@ -896,7 +896,7 @@ class HubService : Service() {
             o.put("batteryTemp", bat.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0)
             // charging speed + time to full (older computers ignore the extra keys)
             try {
-                Charge.read(getSystemService(BatteryManager::class.java), bat)?.let { c ->
+                Charge.read(this, getSystemService(BatteryManager::class.java), bat)?.let { c ->
                     c.watts?.let { o.put("watts", Math.round(it * 10) / 10.0) }
                     c.fullMin?.let { o.put("fullMin", it) }
                     c.by?.let { o.put("fullBy", it) }

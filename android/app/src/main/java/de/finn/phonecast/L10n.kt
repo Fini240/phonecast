@@ -18,6 +18,16 @@ fun tr(s: String, vararg args: Any?): String {
 }
 
 private val DE = mapOf(
+    // 0.18.1: transfer history and share target
+    "Transfer history" to "Übertragungsverlauf",
+    "Keep a list of sent and received files" to "Liste gesendeter und empfangener Dateien führen",
+    "Stays on this phone: file name, time and computer. Screenshots, photo browsing and the clipboard aren't listed." to "Bleibt auf diesem Handy: Dateiname, Uhrzeit und Computer. Screenshots, Fotoansicht und Zwischenablage werden nicht aufgeführt.",
+    "Nothing yet" to "Noch nichts",
+    "From" to "Von",
+    "To" to "An",
+    "Didn't finish" to "Nicht abgeschlossen",
+    "Clear history" to "Verlauf löschen",
+    "Send to:" to "Senden an:",
     "Access them from your computer" to "Vom Computer darauf zugreifen",
     "Before you connect" to "Vor dem Verbinden",
     "Browse phone storage on your computer" to "Handyspeicher am Computer durchsuchen",

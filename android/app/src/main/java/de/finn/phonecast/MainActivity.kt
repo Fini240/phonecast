@@ -863,7 +863,7 @@ class MainActivity : Activity() {
                 u.details("Paired computers", pairsBox),
                 u.quiet(loc("Share a file with a guest", "Datei mit Gast teilen")) {
                     try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://phonecast-relay.fini240.workers.dev/share"))) }
-                    catch (_: Exception) { toast("No browser found") }
+                    catch (_: Exception) { toast("No browser found.") }
                 },
                 u.hint(loc("Opens a web page: one file up to 64 MiB, sent directly; both sides must be online.", "Öffnet eine Webseite: eine Datei bis 64 MiB, direkt gesendet; beide müssen online sein.")),
                 u.quiet("Queued files") {
@@ -1024,7 +1024,7 @@ class MainActivity : Activity() {
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - chargeAt < 5000 && v.visibility == View.VISIBLE) return
         chargeAt = now
-        val r = Charge.read(getSystemService(android.os.BatteryManager::class.java), bat)
+        val r = Charge.read(this, getSystemService(android.os.BatteryManager::class.java), bat)
         val parts = mutableListOf(loc("Charging", "Lädt"))
         r?.watts?.let { w -> parts += String.format(java.util.Locale.getDefault(), "%.1f W", w) }
         r?.fullMin?.let { m ->

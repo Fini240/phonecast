@@ -1,5 +1,6 @@
 package de.finn.phonecast
 
+import android.content.Context
 import android.content.Intent
 import android.os.BatteryManager
 import android.os.SystemClock
@@ -16,23 +17,41 @@ object Charge {
     private var lastAt = 0L
     private var wasPlugged = false
 
-    /** Current into the battery in µA (+ charging, - draining). 0 = unreadable. */
-    fun microAmps(bm: BatteryManager): Long {
+    /**
+     * Android says CURRENT_NOW is positive while charging, but some phones report it the other way round.
+     * While unplugged the battery can only drain, so a clear reading then tells us this phone's sign.
+     * +1 = Android's convention, -1 = inverted, 0 = not seen unplugged yet (assume Android's).
+     */
+    @Volatile private var sign = 0
+    private const val SIGN_PREF = "charge_current_sign"
+
+    /** The sign learned from one raw reading, or [known] when the reading can't tell. */
+    fun learnSign(known: Int, rawUa: Long, plugged: Boolean): Int =
+        if (plugged || kotlin.math.abs(rawUa) < 100_000) known else if (rawUa < 0) 1 else -1
+
+    fun corrected(rawUa: Long, sign: Int): Long = if (sign < 0) -rawUa else rawUa
+
+    /** Current into the battery in µA (+ charging, - draining), sign-corrected for this phone. 0 = unreadable. */
+    fun microAmps(c: Context, bm: BatteryManager, plugged: Boolean): Long {
         val cur = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW).toLong()
         if (cur == Long.MIN_VALUE || cur == Int.MIN_VALUE.toLong()) return 0
-        return cur
+        val prefs = c.getSharedPreferences("phonecast", Context.MODE_PRIVATE)
+        if (sign == 0) sign = prefs.getInt(SIGN_PREF, 0)
+        val learned = learnSign(sign, cur, plugged)
+        if (learned != sign) { sign = learned; prefs.edit().putInt(SIGN_PREF, learned).apply() }
+        return corrected(cur, sign)
     }
 
     // Low current may simply be trickle charging. Never infer units from magnitude.
     fun netWatts(ua: Double, mv: Int): Double? = if (ua == 0.0 || mv <= 0) null else ua * mv / 1e9
 
     @Synchronized
-    fun read(bm: BatteryManager, bat: Intent): Reading? {
+    fun read(c: Context, bm: BatteryManager, bat: Intent): Reading? {
         val plugged = bat.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
         val scale = bat.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
         val level = bat.getIntExtra(BatteryManager.EXTRA_LEVEL, 0) * 100 / scale
         val mv = bat.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)
-        val ua = microAmps(bm)
+        val ua = microAmps(c, bm, plugged)
         val now = SystemClock.elapsedRealtime()
         // restart the average on plug/unplug and after a pause (the status loop only runs while linked)
         emaUa = if (plugged != wasPlugged || now - lastAt > 10_000 || emaUa == 0.0) ua.toDouble() else emaUa * 0.75 + ua * 0.25

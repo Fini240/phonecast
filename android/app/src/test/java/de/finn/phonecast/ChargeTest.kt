@@ -28,4 +28,20 @@ class ChargeTest {
         assertNull(Charge.minutesToFull(100, 4_400_000, 1_000_000))
         assertNull(Charge.minutesToFull(0, 0, 1_000_000))
     }
+
+    @Test fun learnsInvertedCurrentWhileUnplugged() {
+        assertEquals(1, Charge.learnSign(0, -600_000, plugged = false))   // draining reads negative: Android's convention
+        assertEquals(-1, Charge.learnSign(0, 600_000, plugged = false))   // draining reads positive: inverted phone
+        assertEquals(-1, Charge.learnSign(-1, -2_000_000, plugged = true)) // plugged readings never change it
+        assertEquals(1, Charge.learnSign(1, 50_000, plugged = false))     // too small to tell
+        assertEquals(0, Charge.learnSign(0, 0, plugged = false))
+    }
+
+    @Test fun invertedPhoneGetsTimeToFull() {
+        val ua = Charge.corrected(-2_000_000, sign = -1)
+        assertEquals(2_000_000L, ua)
+        assertEquals(27, Charge.minutesToFull(90, 3_960_000, ua))
+        assertEquals(-900_000L, Charge.corrected(-900_000, sign = 1))
+        assertEquals(-900_000L, Charge.corrected(-900_000, sign = 0))
+    }
 }

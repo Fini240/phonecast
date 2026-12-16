@@ -77,6 +77,8 @@ final class PhoneRoutines: ObservableObject {
         started = true
         let store = Store.shared
         profileId = PhoneProfiles.shared.activeId
+        // A phone that is already linked when the app starts didn't just connect: only a later offline -> online edge counts.
+        gate.wasConnected = store.connected
         // after the change has landed (the publishers fire before the value is set)
         store.$phoneStatus.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.statusChanged() }.store(in: &bag)
         store.$connected.receive(on: DispatchQueue.main).sink { [weak self] c in self?.connectionChanged(c) }.store(in: &bag)
@@ -84,7 +86,7 @@ final class PhoneRoutines: ObservableObject {
             guard let self, id != self.profileId else { return }
             self.profileId = id
             self.alerts = ChargeAlerts()     // another phone: its own alerts
-            self.gate = ConnectGate()
+            self.gate = ConnectGate(wasConnected: Store.shared.connected)
         }.store(in: &bag)
     }
 

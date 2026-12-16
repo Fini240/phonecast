@@ -40,7 +40,7 @@ object PhoneStats {
         val mv = bat?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
 
         val bm = ctx.getSystemService(BatteryManager::class.java)
-        val cur = Charge.microAmps(bm)
+        val cur = Charge.microAmps(ctx, bm, plugged)
         val deciWatts = (cur * mv / 100_000_000L).toInt() // µA * mV = pW; 1e8 pW = 0.1 W
 
         val pm = ctx.getSystemService(PowerManager::class.java)

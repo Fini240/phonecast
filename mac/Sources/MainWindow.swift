@@ -1385,7 +1385,7 @@ struct SettingsView: View {
             PhonesSection()
             AccountSection()
             Button("Send to another device…") { GuestShare.open() }
-            PhoneRoutinesSection()
+            PhoneRoutinesSection().topic(.routines)
             Section("Notifications") {
                 Toggle("Show banners", isOn: Binding(get: { !store.muteAll }, set: { store.muteAll = !$0 }))
                 Toggle("Show them as macOS notifications (Notification Centre, Focus)", isOn: Binding(get: { NativeNotify.shared.wanted }, set: { NativeNotify.shared.wanted = $0 }))
@@ -1493,17 +1493,17 @@ struct SettingsView: View {
 
 /// The topics of the Settings page, listed in its sidebar (click to jump; follows the scrolling).
 enum SettingsTopic: String, CaseIterable, Hashable {
-    case pair, notifications, clipboard, thisMac, awake, desk, phone, away, security, autolock, pc, devices, advanced
+    case pair, routines, notifications, clipboard, thisMac, awake, desk, phone, away, security, autolock, pc, devices, advanced
     var title: String {
         switch self {
-        case .pair: "Pair a phone"; case .notifications: "Notifications"; case .clipboard: "Clipboard"; case .thisMac: "This Mac"
+        case .pair: "Pair a phone"; case .routines: "Battery alerts"; case .notifications: "Notifications"; case .clipboard: "Clipboard"; case .thisMac: "This Mac"
         case .awake: "Stay awake"; case .desk: "Keyboard & mouse"; case .phone: "Phone"; case .away: "Away from home"
         case .security: "Security"; case .autolock: "Auto-lock"; case .pc: "PC dashboard"; case .devices: "Devices"; case .advanced: "Advanced"
         }
     }
     var symbol: String {
         switch self {
-        case .pair: "qrcode"; case .notifications: "bell"; case .clipboard: "doc.on.clipboard"; case .thisMac: "laptopcomputer"
+        case .pair: "qrcode"; case .routines: "battery.75percent"; case .notifications: "bell"; case .clipboard: "doc.on.clipboard"; case .thisMac: "laptopcomputer"
         case .awake: "cup.and.saucer"; case .desk: "keyboard"; case .phone: "iphone"; case .away: "globe"
         case .security: "lock.shield"; case .autolock: "lock"; case .pc: "pc"; case .devices: "dot.radiowaves.left.and.right"; case .advanced: "wrench.and.screwdriver"
         }
