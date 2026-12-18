@@ -564,3 +564,34 @@
 "Not paired yet" = "Noch nicht gekoppelt";
 "One phone is active at a time. Each keeps its own pairing, notifications and photos, and files from other phones go to Downloads/PhoneCast/<name>. Switching restarts PhoneCast." = "Es ist immer ein Handy aktiv. Jedes behält seine eigene Kopplung, Mitteilungen und Fotos; Dateien anderer Handys landen in Downloads/PhoneCast/<Name>. Beim Wechseln startet PhoneCast neu.";
 "Do Not Disturb" = "Nicht stören";
+
+/* Universal IR remote */
+"IR remote" = "IR-Fernbedienung";
+"Mac USB" = "USB am Mac";
+"Android phone" = "Android-Handy";
+"Android phone…" = "Android-Handy…";
+"Reconnect" = "Neu verbinden";
+"All devices" = "Alle Geräte";
+"My remotes" = "Meine Fernbedienungen";
+"Device type" = "Gerätetyp";
+"Search brand or model" = "Marke oder Modell suchen";
+"Library" = "Bibliothek";
+"No matching profiles" = "Keine passenden Profile";
+"Filter buttons" = "Tasten filtern";
+"Save or remove remote" = "Fernbedienung speichern oder entfernen";
+"Aim the blaster at the device." = "IR-Sender auf das Gerät richten.";
+"Plug an OCRustar blaster into this Mac." = "OCRustar-Sender an diesen Mac anschließen.";
+"USB is in use. Reconnect the adapter or use the Mac IR helper." = "USB ist belegt. Adapter neu anschließen oder den IR-Hilfsdienst verwenden.";
+"Private IR link" = "Privater IR-Link";
+"Connect both devices to Tailscale. On Android, open IR remote → Tailscale, start sharing and copy the private link." = "Beide Geräte mit Tailscale verbinden. Auf Android unter IR-Fernbedienung → Tailscale den Fernzugriff starten und den privaten Link kopieren.";
+"Copy the private IR link from PhoneCast on Android." = "Privaten IR-Link aus PhoneCast auf Android kopieren.";
+"Check the blaster or reconnect with a fresh private link." = "IR-Sender prüfen oder mit einem neuen privaten Link verbinden.";
+"Update PhoneCast on both devices to match their IR libraries." = "PhoneCast auf beiden Geräten aktualisieren, damit ihre IR-Bibliotheken übereinstimmen.";
+"Phone connected" = "Handy verbunden";
+"USB acknowledged" = "USB bestätigt";
+"Sent to USB" = "An USB gesendet";
+"USB write failed" = "USB-Übertragung fehlgeschlagen";
+"Unknown OCRustar firmware" = "Unbekannte OCRustar-Firmware";
+"No OCRustar handshake" = "Keine Antwort von OCRustar";
+"Blaster busy" = "IR-Sender belegt";
+"Sent without acknowledgement" = "Ohne Bestätigung gesendet";
