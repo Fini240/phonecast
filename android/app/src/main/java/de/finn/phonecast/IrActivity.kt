@@ -5,11 +5,15 @@ import android.content.*
 import android.hardware.usb.UsbManager
 import android.os.*
 import android.widget.TextView
+import android.widget.LinearLayout
+import android.webkit.*
+import android.view.ViewGroup
 import kotlin.concurrent.thread
 
 class IrActivity : Activity() {
     private val usb by lazy { getSystemService(UsbManager::class.java) }
     private lateinit var status: TextView
+    private lateinit var web: WebView
     private var busy = false
     private val permission = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -40,6 +44,17 @@ class IrActivity : Activity() {
         }
     }
 
+    // Exposed only to the offline page. External navigation and network
+    // requests are disabled. The driver accepts packaged command IDs only.
+    private inner class Bridge {
+        private val library = IrUsb.library(assets)
+        @JavascriptInterface fun index() = library.index
+        @JavascriptInterface fun labels(id: String) = library.labels(id)
+        @JavascriptInterface fun press(key: String) {
+            runOnUiThread { if (!isDestroyed) send(key) }
+        }
+    }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val filter = IntentFilter("$packageName.IR_USB")
@@ -61,6 +76,8 @@ class IrActivity : Activity() {
                 getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
             }
         }
+        val sharing = AlertDialog.Builder(this).setTitle("Tailscale")
+            .setView(u.card(info, share, copy)).setPositiveButton(android.R.string.ok, null).create()
         info.post(object : Runnable {
             override fun run() {
                 if (isDestroyed) return
@@ -72,17 +89,30 @@ class IrActivity : Activity() {
                 info.postDelayed(this, 750)
             }
         })
-        fun button(label: String, key: String) = label to { send(key) }
-        val page = u.page("Epson",
-            u.card(status, u.tonal("Check USB") { send(null) },
-                u.grid(3, button("Power","power"), button("Source","source"), button("HDMI","hdmi"),
-                    button("Menu","menu"), button("↑","up"), button("Esc","esc"),
-                    button("←","left"), button("OK","ok"), button("→","right"),
-                    button("Freeze","freeze"), button("↓","down"), button("A/V mute","mute")),
-                u.grid(2, button("Vol −","volDown"), button("Vol +","volUp"),
-                    button("Zoom −","zoomOut"), button("Zoom +","zoomIn"))),
-            u.card(u.title("Tailscale"), info, share, copy),
-            u.quiet("Back") { finish() })
+        web = WebView(this).apply {
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.blockNetworkLoads = true
+            settings.domStorageEnabled = true
+            settings.javaScriptEnabled = true
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+            }
+            addJavascriptInterface(Bridge(), "PhoneCastIR")
+            val html = assets.open("remote.html").bufferedReader().use { it.readText() }
+            val themed = if (u.dark) html.replace("@media(prefers-color-scheme:dark)", "@media all")
+                else html.replace("@media(prefers-color-scheme:dark)", "@media not all")
+            loadDataWithBaseURL("https://ir.phonecast.invalid/", themed, "text/html", "utf-8", null)
+        }
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(u.bg)
+            addView(u.grid(3, "Back" to { navigateBack() }, "Check USB" to { send(null) },
+                "Tailscale" to { sharing.show(); Unit }))
+            status.setPadding(u.dp(16), u.dp(6), u.dp(16), u.dp(10))
+            addView(status)
+            addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
         if (!u.dark) {
             val light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
                 android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
@@ -96,8 +126,19 @@ class IrActivity : Activity() {
         }
         setContentView(page)
     }
+    private fun navigateBack() {
+        web.evaluateJavascript("typeof back !== 'undefined' && !back.hidden && (back.click(), true)") {
+            if (it != "true") finish()
+        }
+    }
+
+    @Deprecated("Use system back navigation")
+    override fun onBackPressed() = navigateBack()
+
     override fun onDestroy() {
         unregisterReceiver(permission)
+        (web.parent as? ViewGroup)?.removeView(web)
+        web.destroy()
         super.onDestroy()
     }
 }

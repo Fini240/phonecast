@@ -28,9 +28,9 @@ class IrService : Service() {
             NotificationChannel("ir", "IR remote", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, IrActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         startForeground(8271, Notification.Builder(this, "ir").setSmallIcon(R.drawable.ic_stat_phonecast)
-            .setContentTitle("PhoneCast · Epson").setContentText(tr("Tap to manage IR access"))
+            .setContentTitle("PhoneCast · IR").setContentText(tr("Tap to manage IR access"))
             .setContentIntent(open).setOngoing(true).build())
-        thread(name = "Epson remote") {
+        thread(name = "IR remote") {
             try {
                 val cm = getSystemService(ConnectivityManager::class.java)
                 val vpn = cm.activeNetwork
@@ -41,7 +41,8 @@ class IrService : Service() {
                         it.address[1].toInt() in 64..127 } ?: error("No Tailscale IPv4 address")
                 val host = "${ip.hostAddress}:8794"
                 val token = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-                val api = IrHttp(host, token, assets.open("epson.html").bufferedReader().use { it.readText() }) {
+                val api = IrHttp(host, token, assets.open("remote.html").bufferedReader().use { it.readText() },
+                    IrUsb.library(assets)) {
                     check(!listener.isClosed) { "Remote stopped" }
                     IrUsb.send(getSystemService(UsbManager::class.java), it)
                 }

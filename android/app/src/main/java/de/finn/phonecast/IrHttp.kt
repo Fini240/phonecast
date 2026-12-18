@@ -5,7 +5,8 @@ import java.net.Socket
 import java.security.MessageDigest
 
 internal class IrHttp(private val host: String, private val secret: String,
-                      private val page: String, private val transmit: (String) -> String) {
+                      private val page: String, private val library: IrLibrary? = null,
+                      private val transmit: (String) -> String) {
     private fun line(input: InputStream): String {
         val text = StringBuilder()
         while (text.length < 2048) {
@@ -41,8 +42,18 @@ internal class IrHttp(private val host: String, private val secret: String,
         if (headers["origin"] != "http://$host" || !MessageDigest.isEqual(
                 headers["x-phonecast"].orEmpty().toByteArray(), secret.toByteArray()))
             return reply("403 Forbidden", "Open the current private link")
-        val key = Regex("POST /([A-Za-z]+) HTTP/1[.]1").matchEntire(request)?.groupValues?.get(1)
-        if (key == null || key !in Epson.commands) return reply("404 Not Found", "Unknown command")
+        val key = Regex("POST /([A-Za-z0-9/]{1,32}) HTTP/1[.]1").matchEntire(request)?.groupValues?.get(1)
+            ?: return reply("404 Not Found", "Unknown command")
+        if (library != null) {
+            if (key == "library") return reply("200 OK", library.index)
+            if (key.startsWith("keys/")) {
+                val names = library.labels(key.removePrefix("keys/"))
+                    ?: return reply("404 Not Found", "Unknown model")
+                return reply("200 OK", names)
+            }
+        }
+        if (key !in Epson.commands && (library == null || !Regex("[0-9a-f]{12}/[0-9]{1,4}").matches(key)))
+            return reply("404 Not Found", "Unknown command")
         val result = try { transmit(key) } catch (e: Exception) {
             return reply("503 Unavailable", e.message ?: "Check USB")
         }

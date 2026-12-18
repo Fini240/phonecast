@@ -10,8 +10,14 @@ internal object IrUsb {
         supports(it.vendorId, it.productId)
     }
 
+    @Volatile private var catalog: IrLibrary? = null
+    @Synchronized fun library(assets: android.content.res.AssetManager): IrLibrary =
+        catalog ?: IrLibrary { assets.open(it) }.also { catalog = it }
+
     @Synchronized
     fun send(manager: UsbManager, key: String?): String {
+        val signal = if (key == null || key in Epson.commands) null
+            else catalog?.signal(key) ?: error("Unknown command")
         val device = find(manager) ?: error("Connect OCRustar USB-C")
         check(manager.hasPermission(device)) { "Allow USB access first" }
         val connection = manager.openDevice(device) ?: error("USB unavailable")
@@ -43,7 +49,9 @@ internal object IrUsb {
                 write(token(0xfa))
                 Thread.sleep(50)
                 if (key == null) return "OCRustar $type"
-                Epson.frames(key, type == "D226").forEach {
+                val frames = if (signal == null) Epson.frames(key, type == "D226")
+                    else Epson.frames(signal.pulses.map { it.toInt() and 255 }, signal.hz, type == "D226")
+                frames.forEach {
                     write(it)
                     Thread.sleep(2)
                 }

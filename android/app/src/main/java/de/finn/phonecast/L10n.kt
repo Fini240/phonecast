@@ -18,7 +18,7 @@ fun tr(s: String, vararg args: Any?): String {
 }
 
 private val DE = mapOf(
-    "Epson IR remote" to "Epson-IR-Fernbedienung",
+    "IR remote" to "IR-Fernbedienung",
     "Connect OCRustar USB-C" to "OCRustar per USB-C anschließen",
     "Check USB" to "USB prüfen",
     "Allow USB access first" to "Zuerst USB-Zugriff erlauben",

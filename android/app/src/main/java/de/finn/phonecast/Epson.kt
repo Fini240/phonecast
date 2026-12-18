@@ -40,9 +40,9 @@ internal object Epson {
         val queue = PriorityQueue(compareBy<Node> { it.count })
         val codes = Array(256) { "" }
         // Firmware reconstructs the tree using Java heap tie ordering.
-        add(0); add(counts.size)
+        add(counts.size ushr 8); add(counts.size and 255)
         counts.forEach { (symbol, weight) ->
-            add(symbol); add(0); add(weight)
+            add(symbol); add(weight ushr 8); add(weight and 255)
             queue.add(Node(weight, listOf(symbol)))
         }
         while (queue.size > 1) {
@@ -57,11 +57,12 @@ internal object Epson {
         bits.chunked(8).forEach { add(it.padEnd(8, '0').toInt(2)) }
     }
 
-    fun frames(key: String, d226: Boolean): List<ByteArray> {
-        val raw = pulses(key)
+    fun frames(key: String, d226: Boolean) = frames(pulses(key), 38000, d226)
+
+    fun frames(raw: List<Int>, hz: Int, d226: Boolean): List<ByteArray> {
         val data = if (d226) huffman(raw) else raw
         fun field(n: Int) = Integer.reverse(n.inv()) ushr 24
-        val f = 38000 + 0x7ffff
+        val f = hz + 0x7ffff
         val header = listOf(255,255,255,255, field(f ushr 8), field(f ushr 16),
             field(f), field(data.size ushr 8), field(data.size))
         return (header + data).chunked(62).map { part ->
