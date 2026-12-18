@@ -3,8 +3,11 @@ package de.finn.phonecast
 import android.hardware.usb.*
 
 internal object IrUsb {
+    fun supports(vendor: Int, product: Int) =
+        vendor == 0x045c && product in listOf(0x0195, 0x02aa, 0x0134)
+
     fun find(manager: UsbManager) = manager.deviceList.values.firstOrNull {
-        it.vendorId == 0x045c && it.productId in listOf(0x02aa, 0x0134)
+        supports(it.vendorId, it.productId)
     }
 
     @Synchronized

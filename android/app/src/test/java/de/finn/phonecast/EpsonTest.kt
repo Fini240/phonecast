@@ -7,6 +7,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class EpsonTest {
+    @Test fun supportedUsbProducts() {
+        for (pid in listOf(0x0195, 0x02aa, 0x0134)) assertTrue(IrUsb.supports(0x045c, pid))
+        assertFalse(IrUsb.supports(0x045d, 0x0195))
+        assertFalse(IrUsb.supports(0x045c, 0xffff))
+    }
+
+    @Test fun stableUpdateAfterPreview() {
+        assertTrue(Updates.newer("0.19.1", "0.18.1"))
+        assertTrue(Updates.newer("0.19.1", "0.19.0"))
+        assertFalse(Updates.newer("0.19.1", "0.19.1"))
+    }
+
     @Test fun necPower() {
         val raw = Epson.pulses("power")
         assertEquals(listOf(35,106,35,35,255,255,255,168,70,148,35), raw.take(11))
