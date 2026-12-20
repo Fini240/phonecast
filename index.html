@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PhoneCast – Android Screen Mirroring for Mac, Windows &amp; Linux</title>
-<meta name="description" content="Mirror and control Android over Wi-Fi or USB, transfer photos and files, and reply to texts on your computer. Download PhoneCast for free. No account required.">
+<meta name="description" content="Mirror and control Android from your Mac, Windows PC or Linux desktop. Transfer files over Wi-Fi and reply to texts with PhoneCast. Free, no account required.">
 <link rel="canonical" href="https://fini240.github.io/phonecast/">
 <link rel="icon" type="image/png" href="icon.png">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="PhoneCast">
 <meta property="og:title" content="PhoneCast – Android Screen Mirroring for Mac, Windows &amp; Linux">
-<meta property="og:description" content="Mirror and control Android over Wi-Fi or USB, transfer photos and files, and reply to texts on your computer. Download PhoneCast for free. No account required.">
+<meta property="og:description" content="Mirror and control Android from your Mac, Windows PC or Linux desktop. Transfer files over Wi-Fi and reply to texts with PhoneCast. Free, no account required.">
 <meta property="og:url" content="https://fini240.github.io/phonecast/">
 <meta property="og:image" content="https://fini240.github.io/phonecast/preview.png">
 <meta property="og:image:alt" content="PhoneCast desktop and Android app illustration">
@@ -19,12 +19,18 @@
   "name": "PhoneCast",
   "url": "https://fini240.github.io/phonecast/",
   "image": "https://fini240.github.io/phonecast/preview.png",
-  "description": "Mirror and control Android over Wi-Fi or USB, transfer photos and files, and reply to texts on your computer. Download PhoneCast for free. No account required.",
+  "description": "Mirror and control Android from your Mac, Windows PC or Linux desktop. Transfer files over Wi-Fi and reply to texts with PhoneCast. Free, no account required.",
   "operatingSystem": [
     "Android 11+",
     "macOS",
     "Windows",
     "Linux"
+  ],
+  "featureList": [
+    "Android screen mirroring over Wi-Fi or USB",
+    "Mouse and keyboard control",
+    "Two-way file and photo transfer",
+    "SMS and notification replies"
   ],
   "applicationCategory": "UtilitiesApplication",
   "offers": {
@@ -795,7 +801,7 @@
   <path d="M7 18h4" />
   <rect x="15" y="9" width="7" height="12" rx="2" />
 </svg>
-</i><div><h3>Open your trail app on the big screen</h3><p>Mirror Android over Wi-Fi or USB. Click to tap, scroll to swipe and type with your keyboard.</p></div></div><div class="task"><i><!-- @license lucide-static v1.94.0 - ISC -->
+</i><div><h3>Control Android from your computer</h3><p>Mirror your phone over Wi-Fi or USB. Open the trail map with a click, scroll to swipe and type a destination with your keyboard.</p></div></div><div class="task"><i><!-- @license lucide-static v1.94.0 - ISC -->
 <svg aria-hidden="true"
   class="lucide lucide-clipboard-copy"
   xmlns="http://www.w3.org/2000/svg"
@@ -1405,8 +1411,11 @@
 </section></div>
 <section id="faq"><h2>Common questions</h2>
 <details><summary>How do I mirror Android on a Mac or PC without USB debugging?</summary>Pair your phone with the desktop app over Wi-Fi. Start mirroring and approve screen sharing on Android. To click and type in phone apps, tap <b>Turn on mouse &amp; keyboard</b> on your phone and enable PhoneCast in Accessibility settings. Basic mirroring works without USB debugging.</details>
+<details id="file-transfer"><summary>How do I transfer files from Android to Mac over Wi-Fi?</summary>Pair both devices on the <a href="#setup">same Wi-Fi network</a>. On Android, grant PhoneCast <b>All files access</b>. On your Mac, choose <b>Files → Open in Finder</b>. Open your phone’s Downloads folder and drag a PDF to your Mac, or copy a folder back to the phone. Use Finder on a trusted network because this connection sends files without encryption.</details>
 <details><summary>How do I transfer photos from Android to Mac?</summary>Allow photo access on Android and open Photos in PhoneCast on your Mac. Select a picture and drag it into a Finder folder. Hold Command while selecting several photos to save them together. To send a file back, drop it into Transfers.</details>
 <details><summary>Can I send text messages from my computer?</summary>Allow SMS access in PhoneCast on Android, then open Messages on your computer. Select a conversation and type your reply. Your phone sends the SMS. For other messaging apps, enable notification access and look for a reply button on the desktop alert.</details>
+<details id="phone-link"><summary>Is PhoneCast a Phone Link alternative for Mac and Linux?</summary>Yes. On an Apple silicon Mac or an x64 Linux computer, you can read Android notifications, reply to texts and browse photos in one window. For example, drag a photo from your phone into an email on your Mac without sending it to yourself first. PhoneCast also runs on x64 Windows PCs.</details>
+<details id="scrcpy"><summary>Can I use PhoneCast as a scrcpy alternative?</summary>For everyday screen mirroring and control, yes. Install the <a href="#download">Android and desktop apps</a>, pair by QR code and approve screen sharing. You can leave USB debugging off. For advanced features such as opening individual Android apps in separate Mac windows, PhoneCast uses scrcpy and requires USB or wireless debugging.</details>
 <details><summary>Does it work with iPhone?</summary>PhoneCast needs Android 11 or newer. The desktop app runs on Apple silicon Macs and x64 Windows and Linux computers.</details>
 <details><summary>Do I need an account?</summary>No. You can pair directly with a QR code on your local network. Google sign-in is optional.</details>
 <details><summary>Why is the Android app an APK?</summary>PhoneCast distributes the app through GitHub Releases. Android may ask for permission to install from your browser. Check the source before installing and keep Play Protect enabled.</details>
