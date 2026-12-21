@@ -4,12 +4,11 @@ import Quartz
 import UniformTypeIdentifiers
 
 enum Pane: String, CaseIterable, Identifiable {
-    case ir = "IR remote", overview = "Overview", mirror = "Mirror", pc = "PC", agents = "Agents", notifications = "Notifications", messages = "Messages", calls = "Calls"
+    case overview = "Overview", mirror = "Mirror", pc = "PC", agents = "Agents", notifications = "Notifications", messages = "Messages", calls = "Calls"
     case contacts = "Contacts", photos = "Photos", files = "Files", apps = "Apps", transfers = "Transfers", settings = "Settings"
     var id: String { rawValue }
     var symbol: String {
         switch self {
-        case .ir: "dot.radiowaves.left.and.right"
         case .overview: "gauge.with.dots.needle.33percent"
         case .mirror: "rectangle.on.rectangle"
         case .pc: "desktopcomputer"
@@ -74,7 +73,7 @@ struct MainView: View {
                 SidebarPhoneCard().tourTarget("phone")
                 SidebarQuickControls().tourTarget("quick")
                 // grouped by what you do: the phone itself, its files, talking, your computers; Settings last
-                Section(tr("Navigation")) { rows([.overview, .mirror, .ir]) }
+                Section(tr("Navigation")) { rows([.overview, .mirror]) }
                 Section(tr("Files & media")) { rows([.photos, .files, .apps, .transfers]) }
                 Section(tr("Communication")) { rows([.notifications, .messages, .calls, .contacts]) }
                 Section(tr("Computers")) { rows(hasPc ? [.agents, .pc] : [.agents]) }
@@ -106,7 +105,6 @@ struct MainView: View {
             Group {
                 switch nav.section {
                 case .overview: OverviewView()
-                case .ir: IRRemoteView()
                 case .mirror: MirrorView()
                 case .pc: PcView()
                 case .agents: AgentsView()

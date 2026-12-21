@@ -269,31 +269,6 @@ files as on any disk. The phone runs a small WebDAV server only while a computer
 without use) with a new random password each time; it needs "All files access". The files go unencrypted over
 your network, so use it at home or over Tailscale. Finder's hidden `._` files never land on the phone.
 
-## Universal IR remote (Mac and Android)
-
-PhoneCast includes 8,888 offline remote profiles from [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB) (CC0) plus the original Epson projector pad. Profiles include TVs, set-top boxes, air conditioners, projectors, streaming boxes, DVD players, receivers, lights and fans. A profile is a set of recorded or encoded commands. Multiple sets may work with the same device, some have only a few buttons, and AC controls can represent complete temperature and mode settings.
-
-### Mac
-
-Open **PhoneCast → IR remote** in the sidebar. For local control, plug the blaster into the Mac, choose **Mac USB** and click **Reconnect**. Search by model or pick a device type, try **Menu**, then use the star to save a working profile. Favorites and the last profile stay on the Mac. No phone pairing is required.
-
-PhoneCast uses the existing com.finn.ir-remote background helper on Macs where it is installed. Otherwise it tries to claim the USB interface directly. Some OCRustar variants are reserved by the macOS CDC driver and require the separately installed helper. The Mac app does not install a privileged service or start a network listener for IR.
-
-For an Android-hosted blaster, follow the Android steps below and choose **Mac USB → Android phone…** on the Mac. Paste the private IR link with Tailscale connected. The link stays in memory until you switch back to Mac USB or quit PhoneCast. Choose Reconnect to retry or paste a fresh link if sharing was restarted.
-
-### Android
-
-1. Install the [latest Android APK](https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast.apk) on an Android 11+ phone with USB host support. Plug in the USB-C OCRustar and point it at the appliance's IR receiver.
-2. Open **Home → IR remote → Check USB**, allow access and check again if prompted. Look for D226 or D552. Search by brand or model, or select a device type. **More brands** includes profiles without a known category. Try a reversible button like **Menu** before saving a match with **☆ Save**. Favorites stay on each phone or browser. The original **Epson projector** stays under **My remotes**. USB acknowledgement cannot confirm a device reacted.
-3. For use away from home, connect the host and controller to the same Tailscale network. Allow connections to the host on TCP 8794. Tap **Tailscale → Start private remote → Copy private link** and transfer the whole link privately to your phone or Mac. Use PhoneCast on Mac or open the link in a browser with Tailscale connected. Keep Tailscale connected when using the link. No desktop update or PhoneCast account is required.
-4. **Stop private remote** revokes the link. Restart sharing after a reboot or VPN disconnect. Android battery restrictions can interrupt access. For extended use, check that the host can charge while using USB OTG.
-
-The page uses HTTP inside the VPN and a per-session key in the URL fragment. Anyone with the link and network access can send commands from the entire remote library. Do not expose the port publicly. Only use a trusted Tailscale VPN on the host. PhoneCast detects the VPN by its 100.64.0.0/10 address.
-
-The generated index and per-model compressed pulse tables are bundled in the Android assets. To rebuild with a local Flipper-IRDB checkout, run `python3 -B tools/ir/pack.py /path/to/Flipper-IRDB` at the repository root. The importer skips unsupported signals and excludes the dedicated heater, fireplace and ceiling lift directories.
-
-Experimental support targets USB 045C:0195, 045C:02AA and 045C:0134 with a recognized [ElkSmart handshake](https://github.com/iodn/android-ir-blaster/blob/master/android/app/src/main/kotlin/org/nslabs/irblaster/usb/ElkSmartUsbProtocolFormatter.kt). The [OCRustar encoder](https://github.com/deadboy18/Ocrustar-USB-IR/blob/main/ocrustar.py) provided reference packets. The [Epson EB-series](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/Projectors/Epson/Epson_EB-Series.ir) and [EMP822H](https://github.com/Lucaslhm/Flipper-IRDB/blob/main/Projectors/Epson/Epson_EMP822H.ir) NECext codes may vary by model. Physical compatibility remains unverified.
-
 ## Phone in a browser
 
 `http://<the Mac's address>:27190/phone` (the ☎ button on the Agents page) shows the phone's notifications (reply,

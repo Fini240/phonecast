@@ -14,11 +14,10 @@ swiftc -O -swift-version 5 -target arm64-apple-macos14.0 \
   -framework AppKit -framework AVFoundation -framework CoreMedia -framework Network \
   -framework IOKit -framework CoreFoundation -framework Security \
   -framework ScreenCaptureKit -framework VideoToolbox -framework UserNotifications -framework ServiceManagement -framework Carbon -framework SwiftUI -framework Quartz -framework Combine -framework GameController -framework WebKit \
-  -lz "$LIBUSB/lib/libusb-1.0.a" \
+  "$LIBUSB/lib/libusb-1.0.a" \
   Sources/*.swift -o "$APP/Contents/MacOS/PhoneCast"
 cp Info.plist "$APP/Contents/Info.plist"
 cp -R Resources/ "$APP/Contents/Resources/"   # icons: AppIcon.icns, Dock on/off, menu bar glyph
-cp ../android/app/src/main/assets/{library.tsv,library.irpack,Flipper-IRDB-LICENSE.txt} "$APP/Contents/Resources/"
 # Share extension: Finder's Share menu → PhoneCast (hands the files to the app via phonecast://)
 EXT="$APP/Contents/PlugIns/PhoneCastShare.appex"
 mkdir -p "$EXT/Contents/MacOS"

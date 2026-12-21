@@ -18,23 +18,6 @@ fun tr(s: String, vararg args: Any?): String {
 }
 
 private val DE = mapOf(
-    "IR remote" to "IR-Fernbedienung",
-    "Connect OCRustar USB-C" to "OCRustar per USB-C anschließen",
-    "Check USB" to "USB prüfen",
-    "Allow USB access first" to "Zuerst USB-Zugriff erlauben",
-    "USB access denied" to "USB-Zugriff abgelehnt",
-    "Start private remote" to "Fernzugriff starten",
-    "Stop private remote" to "Fernzugriff beenden",
-    "Copy private link" to "Privaten Link kopieren",
-    "Connect both devices to Tailscale. Sharing keeps this phone awake." to "Beide Geräte mit Tailscale verbinden. Der Fernzugriff hält dieses Handy wach.",
-    "Open the private link on your phone or Mac. Stop to revoke it." to "Privaten Link auf Handy oder Mac öffnen. Beim Beenden wird er ungültig.",
-    "Connect Tailscale first" to "Zuerst Tailscale verbinden",
-    "Tap to manage IR access" to "Tippen, um den IR-Zugriff zu verwalten",
-    "USB acknowledged" to "USB-Adapter hat bestätigt",
-    "USB written, no acknowledgement" to "Per USB gesendet, keine Bestätigung",
-    "No OCRustar handshake" to "Keine Antwort von OCRustar",
-    "A/V mute" to "A/V aus",
-    "Freeze" to "Standbild",
     // 0.18.1: transfer history and share target
     "Transfer history" to "Übertragungsverlauf",
     "Keep a list of sent and received files" to "Liste gesendeter und empfangener Dateien führen",

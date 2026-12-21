@@ -349,9 +349,7 @@ class MainActivity : Activity() {
         }
         // Keep both screen directions on the left and secondary actions on the right.
         return u.page2("PhoneCast",
-            left = listOf(computersBox, sharingCard, u.tonal("IR remote") {
-                startActivity(Intent(this, IrActivity::class.java))
-            }),
+            left = listOf(computersBox, sharingCard),
             right = listOf(gettingStarted, homeAccount.view, agentCard, pcLink, network, updateCard))
     }
 

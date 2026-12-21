@@ -6,13 +6,12 @@ plugins {
 android {
     namespace = "de.finn.phonecast"
     compileSdk = 35
-    androidResources { noCompress += "irpack" }
     defaultConfig {
         applicationId = "de.finn.phonecast"
         minSdk = 30
         targetSdk = 35
-        versionCode = 76
-        versionName = "0.21.0"
+        versionCode = 77
+        versionName = "0.22.0"
     }
     buildTypes {
         release {
