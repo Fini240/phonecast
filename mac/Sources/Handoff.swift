@@ -1,11 +1,13 @@
 import AppKit
 import Combine
+import os
 
 // MARK: pure logic (no app state; tested standalone in Tests/handoff)
 // PURE-BEGIN
 enum HandoffRules {
     /// A browser that hasn't been in front for this long isn't what you were just doing.
-    static let recent: TimeInterval = 15 * 60
+    /// Long, because a page often stays open on a second screen while you work in another app.
+    static let recent: TimeInterval = 2 * 3600
     /// How long an offer waits for the phone when it isn't connected at the moment of locking.
     static let hold: TimeInterval = 10 * 60
 
@@ -37,6 +39,7 @@ final class Handoff: ObservableObject {
     @Published var on: Bool {
         didSet { UserDefaults.standard.set(on, forKey: "handoffOnLock"); if on { askPermission() } else { withdraw() } }
     }
+    private let log = Logger(subsystem: "de.finn.phonecast.mac", category: "handoff")   // reasons only, never the page
     private var browser: String?
     private var lastUsed: Date?
     private var away = false
@@ -74,6 +77,8 @@ final class Handoff: ObservableObject {
         ws.publisher(for: NSWorkspace.didActivateApplicationNotification).sink { [weak self] n in
             self?.note(n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
         }.store(in: &bag)
+        // PhoneCast started after the browser: count it as used now, or nothing is offered until it's clicked again
+        if browser == nil { note(NSWorkspace.shared.runningApplications.first { Self.scripts[$0.bundleIdentifier ?? ""] != nil }) }
         ws.publisher(for: NSWorkspace.didDeactivateApplicationNotification).sink { [weak self] n in
             self?.note(n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)   // used until now
         }.store(in: &bag)
@@ -98,8 +103,8 @@ final class Handoff: ObservableObject {
         guard on, !away else { return }
         away = true
         if let front = NSWorkspace.shared.frontmostApplication { note(front) }   // still in front right up to the lock
-        guard HandoffRules.fresh(lastUsed: lastUsed, now: Date()) else { NSLog("handoff: no browser used lately"); return }
-        guard let page = readPage() else { NSLog("handoff: nothing to offer (private or local page, no window, or not allowed to read the tab)"); return }
+        guard HandoffRules.fresh(lastUsed: lastUsed, now: Date()) else { log.notice("no browser used lately"); return }
+        guard let page = readPage() else { log.notice("nothing to offer (private or local page, no window, or not allowed to read the tab)"); return }
         waiting = (page, Date().addingTimeInterval(HandoffRules.hold))
         flush()
     }
@@ -123,9 +128,10 @@ final class Handoff: ObservableObject {
         waiting = nil
         guard Date() < w.until else { return }
         offered = true
+        log.notice("offered")
         Hub.shared.request("handoff.offer", ["url": w.page.url, "title": w.page.title]) { [weak self] r in
             // an older phone app doesn't know the request; nothing to bother anyone with
-            if case .failure(let e) = r { self?.offered = false; NSLog("handoff: not offered: \(e.message)") }
+            if case .failure(let e) = r { self?.offered = false; self?.log.notice("the phone refused: \(e.message, privacy: .public)") }
         }
     }
 

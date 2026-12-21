@@ -14,6 +14,7 @@ for u in ["file:///etc/passwd", "chrome://settings", "javascript:alert(1)", "abo
 for u in ["https://a.de", "http://192.168.178.42/ui", "https://de.wikipedia.org/wiki/M%C3%B6hnesee#Lage"] { check(R.offerable(u), "offered: \(u)") }
 let now = Date()
 check(R.fresh(lastUsed: now.addingTimeInterval(-60), now: now), "browser used a minute ago")
-check(!R.fresh(lastUsed: now.addingTimeInterval(-3600), now: now), "browser used an hour ago")
+check(R.fresh(lastUsed: now.addingTimeInterval(-16 * 60), now: now), "page left open while working in another app for 16 minutes")
+check(!R.fresh(lastUsed: now.addingTimeInterval(-3 * 3600), now: now), "browser used three hours ago")
 check(!R.fresh(lastUsed: nil, now: now), "no browser used")
 print(bad == 0 ? "ALL PASSED" : "\(bad) FAILED"); exit(bad == 0 ? 0 : 1)
