@@ -49,6 +49,8 @@ class Features(private val ctx: Context, private val hub: HubService) {
             val out = JSONObject().put("id", id)
             try {
                 out.put("data", call(req.optString("m"), p)).put("ok", true)
+            } catch (e: AgentRefused) {   // an AI agent's phone action (PhoneAgent): a fixed text, nothing to log
+                out.put("ok", false).put("error", e.code).put("message", e.message)
             } catch (e: SecurityException) {
                 out.put("ok", false).put("error", "permission").put("message", "Allow this in the PhoneCast app on the phone (Features).")
             } catch (e: Exception) {
@@ -96,6 +98,8 @@ class Features(private val ctx: Context, private val hub: HubService) {
                 else android.service.notification.NotificationListenerService.INTERRUPTION_FILTER_ALL)
             Thread.sleep(300); hub.refreshStatus(); true
         }
+        "agent.start", "agent.screen", "agent.tap", "agent.type", "agent.scroll", "agent.key", "agent.open", "agent.stop" ->
+            PhoneAgent.handle(hub, m, p, hub.origin.get())
         else -> throw IllegalArgumentException("unknown request $m")
     }
 

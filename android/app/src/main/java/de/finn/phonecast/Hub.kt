@@ -291,6 +291,7 @@ class HubService : Service() {
                     else to.forEach { it.control(HubProto.EVENT, JSONObject().put("e", "open").put("url", url).toString().toByteArray()) }
                 } else sendClip(t, os, nm)
             }
+            PhoneAgent.ACTION_ANSWER, PhoneAgent.ACTION_STOP -> PhoneAgent.onAction(this, intent)
             Extras.ACTION_STOP_RING -> if (::extras.isInitialized) extras.ring(false)
         }
         return START_STICKY
@@ -298,6 +299,7 @@ class HubService : Service() {
 
     override fun onDestroy() {
         running = false
+        PhoneAgent.stop(this)
         instance = null
         if (::features.isInitialized) features.stopCallWatch()
         Relay.stop()
@@ -316,6 +318,9 @@ class HubService : Service() {
     /** An agents request to the computer that hosts them ([Agents.host]). */
     /** This phone's own address on the connection [to] came in on (for servers the computer should reach). */
     fun localAddressFor(to: Any?): String? = (to as? Client)?.socket?.let { WebDav.localAddressFor(it) }
+
+    /** The name of the computer behind an [origin], while it is linked. */
+    fun linkedName(to: Any?): String? = (to as? Client)?.takeIf { it in clients }?.name
 
     fun agentHostAddress(to: Any?): String? = (to as? Client)?.socket?.inetAddress?.hostAddress?.substringBefore('%')
     fun sendAgent(to: Any, p: ByteArray) { (to as? Client)?.takeIf { it in clients }?.control(HubProto.AGENT_REQ, p) }
@@ -598,6 +603,8 @@ class HubService : Service() {
                 }
                 updateNotification()
             }
+            // an agent's phone session belongs to this very connection (also when a reconnect already replaced it above)
+            c?.let { PhoneAgent.lost(this, it) }
             try { s.close() } catch (_: Exception) {}
         }
     }

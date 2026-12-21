@@ -83,6 +83,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
             && ev?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
     }
 
+    /// AI agents on this Mac may ask to use the phone (PhoneAgentBridge.swift); the phone decides.
+    private let phoneAgent = PhoneAgentBridge(path: NSHomeDirectory() + "/.phonecast/phone-agent.sock") { m, p, timeout, done in
+        DispatchQueue.main.async {
+            Hub.shared.request(m, p, timeout: timeout) { r in
+                switch r {
+                case .success(let d): done(.success(d))
+                case .failure(let e): done(.failure(.init(message: e.message)))
+                }
+            }
+        }
+    }
+
     func applicationDidFinishLaunching(_ n: Notification) {
         // PHONECAST_RENDER_DESK=/path.png (tests): draw the keyboard & mouse layout editor to a picture and quit
         if let out = ProcessInfo.processInfo.environment["PHONECAST_RENDER_DESK"] {
@@ -127,6 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
         try? AgentShell.writeScript()
         AgentHub.shared.start()
         AgentWeb.shared.start()
+        phoneAgent.start()
         UpdateCheck.shared.start()
         AutoLock.shared.start()
         _ = PhotoCache.shared   // empties the photo cache folder left by the last run

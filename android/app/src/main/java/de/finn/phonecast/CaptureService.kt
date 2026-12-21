@@ -48,6 +48,8 @@ class CaptureService : Service(), StreamServer.Listener {
     @Volatile private var encoder: VideoEncoder? = null
     private var audio: AudioCapture? = null
     private var server: StreamServer? = null
+    /** Somebody watches (and may be controlling) the phone right now. */
+    val watched: Boolean get() = server?.clientAddress != null
     private var nsdListener: NsdManager.RegistrationListener? = null
     private var multicastLock: WifiManager.MulticastLock? = null
     private var wifiLock: WifiManager.WifiLock? = null

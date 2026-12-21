@@ -1,0 +1,24 @@
+// The real PhoneAgentBridge with a pretend phone behind it, driven by tools/phone-agent/test_phonecast_mcp.py:
+//   swiftc -swift-version 5 Sources/PhoneAgentBridge.swift Tests/phoneagent/main.swift -o /tmp/pabridge
+//   PHONECAST_BRIDGE=/tmp/pabridge python3 ../tools/phone-agent/test_phonecast_mcp.py
+// Prints every request that would reach the phone. A tap on "slow" stays open like an unanswered question.
+import Foundation
+setvbuf(stdout, nil, _IOLBF, 0)
+var running = false   // like the phone: one session at a time
+let bridge = PhoneAgentBridge(path: CommandLine.arguments[1]) { m, p, _, done in
+    let d = (try? JSONSerialization.data(withJSONObject: p, options: .sortedKeys)) ?? Data()
+    print(m, String(decoding: d, as: UTF8.self))
+    switch m {
+    case "agent.start" where p["reason"] as? String == "slow": break
+    case "agent.start" where running: done(.failure(.init(message: "A phone session is already running.")))
+    case "agent.start": running = true; done(.success(["seconds": 600]))
+    case "agent.stop": running = false; done(.success(["stopped": true]))
+    case "agent.tap" where p["ref"] as? String == "slow": break
+    case "agent.tap": done(.failure(.init(message: "The screen changed since you read it, so nothing was pressed. Read the screen again.")))
+    case "agent.open": done(.failure(.init(message: "unknown request agent.open")))
+    default: done(.success(["done": true]))
+    }
+}
+guard bridge.start() else { print("refused"); exit(1) }
+print("ready")
+while readLine() != nil {}

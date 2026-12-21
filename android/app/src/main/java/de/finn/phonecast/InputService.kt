@@ -30,6 +30,8 @@ class InputService : AccessibilityService() {
 
         private const val MOVE_MS = 4L
         private const val TAP_MS = 30L
+        /** Clear of every viewer's and the pointer's finger ids (StreamServer.FINGER_SLOT apiece). */
+        private const val AGENT_FINGER = 1000
     }
 
     private class Finger(var x: Float, var y: Float) {
@@ -130,6 +132,7 @@ class InputService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
+        HubService.instance?.let { PhoneAgent.stop(it) }
         instance = null
         onControlChanged?.invoke(false)
         return super.onUnbind(intent)
@@ -208,7 +211,24 @@ class InputService : AccessibilityService() {
         return m.widthPixels to m.heightPixels
     }
 
+    @Volatile private var remoteTouchAt = Long.MIN_VALUE / 2
+    /** A computer (mirror or shared mouse) touched this phone within the last [ms]: then a tap on Allow may be its tap. */
+    fun touchedRemotely(ms: Long) = android.os.SystemClock.uptimeMillis() - remoteTouchAt < ms
+
+    /**
+     * One short tap for an AI agent (PhoneAgent), as an already lifted finger through the same path as every other
+     * touch: a gesture dispatched beside it would cancel held fingers (the phantom touches above). Main thread.
+     * False, and nothing happens, while any other finger is down or on its way or the Mac's mouse is here.
+     */
+    fun agentTap(x: Float, y: Float): Boolean {
+        if (fingers.isNotEmpty() || ending.isNotEmpty() || inFlight || dirty || pointer.shown || touchedRemotely(1000)) return false
+        fingers[AGENT_FINGER] = Finger(x, y).apply { up = true }
+        schedule()
+        return true
+    }
+
     private fun touch(p: ByteArray) {
+        remoteTouchAt = android.os.SystemClock.uptimeMillis()
         val b = ByteBuffer.wrap(p)
         val action = b.get().toInt()
         val id = b.get().toInt()
