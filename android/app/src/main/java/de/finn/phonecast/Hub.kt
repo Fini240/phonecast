@@ -134,7 +134,7 @@ class HubService : Service() {
         private const val CHANNEL = "hub"
         private const val CHANNEL_FILES = "files"
         private const val CHANNEL_CAST = "cast"
-        private const val CHANNEL_HANDOFF = "handoff"
+        private const val CHANNEL_HANDOFF = "handoffLive"
         const val ACTION_SEND_FILES = "de.finn.phonecast.SEND_FILES"
         const val ACTION_SEND_TEXT = "de.finn.phonecast.SEND_TEXT"
         const val EXTRA_URIS = "uris"
@@ -234,7 +234,9 @@ class HubService : Service() {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Connection to the Mac", NotificationManager.IMPORTANCE_MIN))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_FILES, "Files from the Mac", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_CAST, "Cast requests from the Mac", NotificationManager.IMPORTANCE_HIGH))
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_HANDOFF, tr("Continue from the Mac"), NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null) })
+        // high: it pops up as a banner; without a sound or vibration
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_HANDOFF, tr("Continue from the Mac"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
+        nm.deleteNotificationChannel("handoff")   // its importance can't be raised afterwards
         Dimmer.restoreLeftover(this)
         UpdatePrompt.startBackground(this)   // "PhoneCast X is available" as a notification, every 6 hours
     }
@@ -259,6 +261,13 @@ class HubService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         fun base() = Notification.Builder(this, CHANNEL_HANDOFF).setSmallIcon(R.drawable.ic_stat_phonecast)
             .setContentTitle(tr("Continue from the Mac"))
+            // a "live update" (Android 16): status bar chip, lock screen and Samsung's Now Bar; must be ongoing
+            .setOngoing(true).setShowWhen(false).apply {
+                extras.putBoolean("android.requestPromotedOngoing", true)
+                if (Build.VERSION.SDK_INT >= 36) try {
+                    Notification.Builder::class.java.getMethod("setShortCriticalText", String::class.java).invoke(this, "Mac")
+                } catch (_: Exception) {}
+            }
         // a locked phone that hides private content shows the website only, not the page's title
         getSystemService(NotificationManager::class.java).notify(HANDOFF_NOTIF, base()
             .setContentText(title.ifBlank { host }).setSubText(host)
