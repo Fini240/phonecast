@@ -188,6 +188,8 @@ class InputService : AccessibilityService() {
     /** Called from the network thread. */
     fun handle(type: Int, p: ByteArray) {
         main.post {
+            // Neither the mirror nor the Hub pointer may confirm camera access.
+            if (CameraShare.consentVisible) return@post
             try {
                 when (type) {
                     Proto.TOUCH -> if (p.size >= 6) touch(p)
@@ -250,6 +252,10 @@ class InputService : AccessibilityService() {
     }
 
     private fun flush() {
+        if (CameraShare.consentVisible) {
+            fingers.clear(); ending.clear(); dirty = false
+            return
+        }
         if (!dirty || (fingers.isEmpty() && ending.isEmpty())) { dirty = false; return }
         dirty = false
 

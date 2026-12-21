@@ -18,7 +18,10 @@ final class VideoSink {
     var onNeedKeyframe: (() -> Void)?
     private var waitingForKey = true
 
-    init() {
+    private let recordable: Bool
+
+    init(recordable: Bool = true) {
+        self.recordable = recordable
         layer.videoGravity = .resizeAspect
         layer.backgroundColor = CGColor(gray: 0, alpha: 1)
     }
@@ -127,7 +130,7 @@ final class VideoSink {
         }
         if sawParams { rebuildFormat() }
         guard let format, let session, !avcc.isEmpty else { return }
-        if Recorder.shared.recording { Recorder.shared.video(avcc, key: key, format: format) }
+        if recordable && Recorder.shared.recording { Recorder.shared.video(avcc, key: key, format: format) }
 
         var block: CMBlockBuffer?
         guard CMBlockBufferCreateWithMemoryBlock(

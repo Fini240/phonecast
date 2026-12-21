@@ -325,6 +325,7 @@ struct PhoneActions: View {
                 action(store.ringing ? "Stop ringing" : "Find phone", store.ringing ? "bell.slash" : "bell.and.waves.left.and.right") { Hub.shared.ring(!store.ringing) }
                 action("Show on map", "map") { Continuity.locatePhone() }
                 action("Phone in Finder", "externaldrive.connected.to.line.below") { Continuity.openInFinder() }
+                action("Phone camera", "video") { CameraWindow.open() }
             }
             PhoneWebRow()
         }
