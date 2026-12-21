@@ -192,11 +192,13 @@ object PhoneAgentPolicy {
         // "show password" clears isPassword but keeps the input type
         if (cls == TYPE_CLASS_TEXT && variation in setOf(0x80, 0x90, 0xe0)) return true
         if (cls == TYPE_CLASS_NUMBER && variation == 0x10) return true
-        if (!editable) return false
-        return (about.toList() + idName(viewId)).any { s ->
-            val w = words(s); val p = w.joinToString(" ")
-            secretWords.any { p.contains(it) || p.contains(it.replace(" ", "")) } || w.any { it in secretTokens } || w.indices.any { secretCode(w, it) }
-        }
+        return editable && (about.toList() + idName(viewId)).any { secretName(it) }
+    }
+
+    /** Does [s] name a secret, whether or not it asks for one ("PIN", "Security code")? */
+    private fun secretName(s: String): Boolean {
+        val w = words(s); val p = w.joinToString(" ")
+        return secretWords.any { p.contains(it) || p.contains(it.replace(" ", "")) } || w.any { it in secretTokens } || w.indices.any { secretCode(w, it) }
     }
 
     private val secretNouns = setOf("pin", "pins", "pincode", "passcode", "password", "passphrase", "pattern", "passwort", "kennwort", "muster", "sperrmuster", "geratepin", "tan", "otp", "cvv", "cvc", "puk")
@@ -213,13 +215,13 @@ object PhoneAgentPolicy {
         return openCodes.none { x.startsWith(it) || (i > 0 && w[i - 1] == it) }
     }
 
-    /** Does the text ask for a secret: a word for one with a word for entering it at most five words away? Any length of text. */
-    fun asksForSecret(text: String): Boolean {
+    /** Does the text ask for a secret: a word for one with a word for entering it at most [reach] words away? Any length of text. */
+    fun asksForSecret(text: String, reach: Int = 5): Boolean {
         val w = words(text)
         for (i in w.indices) {
             val code = secretCode(w, i)
             if (!code && w[i] !in secretNouns) continue
-            for (j in maxOf(0, i - 5)..minOf(w.size - 1, i + 5)) if (w[j] in askVerbs || (!code && w[j] in setVerbs)) return true
+            for (j in maxOf(0, i - reach)..minOf(w.size - 1, i + reach)) if (w[j] in askVerbs || (!code && w[j] in setVerbs)) return true
             if (code && i > 0 && (w[i - 1] in setOf("digit", "digits", "ziffern", "verification", "security", "login", "sms") || w[i - 1].endsWith("stellig") || w[i - 1].endsWith("stelligen") || w[i - 1].endsWith("stelliger"))) return true
         }
         return false
@@ -229,6 +231,15 @@ object PhoneAgentPolicy {
     private fun codeBoxes(s: UiScreen): Boolean {
         val f = s.nodes.filter { it.editable }
         return f.count { it.maxLen == 1 } >= 4 || f.any { it.numeric && it.maxLen in 4..8 && it.own.none { x -> x.any { c -> c.isLetter() } } }
+    }
+
+    /** Instructions in pieces: "Enter your" and "PIN" as separate texts, or just "PIN" near a field for digits (ten texts up or down). */
+    private fun asksInPieces(s: UiScreen): Boolean {
+        val texts = s.nodes.filter { !it.editable && receiver(it) == null }.flatMap { it.own.distinct() }
+        if (asksForSecret(texts.joinToString(" "), reach = 3)) return true
+        val near = s.nodes.filter { it.own.isNotEmpty() || (it.editable && it.numeric) }
+        return near.indices.any { i -> near[i].editable && near[i].numeric &&
+            near.subList(maxOf(0, i - 10), minOf(near.size, i + 11)).any { n -> !n.editable && n.own.any { secretName(it) } } }
     }
 
     /** Buttons for all ten digits, as on a PIN screen. Calculators ("="), timers ("00") and the phone app have them too. */
@@ -250,7 +261,7 @@ object PhoneAgentPolicy {
         // what couldn't be read could be anything, also a password field
         if (s.cut || s.nodes.any { n -> n.own.any { it.length > MAX_SCAN } }) return "The phone couldn't read this screen completely, so it is off limits for agents. Try again in a moment, or press home."
         val credential = "This screen asks for a password, PIN or code. That is off limits for agents."
-        if (codeBoxes(s) || keypad(s)) return credential
+        if (codeBoxes(s) || keypad(s) || asksInPieces(s)) return credential
         for (n in s.nodes) {
             if (n.secret) return credential
             // a permission dialog or a Google consent page embedded in another app
@@ -431,8 +442,8 @@ object PhoneAgentPolicy {
         } else {
             val row = rows(box).lastOrNull()
             text = shown(rows(box).flatMap { beside(it, box) }.distinct())
-            // alone in view, but one row of a list that says nothing about itself: the next row would look just like it
-            if (row != null && row !== box && row.parent?.collection == true && text.isEmpty() && row.all().all { it.pos.isEmpty() }) throw unclear
+            // alone in view, but in a row of a list (or the row itself) that says neither what nor which it is: the next one would look just like it
+            if (row != null && row.parent?.collection == true && text.isEmpty() && row.all().all { it.pos.isEmpty() }) throw unclear
         }
         val seen = lists(box).lastOrNull()?.all() ?: if (twins.isEmpty()) box.all() else item(box, twins).all()
         return Target(text, seen.map { print(it) + it.key })
@@ -477,19 +488,28 @@ class AgentGate(private val now: () -> Long) {
         const val MAX_DENIED = 3
     }
 
-    class Ask internal constructor(val nonce: String, internal val owner: Any, internal val start: Boolean, internal val until: Long) {
+    /** [gen]: which start of its computer it belongs to. */
+    class Ask internal constructor(val nonce: String, internal val owner: Any, internal val start: Boolean, internal val gen: Long, internal val until: Long) {
+        /** The session a yes to a start began. */
+        internal var session = 0L
         internal val latch = CountDownLatch(1)
         @Volatile internal var yes = false
     }
 
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") private val lock = this as Object
     private val rnd = java.security.SecureRandom()
-    private var ask: Ask? = null
+    @Volatile private var ask: Ask? = null
     private var owner: Any? = null
     private var until = 0L
     private var token = 0L
     private var denied = 0
     private var quietUntil = Long.MIN_VALUE
     private var busy = false
+    /** The final step of an action is being carried out ([commit]). */
+    private var acting = false
+    private var gen = 0L
+    /** The latest start each computer has taken back: a start that arrives or runs after its own Stop asks nothing. */
+    private val stopped = java.util.WeakHashMap<Any, Long>()
 
     /** Which session is running for [who] (a number), or null. Ends it when its time is up. */
     @Synchronized fun active(who: Any): Long? {
@@ -499,31 +519,34 @@ class AgentGate(private val now: () -> Long) {
     @Synchronized fun left(): Long = if (owner == null) 0 else maxOf(0, until - now())
     @Synchronized fun running(): Boolean { if (owner != null && now() >= until) clear(); return owner != null }
 
-    private fun none() = AgentRefused("session", "No active phone session. Start one first; it needs a yes on the phone.")
+    internal fun none() = AgentRefused("session", "No active phone session. Start one first; it needs a yes on the phone.")
     fun need(who: Any): Long = active(who) ?: throw none()
     /** Still the very session that began the action (it may have ended while a question was open). */
     fun same(who: Any, t: Long) { if (active(who) != t) throw none() }
 
-    /** A question is open. Input from a computer is dropped as long as this is true (InputService). */
-    @Volatile var asking = false
-        private set
+    /** A question is open. Input from a computer is dropped as long as this is true (InputService). Over at its deadline in any case. */
+    val asking: Boolean get() = ask?.let { now() < it.until } ?: false
 
-    @Synchronized fun askStart(who: Any): Ask {
+    /** [gen]: the computer's number for this start ([end]). */
+    @Synchronized fun askStart(who: Any, gen: Long = Long.MAX_VALUE): Ask {
+        if (gen <= (stopped[who] ?: Long.MIN_VALUE)) throw AgentRefused("session", "The session was stopped.")
         if (running()) throw AgentRefused("busy", "A phone session is already running.")
-        if (ask != null) throw AgentRefused("busy", "The phone is already asking. Wait for the answer.")
+        if (acting) throw AgentRefused("busy", "One action at a time. Wait for the last one.")
+        if (asking) throw AgentRefused("busy", "The phone is already asking. Wait for the answer.")
         if (now() < quietUntil) throw AgentRefused("denied", "The user just said no on the phone. Don't ask again right away.")
-        return newAsk(who, true)
+        return newAsk(who, true, gen)
     }
 
-    @Synchronized fun askAction(who: Any): Ask {
-        need(who)
-        if (ask != null) throw AgentRefused("busy", "The phone is already asking. Wait for the answer.")
-        return newAsk(who, false)
+    /** [t]: the session the action began in. */
+    @Synchronized fun askAction(who: Any, t: Long): Ask {
+        same(who, t)
+        if (asking) throw AgentRefused("busy", "The phone is already asking. Wait for the answer.")
+        return newAsk(who, false, gen)
     }
 
-    private fun newAsk(who: Any, start: Boolean): Ask {
+    private fun newAsk(who: Any, start: Boolean, gen: Long): Ask {
         val nonce = ByteArray(16).also { rnd.nextBytes(it) }.joinToString("") { "%02x".format(it) }
-        return Ask(nonce, who, start, now() + ANSWER_MS).also { ask = it; asking = true }
+        return Ask(nonce, who, start, gen, now() + ANSWER_MS).also { ask = it }
     }
 
     /** From the notification's buttons. An old or unknown question changes nothing. True when it counted. */
@@ -535,10 +558,10 @@ class AgentGate(private val now: () -> Long) {
     }
 
     private fun settle(a: Ask, yes: Boolean) {
-        ask = null; asking = false
+        ask = null
         a.yes = yes
         if (a.start) {
-            if (yes) { owner = a.owner; until = now() + SESSION_MS; token++; denied = 0 } else quietUntil = now() + COOLDOWN_MS
+            if (yes) { owner = a.owner; until = now() + SESSION_MS; a.session = ++token; gen = a.gen; denied = 0 } else quietUntil = now() + COOLDOWN_MS
         } else if (yes) denied = 0 else if (++denied >= MAX_DENIED) clear()
         a.latch.countDown()
     }
@@ -551,16 +574,52 @@ class AgentGate(private val now: () -> Long) {
     }
 
     /** The question couldn't be put to the user after all: gone, without counting as a no. */
-    @Synchronized fun drop(a: Ask) { if (ask === a) { ask = null; asking = false; a.latch.countDown() } }
+    @Synchronized fun drop(a: Ask) { if (ask === a) { ask = null; a.latch.countDown() } }
+
+    /** A question from beginning to end. However it goes, also when [show] or [hide] fails, it is closed afterwards. Null: no yes. */
+    fun put(open: () -> Ask, show: (Ask) -> Unit, hide: (Ask) -> Unit): Ask? {
+        val a = open()
+        try {
+            show(a)
+            return if (await(a)) a else null
+        } finally {
+            drop(a)
+            try { hide(a) } catch (_: Exception) {}              // its buttons are dead by now
+        }
+    }
 
     private fun clear() { owner = null; until = 0; denied = 0 }
 
-    /** Ends the session and any open question ([who] null: whoever has it). True when there was something to end. */
-    @Synchronized fun end(who: Any? = null): Boolean {
+    /**
+     * Ends the session and any open question ([who] null: whoever has it). True when there was something to end.
+     * [upTo]: only what came of this start of the computer or an earlier one, so that a late Stop doesn't hit a newer session.
+     * Never waits: what is already being carried out can only be waited for ([idle]).
+     */
+    @Synchronized fun end(who: Any? = null, upTo: Long = Long.MAX_VALUE): Boolean {
+        if (who != null && upTo != Long.MAX_VALUE) stopped[who] = maxOf(upTo, stopped[who] ?: upTo)
         var did = false
-        ask?.let { if (who == null || it.owner === who) { ask = null; asking = false; it.latch.countDown(); did = true } }
-        if (owner != null && (who == null || owner === who)) { clear(); did = true }
+        ask?.let { if ((who == null || it.owner === who) && it.gen <= upTo) { ask = null; it.latch.countDown(); did = true } }
+        if (owner != null && (who == null || owner === who) && gen <= upTo) { clear(); did = true }
         return did
+    }
+
+    /**
+     * The final step of an action in session [t]. A Stop comes either before it, and then [f] doesn't run, or after it began,
+     * and then [idle] waits for it. [f] runs outside the lock: Android may take seconds.
+     */
+    fun <T> commit(who: Any, t: Long, f: () -> T): T {
+        synchronized(this) { same(who, t); acting = true }
+        try { return f() } finally { synchronized(this) { acting = false; lock.notifyAll() } }
+    }
+    /** Waits until nothing is being carried out any more; false after [ms]. */
+    @Synchronized fun idle(ms: Long): Boolean {
+        val end = System.nanoTime() + ms * 1_000_000
+        while (acting) {
+            val left = (end - System.nanoTime()) / 1_000_000
+            if (left <= 0) return false
+            lock.wait(left)
+        }
+        return true
     }
 
     /** One action at a time: two in parallel could slip a second press past the first one's question. */
@@ -571,16 +630,18 @@ class AgentGate(private val now: () -> Long) {
 }
 
 /**
- * One request of an agent, tied to the session it began in. Everything that changes something on the phone goes through
- * [act], which looks again right before: same session (not a newer one), phone unlocked, computer still linked.
+ * One request of an agent, tied to session [t], the one that ran when the request arrived (null: none). Everything that
+ * changes something on the phone goes through [act], which looks again right before: same session (not a newer one), phone
+ * unlocked, computer still linked.
  */
-class AgentOp(private val gate: AgentGate, private val who: Any, private val unlocked: () -> Boolean, private val linked: () -> Boolean) {
-    private val token = gate.need(who)
+class AgentOp(private val gate: AgentGate, private val who: Any, t: Long?, private val unlocked: () -> Boolean, private val linked: () -> Boolean) {
+    private val token = t ?: throw gate.none()
 
     fun check() {
+        gate.same(who, token)                                    // first: an old request must not end a newer session below
         if (!linked()) { gate.end(who); throw AgentRefused("session", "The computer isn't linked any more, so the session ended.") }
         if (!unlocked()) { gate.end(who); throw AgentRefused("session", "The phone is locked, so the session ended.") }
-        gate.same(who, token)
     }
-    fun <T> act(f: () -> T): T { check(); return f() }
+    fun ask() = gate.askAction(who, token)
+    fun <T> act(f: () -> T): T { check(); return gate.commit(who, token, f) }
 }

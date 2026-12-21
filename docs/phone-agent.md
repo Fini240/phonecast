@@ -16,7 +16,7 @@ PhoneCast on the phone needs "Mouse & keyboard" and notifications turned on. On 
 2. It reads the screen with `phone_screen` and acts with `phone_tap`, `phone_type`, `phone_scroll`, `phone_key` and `phone_open`. Every element has a ref that works only while the screen stays the same.
 3. The session ends with `phone_stop`, the Stop button in the notification, a locked or dark screen, a lost connection, when the agent quits, or after 10 minutes.
 
-Allow has to be tapped on the phone itself: while a question is open, the phone ignores the mirror's and the shared mouse's input.
+Allow has to be tapped on the phone itself: while a question is open, the phone ignores the mirror's and the shared mouse's input, except letting go. If a touch from the computer may still be on its way, the phone doesn't ask, and the agent has to try again.
 
 ## What the phone enforces
 

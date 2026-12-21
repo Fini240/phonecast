@@ -39,7 +39,8 @@ final class PhoneAgentBridge {
     // on q
     private var conns: [ObjectIdentifier: Conn] = [:]
     /// The connection that has the phone session or is asking for one; nobody else can start until it is over (at the
-    /// latest at `until`). `gen` counts the starts, so that a late answer to an old one changes nothing.
+    /// latest at `until`, which counts from the yes). `gen` counts the starts and goes to the phone with start and stop: a Stop
+    /// ends what that start or an earlier one began, never a newer session of somebody else.
     private var owner: Conn?
     private var until = Date.distantPast
     private var gen = 0
@@ -137,10 +138,12 @@ final class PhoneAgentBridge {
         q.sync {
             conns.removeValue(forKey: ObjectIdentifier(c))
             // the agent is gone: so is its session, and any open question on the phone
-            if owner === c { owner = nil; forward("agent.stop", [:], 10) { _ in } }
+            if owner === c { owner = nil; end(gen) }
             c.write.lock(); c.open = false; close(c.fd); c.write.unlock()
         }
     }
+
+    private func end(_ g: Int) { forward("agent.stop", ["gen": g], 10) { _ in } }
 
     /// On q.
     private func send(_ c: Conn, _ o: [String: Any]) {
@@ -205,7 +208,7 @@ final class PhoneAgentBridge {
             guard !c.stopping else { no("Already stopping."); return }
             c.stopping = true
             let g = gen
-            forward("agent.stop", [:], Self.timeout) { [weak self] r in
+            forward("agent.stop", ["gen": g], Self.timeout) { [weak self] r in
                 self?.q.async {
                     guard let self else { return }
                     c.stopping = false
@@ -225,14 +228,14 @@ final class PhoneAgentBridge {
             return
         }
         c.over = 0
-        guard o != nil, let p = Self.params(op, o?["p"] as? [String: Any] ?? [:]) else { no("Unknown operation or wrong parameters."); return }
+        guard o != nil, var p = Self.params(op, o?["p"] as? [String: Any] ?? [:]) else { no("Unknown operation or wrong parameters."); return }
         if op == "stop" { send(c, ["id": id, "ok": true, "data": ["stopped": false]]); return }
         guard !c.pending, !c.stopping else { no("One action at a time. Wait for the last one."); return }
         let had = owner === c
         if op == "start" {
-            guard owner == nil || had || Date() > until else { no("Another agent has a phone session. Try again later."); return }
-            owner = c; gen += 1
-            if !had { until = Date().addingTimeInterval(Self.timeout) }
+            guard owner == nil || had || (Date() > until && owner?.pending != true) else { no("Another agent has a phone session. Try again later."); return }
+            owner = c; gen += 1; p["gen"] = gen
+            if !had { until = .distantFuture }                   // a start always gets an answer, if only that the phone gave none
         } else if !had { no("No active phone session. Start one first; it needs a yes on the phone."); return }
         let g = gen
         c.pending = true
@@ -246,10 +249,12 @@ final class PhoneAgentBridge {
                     if op == "start" {
                         if mine { self.until = Date().addingTimeInterval((d as? [String: Any])?["seconds"] as? Double ?? 600) }
                         // allowed after its client had stopped or gone: nobody would ever end that session
-                        else { self.forward("agent.stop", [:], 10) { _ in } }
+                        else { self.end(g) }
                     }
                     self.send(c, ["id": id, "ok": true, "data": d])
                 case .failure(let e):
+                    // the phone may still be about to ask or have its yes: nobody waits for that any more
+                    if op == "start", !had { self.end(g) }
                     // no session came of it, or the phone has ended it: the next agent may ask
                     if mine, (op == "start" && !had) || e.message.hasPrefix("No active phone session") || e.message.contains("session ended") || e.message.hasPrefix("The phone disconnected") { self.owner = nil }
                     // an older PhoneCast on the phone doesn't know these requests

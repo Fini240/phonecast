@@ -32,27 +32,15 @@ class InputService : AccessibilityService() {
         private const val TAP_MS = 30L
     }
 
-    private class Finger(var x: Float, var y: Float) {
-        var lastX = x
-        var lastY = y
-        var stroke: GestureDescription.StrokeDescription? = null
-        var up = false
-        /** Where the finger first went down (the joystick's centre). */
-        val downX = x
-        val downY = y
-        /** After a re-press, hold still until then so the game registers the touch before the slide. */
-        var holdUntil = 0L
-    }
-
     private val main = Handler(Looper.getMainLooper())
     /** The Mac's pointer drawn on this phone (Pointer.kt). */
     val pointer by lazy { PhonePointer(this) }
     /** Hub thread: a POINTER packet from the Mac. */
     fun pointerPacket(p: ByteArray) = main.post { try { pointer.packet(p) } catch (e: Exception) { android.util.Log.w("PhoneCastPointer", "packet", e) } }
     fun pointerLost() = main.post { try { pointer.lost() } catch (_: Exception) {} }
-    private val fingers = HashMap<Int, Finger>()
-    /** Fingers whose lift hasn't been sent yet but whose id was already reused for a new touch. */
-    private val ending = ArrayList<Finger>()
+    private val touches = Fingers<GestureDescription.StrokeDescription>()
+    private val fingers get() = touches.held
+    private val ending get() = touches.ending
     private var inFlight = false
     private var inFlightSince = 0L
     private var dirty = false
@@ -188,9 +176,10 @@ class InputService : AccessibilityService() {
 
     /** Called from the network thread. Everything a computer does on this phone comes through here (mirror, shared mouse). */
     fun handle(type: Int, p: ByteArray) {
-        if (PhoneAgent.asking) return   // an agent's question is open: only a finger on the phone may answer it
+        // an agent's question is open: only a finger on the phone may answer it. Letting go always counts.
+        if (PhoneAgent.asking && !Fingers.letsGo(type, p)) return
         main.post {
-            if (PhoneAgent.asking) return@post   // queued just before
+            if (PhoneAgent.asking && !Fingers.letsGo(type, p)) return@post   // queued just before
             try {
                 when (type) {
                     Proto.TOUCH -> if (p.size >= 6) touch(p)
@@ -211,26 +200,8 @@ class InputService : AccessibilityService() {
         return m.widthPixels to m.heightPixels
     }
 
-    /**
-     * Before an agent's question shows: lifts every finger a computer holds and waits until that has arrived. New input
-     * is already being dropped ([handle]). Lifting, not dropping the gesture: see the phantom touches above. Not on the
-     * main thread. False when a gesture didn't end within a second; then there must be no question.
-     */
-    fun drainRemote(): Boolean {
-        val end = android.os.SystemClock.uptimeMillis() + 1000
-        while (true) {
-            val quiet = java.util.concurrent.FutureTask {
-                fingers.values.removeAll { it.stroke == null }   // never went down: it won't any more
-                if (fingers.isNotEmpty() && !inFlight) { for (f in fingers.values) f.up = true; schedule() }
-                fingers.isEmpty() && ending.isEmpty() && !inFlight
-            }
-            main.post(quiet)
-            val done = try { quiet.get(1, java.util.concurrent.TimeUnit.SECONDS) } catch (_: java.util.concurrent.TimeoutException) { quiet.cancel(false); false }
-            if (done) return true
-            if (android.os.SystemClock.uptimeMillis() > end) return false
-            Thread.sleep(20)
-        }
-    }
+    /** Before an agent's question shows (not on the main thread): lifts every finger a computer holds. False when Android hasn't confirmed that all is over; then there must be no question. */
+    fun drainRemote(): Boolean = Fingers.drain({ main.post(it) }, { touches.lift { true }; schedule() }, { touches.quiet && !inFlight })
 
     private fun touch(p: ByteArray) {
         val b = ByteBuffer.wrap(p)
@@ -244,10 +215,12 @@ class InputService : AccessibilityService() {
             // (StreamServer.FINGER_SLOT apiece): only lift the fingers of the viewer that asked.
             // id -1: every finger (sharing stops).
             val slot = id / StreamServer.FINGER_SLOT
-            for ((k, f) in fingers) if (id < 0 || k / StreamServer.FINGER_SLOT == slot) f.up = true
+            if (PhoneAgent.asking) touches.lift { id < 0 || it / StreamServer.FINGER_SLOT == slot }
+            else for ((k, f) in fingers) if (id < 0 || k / StreamServer.FINGER_SLOT == slot) f.up = true
             schedule()
             return
         }
+        if (PhoneAgent.asking) { touches.lift { it == id }; schedule(); return }   // an UP: lift, without a last move or tap
         val nx = (b.short.toInt() and 0xffff) / 65535f
         val ny = (b.short.toInt() and 0xffff) / 65535f
         val (w, h) = screen()
@@ -257,13 +230,9 @@ class InputService : AccessibilityService() {
         val y = Math.round(ny * (h - 1)).toFloat().coerceIn(0f, h - 1f)
 
         when (action) {
-            Proto.TOUCH_DOWN -> {
-                val f = fingers[id]
-                if (f != null && f.up && f.stroke != null) ending.add(f) // must still send its lift
-                if (f == null || f.up) fingers[id] = Finger(x, y) else { f.x = x; f.y = y }
-            }
-            Proto.TOUCH_MOVE -> fingers[id]?.let { it.x = x; it.y = y }
-            Proto.TOUCH_UP -> fingers[id]?.let { it.x = x; it.y = y; it.up = true }
+            Proto.TOUCH_DOWN -> touches.down(id, x, y)
+            Proto.TOUCH_MOVE -> touches.move(id, x, y)
+            Proto.TOUCH_UP -> touches.up(id, x, y)
         }
         schedule()
     }
@@ -291,7 +260,7 @@ class InputService : AccessibilityService() {
         // Order matters: MotionEventInjector.appendDownEvents uses the stroke's index in *our* list as the
         // new pointer's index in *its* list. That only lines up if every new finger comes after all
         // fingers that are already down. So: continuing fingers first, new fingers last.
-        val all = ArrayList<Pair<Int?, Finger>>()
+        val all = ArrayList<Pair<Int?, Finger<GestureDescription.StrokeDescription>>>()
         for (f in ending) all.add(null to f)
         for ((k, f) in fingers.entries.sortedBy { it.key }) if (f.stroke != null) all.add(k to f)
         for ((k, f) in fingers.entries.sortedBy { it.key }) if (f.stroke == null) all.add(k to f)
@@ -300,8 +269,8 @@ class InputService : AccessibilityService() {
         // finger as a fresh touch -> one-pointer ACTION_CANCEL -> phantom pointers with 2+ fingers
         // (the "inputs stuck" bug, 07.11.2026). So never send such a gesture.
         val now = android.os.SystemClock.uptimeMillis()
-        fun tx(f: Finger) = if (now < f.holdUntil) f.lastX else f.x
-        fun ty(f: Finger) = if (now < f.holdUntil) f.lastY else f.y
+        fun tx(f: Finger<*>) = if (now < f.holdUntil) f.lastX else f.x
+        fun ty(f: Finger<*>) = if (now < f.holdUntil) f.lastY else f.y
         val holding = all.filter { (_, f) -> now < f.holdUntil }.maxOfOrNull { it.second.holdUntil }
         if (holding != null) main.postAtTime({ dirty = true; if (!inFlight) flush() }, holding + 1)
         if (ending.isEmpty() && all.all { (_, f) -> f.stroke != null && !f.up && abs(f.lastX - tx(f)) < 0.5f && abs(f.lastY - ty(f)) < 0.5f }) return
@@ -342,11 +311,11 @@ class InputService : AccessibilityService() {
     }
 
     /** Lift every finger (t 0..4 ms), then press the held ones again (t 6 ms): frees all pointer ids. */
-    private fun refresh(all: List<Pair<Int?, Finger>>) {
+    private fun refresh(all: List<Pair<Int?, Finger<GestureDescription.StrokeDescription>>>) {
         ending.clear()
         val builder = GestureDescription.Builder()
         val desc = StringBuilder("REFRESH ")
-        val press = ArrayList<Pair<Int?, Finger>>()
+        val press = ArrayList<Pair<Int?, Finger<GestureDescription.StrokeDescription>>>()
         for ((key, f) in all) {
             val prev = f.stroke
             if (prev != null) {
@@ -394,15 +363,18 @@ class InputService : AccessibilityService() {
         stats[0]++
         prevDesc = lastDesc
         lastDesc = desc.toString()
+        val n = touches.sending()
         val ok = dispatchGesture(builder.build(), object : GestureResultCallback() {
             override fun onCompleted(g: GestureDescription?) {
                 stats[1]++
+                touches.answered(n)
                 inFlight = false
                 if (dirty) flush()
             }
 
             override fun onCancelled(g: GestureDescription?) {
                 stats[2]++
+                touches.answered(n)
                 android.util.Log.w("PhoneCastInput", "gesture cancelled with ${fingers.size} fingers ${fingers.keys} (stats ${stats.toList()})\n  prev: $prevDesc\n  last: $lastDesc")
                 inFlight = false
                 // the system dropped our fingers (e.g. the user touched the real screen):

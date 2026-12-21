@@ -222,8 +222,8 @@ class WithApp(Base):
         self.assertIn("too old", m.tool("phone_open", package="a.b")[1])
         self.assertFalse(m.tool("phone_type", ref="s1-0", text="grüße\n👍")[0])
         m.end()
-        self.assertTrue(wait(lambda: out[-1] == "agent.stop {}\n"), out)   # the agent is gone: the session too
-        self.assertEqual(out[1], 'agent.start {"agent":"claude-code","reason":"Weather"}\n')
+        self.assertTrue(wait(lambda: out[-1].startswith("agent.stop")), out)   # the agent is gone: the session too
+        self.assertEqual(out[1], 'agent.start {"agent":"claude-code","gen":1,"reason":"Weather"}\n')
 
     def test_only_known_requests(self):
         out = self.app()
@@ -264,7 +264,7 @@ class WithApp(Base):
         self.assertTrue(wait(lambda: len(out) == 2))
         self.assertFalse(other("start", {"reason": "x", "agent": "z"})["ok"])
         s.shutdown(socket.SHUT_RDWR)
-        self.assertTrue(wait(lambda: out[-1] == "agent.stop {}\n"))
+        self.assertTrue(wait(lambda: out[-1].startswith("agent.stop")))
         self.assertTrue(other("start", {"reason": "x", "agent": "z"})["ok"])
 
     def test_second_start_cant_get_between(self):
@@ -295,7 +295,36 @@ class WithApp(Base):
         f.flush()
         self.assertTrue(wait(lambda: len(out) == 2))
         s.shutdown(socket.SHUT_RDWR)
-        self.assertTrue(wait(lambda: "allowed\n" in out and out[-1] == "agent.stop {}\n"), out)
+        self.assertTrue(wait(lambda: "allowed\n" in out and out[-1].startswith("agent.stop")), out)
+
+    def test_open_start_keeps_others_out(self):
+        out = self.app()
+        s, f, _ = self.raw()
+        f.write(b'{"id":1,"op":"start","p":{"reason":"slow","agent":"y"}}\n')
+        f.flush()
+        self.assertTrue(wait(lambda: len(out) == 2))
+        _, _, other = self.raw()
+        self.assertIn("Another agent", other("start", {"reason": "x", "agent": "z"})["message"])
+        self.assertEqual(len(out), 2)                                      # didn't reach the phone
+        f.write(b'{"id":2,"op":"stop"}\n')
+        f.flush()
+        self.assertTrue(json.loads(f.readline())["ok"])
+        self.assertTrue(other("start", {"reason": "x", "agent": "z"})["ok"])
+
+    def test_late_yes_doesnt_end_the_next_session(self):
+        out = self.app()
+        s, f, _ = self.raw()
+        f.write(b'{"id":1,"op":"start","p":{"reason":"late","agent":"y"}}\n')
+        f.flush()
+        self.assertTrue(wait(lambda: len(out) == 2))
+        s.shutdown(socket.SHUT_RDWR)
+        self.assertTrue(wait(lambda: out[-1].startswith("agent.stop")))
+        _, _, call = self.raw()
+        self.assertTrue(call("start", {"reason": "x", "agent": "z"})["ok"])
+        self.assertTrue(wait(lambda: "allowed\n" in out and out[-1] == 'agent.stop {"gen":1}\n'), out)
+        self.assertTrue(call("key", {"key": "back"})["ok"])                # still the second one's session
+        self.assertTrue(call("stop")["data"]["stopped"])
+        self.assertEqual(out[-1], 'agent.stop {"gen":2}\n')
 
     def test_one_stop_at_a_time_and_floods_end(self):
         out = self.app()

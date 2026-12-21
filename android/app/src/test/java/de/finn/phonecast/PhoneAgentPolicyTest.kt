@@ -87,6 +87,19 @@ class PhoneAgentPolicyTest {
         assertNull("what was typed isn't an instruction", P.screenBlock(screen(n("please enter the code", edit = true, hint = "Message"))))
     }
 
+    @Test fun instructionsInPieces() {
+        fun t(x: String) = n(x, click = false)
+        val digits = n(edit = true, num = true)
+        assertNotNull(P.screenBlock(screen(t("Enter your"), t("PIN"), digits)))
+        assertNotNull(P.screenBlock(screen(t("Enter your"), t("PIN"))))                // also without the field
+        assertNotNull(P.screenBlock(screen(t("Bitte"), t("Passwort"), t("eingeben"))))
+        for (w in listOf("PIN", "TAN", "Code", "Password", "Security code")) assertNotNull(w, P.screenBlock(screen(t(w), digits)))
+        assertNotNull(P.screenBlock(screen(digits, n("Forgot PIN?"))))
+        assertNull(P.screenBlock(screen(t("PIN"), n(edit = true, hint = "Message"))))   // a word alone, and no digits wanted
+        assertNull(P.screenBlock(screen(t("Quantity"), digits, t("Pattern: striped"))))
+        assertNull("far away", P.screenBlock(screen(*(listOf(digits) + (1..12).map { t("Item $it") } + t("PIN")).toTypedArray())))
+    }
+
     // ---- review 10 ----
 
     @Test fun incompleteScreenIsOffLimits() {
@@ -173,7 +186,9 @@ class PhoneAgentPolicyTest {
 
     @Test fun ordinaryTargetsAreClear() {
         val dialog = screen(n("Delete file?", click = false), n("Cancel"), n("Delete", key = "d")); assertEquals("", P.target(dialog, dialog.at("d")).text)
-        val menu = listOfRows(n("Share", key = "m1"), n("Delete", key = "m2")); P.target(menu, menu.at("m2"))
+        val menu = listOfRows(n("Share", key = "m1", pos = "0,0"), n("Delete", key = "m2", pos = "1,0")); P.target(menu, menu.at("m2"))
+        // the item is the button, and the list doesn't say which one it is: the next could take its place unseen
+        val unnamed = listOfRows(n("Delete", key = "m2")); ambiguous(unnamed, unnamed.at("m2"))
         val nested = n(key = "outer").add(n("Send", key = "inner")); val s = screen(nested); P.target(s, s.at("inner"))
     }
 
@@ -368,15 +383,15 @@ class PhoneAgentPolicyTest {
 
     @Test fun oldQuestionCantAnswerNewOne() {
         begin()
-        val a = g.askAction(mac); g.answer(a.nonce, false)
-        val b = g.askAction(mac)
+        val a = g.askAction(mac, g.need(mac)); g.answer(a.nonce, false)
+        val b = g.askAction(mac, g.need(mac))
         assertFalse(g.answer(a.nonce, true)); assertFalse(g.answer("", true))
         assertTrue(g.answer(b.nonce, true)); assertTrue(g.await(b, 0))
     }
 
     @Test fun stopCancelsTheOpenQuestion() {
         begin()
-        val t = g.need(mac); val a = g.askAction(mac)
+        val t = g.need(mac); val a = g.askAction(mac, g.need(mac))
         var yes = true
         val w = thread { yes = g.await(a, 5_000) }
         assertTrue(g.end(mac)); w.join(2_000)
@@ -388,7 +403,7 @@ class PhoneAgentPolicyTest {
 
     @Test fun threeNosEndIt() {
         begin()
-        repeat(AgentGate.MAX_DENIED) { val a = g.askAction(mac); g.answer(a.nonce, false) }
+        repeat(AgentGate.MAX_DENIED) { val a = g.askAction(mac, g.need(mac)); g.answer(a.nonce, false) }
         refused("session") { g.need(mac) }
     }
 
@@ -397,11 +412,21 @@ class PhoneAgentPolicyTest {
     @Test fun askingLastsAsLongAsTheQuestion() {
         assertFalse(g.asking)
         val a = g.askStart(mac); assertTrue(g.asking); g.answer(a.nonce, true); assertFalse(g.asking)
-        val b = g.askAction(mac); assertTrue(g.asking); g.answer("wrong", true); assertTrue(g.asking); g.await(b, 0); assertFalse(g.asking)
-        g.askAction(mac); g.end(mac); assertFalse(g.asking)
+        val b = g.askAction(mac, g.need(mac)); assertTrue(g.asking); g.answer("wrong", true); assertTrue(g.asking); g.await(b, 0); assertFalse(g.asking)
+        g.askAction(mac, g.need(mac)); g.end(mac); assertFalse(g.asking)
         val c = g.askStart(mac); g.drop(c); assertFalse(g.asking)
         assertFalse("a dropped question can't be answered", g.answer(c.nonce, true))
         g.askStart(mac)                                   // and it was no refusal
+    }
+
+    @Test fun questionIsClosedWhateverFails() {
+        fun boom(): Nothing = throw IllegalStateException()
+        try { g.put({ g.askStart(mac) }, { boom() }, { boom() }); fail() } catch (_: IllegalStateException) {}
+        assertFalse(g.asking)
+        assertNotNull("cleaning up fails after a yes", g.put({ g.askStart(mac) }, { a -> assertTrue(g.asking); g.answer(a.nonce, true) }, { assertFalse(g.asking); boom() }))
+        assertFalse(g.asking); g.end()
+        g.askStart(mac); clock += AgentGate.ANSWER_MS; assertFalse("nobody waits for it", g.asking)
+        g.askStart(mac)                                   // and it isn't in the way
     }
 
     @Test fun computerCantMoveTheScreenDuringAQuestion() {
@@ -413,7 +438,7 @@ class PhoneAgentPolicyTest {
 
     @Test fun everyStepLooksAgain() {
         var unlocked = true; var linked = true; var did = 0
-        fun op() = AgentOp(g, mac, { unlocked }, { linked })
+        fun op() = AgentOp(g, mac, g.active(mac), { unlocked }, { linked })
         refused("session") { op() }
         begin(); var o = op(); o.act { did++ }
         g.end(); refused("session") { o.act { did++ } }                       // Stop between two steps of typing
@@ -423,6 +448,37 @@ class PhoneAgentPolicyTest {
         begin(); o = op(); linked = false; refused("session") { o.act { did++ } }; assertFalse(g.running())
         linked = true; begin(); o = op(); clock += AgentGate.SESSION_MS; refused("session") { o.act { did++ } }
         assertEquals(2, did)
+    }
+
+    @Test fun queuedRequestStaysInItsSession() {
+        begin(); val old = g.active(mac)
+        g.end(mac); begin()
+        val o = AgentOp(g, mac, old, { false }, { true })
+        refused("session") { o.ask() }; refused("session") { o.act { fail() } }
+        assertTrue("and doesn't end the new one", g.running()); assertFalse(g.asking)
+        refused("session") { AgentOp(g, mac, null, { true }, { true }) }
+    }
+
+    @Test fun stopWaitsForTheStepUnderWay() {
+        begin(); val t = g.need(mac)
+        val inside = java.util.concurrent.CountDownLatch(1); val go = java.util.concurrent.CountDownLatch(1)
+        val w = thread { g.commit(mac, t) { inside.countDown(); go.await() } }
+        inside.await()
+        assertTrue("revoked at once", g.end(mac)); assertFalse(g.idle(20))
+        refused("busy") { g.askStart(mac) }
+        go.countDown(); assertTrue(g.idle(5_000)); w.join(2_000)
+        refused("session") { g.commit(mac, t) { fail() } }
+        try { begin(); g.commit(mac, g.need(mac)) { throw IllegalStateException() } } catch (_: IllegalStateException) {}
+        assertTrue(g.idle(0))
+    }
+
+    @Test fun stopEndsOnlyItsOwnStartOrAnEarlierOne() {
+        fun yes(gen: Long) { val a = g.askStart(mac, gen); g.answer(a.nonce, true); assertTrue(g.running()) }
+        yes(2); assertFalse(g.end(mac, 1)); assertTrue(g.running())
+        assertTrue(g.end(mac, 3)); assertFalse(g.end(mac, 3))                 // a refused restart has raised the number; again: nothing left
+        refused("session") { g.askStart(mac, 3) }                             // the Stop was faster than its start
+        val a = g.askStart(mac, 4); assertFalse(g.end(mac, 3)); assertTrue(g.asking); assertTrue(g.end(mac, 4)); assertFalse(g.answer(a.nonce, true))
+        g.askStart(pc, 1); assertTrue(g.end(pc, 1))                           // each computer counts for itself
     }
 
     @Test fun oneActionAtATime() {

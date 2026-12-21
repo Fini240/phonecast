@@ -51,26 +51,31 @@ object PhoneAgent {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var snap: UiSnapshot? = null
     private var nextSnap = 1
-    /** One question's notification at a time: the last one is gone before the next one comes. */
-    private val questions = Any()
-    /** A question is open: InputService drops everything a computer sends, so that only a finger on the phone can answer. */
+    /** A question is open: InputService drops everything a computer sends except letting go, so that only a finger on the phone can answer. */
     val asking: Boolean get() = gate.asking
 
     private fun refuse(code: String, msg: String): Nothing = throw AgentRefused(code, msg)
 
-    /** One request from the computer [origin] (its connection). Runs on that request's own thread. */
-    fun handle(hub: HubService, m: String, p: JSONObject, origin: Any?): Any {
+    /** The session of the computer [origin] right now. Asked when a request arrives, not when its turn comes: it must not slip into a later session. */
+    fun session(origin: Any?): Long? = origin?.let { gate.active(it) }
+
+    /** agent.stop: ends what the computer's start number "gen" or an earlier one began. Never waits (hub thread). False: there was nothing. */
+    fun end(p: JSONObject, origin: Any?): Boolean = origin != null && gate.end(origin, p.optLong("gen", Long.MAX_VALUE))
+    /** The rest of a Stop: clears up and waits for a press that is on its way. May take 2 s. */
+    fun ended(hub: HubService) { teardown(hub); gate.idle(2000) }
+
+    /** One request from the computer [origin] (its connection), which arrived in [session]. */
+    fun handle(hub: HubService, m: String, p: JSONObject, origin: Any?, session: Long?): Any {
         val who = origin ?: refuse("session", "Only a linked computer can do that.")
         return try {
             when (m) {
                 "agent.start" -> start(hub, p, who)
-                "agent.stop" -> JSONObject().put("stopped", gate.end(who).also { teardown(hub) })
-                "agent.screen" -> gate.exclusive { screen(op(hub, who)) }
-                "agent.tap" -> gate.exclusive { tap(hub, p, who, op(hub, who)) }
-                "agent.type" -> gate.exclusive { type(hub, p, who, op(hub, who)) }
-                "agent.scroll" -> gate.exclusive { scroll(hub, p, who, op(hub, who)) }
-                "agent.key" -> gate.exclusive { key(p, op(hub, who)) }
-                "agent.open" -> gate.exclusive { open(hub, p, op(hub, who)) }
+                "agent.screen" -> gate.exclusive { screen(op(hub, who, session)) }
+                "agent.tap" -> gate.exclusive { tap(hub, p, who, op(hub, who, session)) }
+                "agent.type" -> gate.exclusive { type(hub, p, who, op(hub, who, session)) }
+                "agent.scroll" -> gate.exclusive { scroll(hub, p, who, op(hub, who, session)) }
+                "agent.key" -> gate.exclusive { key(p, op(hub, who, session)) }
+                "agent.open" -> gate.exclusive { open(hub, p, op(hub, who, session)) }
                 else -> refuse("failed", "Unknown phone action.")
             }
         } catch (e: AgentRefused) { throw e
@@ -88,7 +93,7 @@ object PhoneAgent {
 
     private fun usable(ctx: Context) = ctx.getSystemService(PowerManager::class.java).isInteractive && !ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
-    private fun op(hub: HubService, who: Any) = AgentOp(gate, who, { usable(hub) }, { hub.linkedName(who) != null }).also { it.check() }
+    private fun op(hub: HubService, who: Any, session: Long?) = AgentOp(gate, who, session, { usable(hub) }, { hub.linkedName(who) != null }).also { it.check() }
 
     private fun start(hub: HubService, p: JSONObject, who: Any): JSONObject {
         service()
@@ -102,32 +107,34 @@ object PhoneAgent {
         val agent = PhoneAgentPolicy.clean(p.optString("agent"), 30).ifEmpty { "AI agent" }
         val reason = PhoneAgentPolicy.clean(p.optString("reason"), 200)
         if (reason.isEmpty()) refuse("failed", "Say what you want to do on the phone (reason).")
-        val ask = gate.askStart(who)
-        // checked after the question exists: a connection that ends from here on cancels it (lost)
-        val computer = hub.linkedName(who) ?: run { gate.end(who); refuse("session", "Only a linked computer can do that.") }
-        val yes = question(hub, ask, tr("Let {0} use this phone?", agent),
-            "“$reason”\n" + tr("From {0}. For 10 minutes at most it can read the screen, tap and type. Sending, buying and deleting ask you each time.", PhoneAgentPolicy.clean(computer, 40)))
-        if (!yes) refuse("denied", "The user didn't allow it on the phone (no, or no answer within 30 seconds).")
+        var computer = ""
+        val yes = question(hub, { gate.askStart(who, p.optLong("gen", Long.MAX_VALUE)) }, {
+            // looked up once the question exists: a connection that ends from here on cancels it (lost)
+            computer = PhoneAgentPolicy.clean(hub.linkedName(who) ?: refuse("session", "Only a linked computer can do that."), 40)
+            tr("Let {0} use this phone?", agent) to
+                "“$reason”\n" + tr("From {0}. For 10 minutes at most it can read the screen, tap and type. Sending, buying and deleting ask you each time.", computer)
+        }) ?: refuse("denied", "The user didn't allow it on the phone (no, or no answer within 30 seconds).")
         synchronized(this) {
-            if (gate.active(who) == null) refuse("session", "The session ended.")
-            live(hub, agent, PhoneAgentPolicy.clean(computer, 40))
+            if (gate.active(who) != yes.session) refuse("session", "The session ended.")
+            live(hub, agent, computer)
         }
         return JSONObject().put("seconds", gate.left() / 1000)
     }
 
-    /** Posts a question and waits for its answer. No answer, a swipe and the end of the session are all a no. */
-    private fun question(hub: HubService, ask: AgentGate.Ask, title: String, text: String): Boolean = synchronized(questions) {
+    /** Posts a question and waits for its answer. No answer, a swipe and the end of the session are all a no (null). */
+    private fun question(hub: HubService, open: () -> AgentGate.Ask, words: () -> kotlin.Pair<String, String>): AgentGate.Ask? {
         val nm = hub.getSystemService(NotificationManager::class.java)
-        fun answer(yes: Boolean): PendingIntent = PendingIntent.getService(hub, if (yes) 1 else 0,
-            Intent(hub, HubService::class.java).setAction(ACTION_ANSWER).setData(Uri.parse("phonecast://phoneagent/${ask.nonce}/${if (yes) "yes" else "no"}")),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        fun button(label: String, yes: Boolean) = Notification.Action.Builder(null, tr(label), answer(yes))
-            .apply { if (yes && Build.VERSION.SDK_INT >= 31) setAuthenticationRequired(true) }.build()
-        val body = text + "\n" + tr("Answer on the phone itself. Mouse and keyboard from the computer are off until then.")
-        try {
-            // from askStart/askAction on nothing new gets in; what a computer began before is over before the question shows
+        return gate.put(open, show = { ask ->
+            val (title, text) = words()
+            val body = text + "\n" + tr("Answer on the phone itself. Mouse and keyboard from the computer are off until then.")
+            fun answer(yes: Boolean): PendingIntent = PendingIntent.getService(hub, if (yes) 1 else 0,
+                Intent(hub, HubService::class.java).setAction(ACTION_ANSWER).setData(Uri.parse("phonecast://phoneagent/${ask.nonce}/${if (yes) "yes" else "no"}")),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            fun button(label: String, yes: Boolean) = Notification.Action.Builder(null, tr(label), answer(yes))
+                .apply { if (yes && Build.VERSION.SDK_INT >= 31) setAuthenticationRequired(true) }.build()
+            // nothing new gets in any more; what a computer began before is over before the question shows
             if (!service().drainRemote()) refuse("busy", "The phone is being touched from a computer. Try again in a moment.")
-            nm.notify(TAG_ASK, 1, Notification.Builder(hub, CHANNEL_ASK)
+            nm.notify(TAG_ASK + ask.nonce, 1, Notification.Builder(hub, CHANNEL_ASK)
                 .setSmallIcon(R.drawable.ic_tab_agents)
                 .setContentTitle(title).setContentText(body)
                 .setStyle(Notification.BigTextStyle().bigText(body))
@@ -138,11 +145,7 @@ object PhoneAgent {
                 .setTimeoutAfter(AgentGate.ANSWER_MS)
                 .addAction(button("Allow", true)).addAction(button("Deny", false))
                 .build())
-            gate.await(ask)
-        } finally {
-            nm.cancel(TAG_ASK, 1)
-            gate.drop(ask)
-        }
+        }, hide = { nm.cancel(TAG_ASK + it.nonce, 1) })
     }
 
     /** HubService: a button on one of our notifications. */
@@ -333,16 +336,15 @@ object PhoneAgent {
     private fun check(v: Verdict) { if (v is Verdict.Block) refuse("blocked", v.why) }
 
     /** What the user sees before a yes: the button's whole label, the app, the chat or page, and the text waiting in the field. */
-    private fun confirm(hub: HubService, who: Any, s: UiScreen, title: String, what: String, item: String, field: String) {
+    private fun confirm(hub: HubService, op: AgentOp, s: UiScreen, title: String, what: String, item: String, field: String) {
         val app = PhoneAgentPolicy.clean(s.app, 40)                // also in the title: a folded notification shows little else
         val lines = ArrayList<String>()
         lines += what + "\n" + tr("App: {0} ({1})", app, s.pkg)
         if (item.isNotBlank()) lines += tr("Belongs to: {0}", "“$item”")
         if (s.title.isNotBlank()) lines += tr("Screen: {0}", PhoneAgentPolicy.clean(s.title, 60))
         if (field.isNotBlank()) lines += tr("Text in the field: {0}", "“" + PhoneAgentPolicy.clean(field, 240) + "”")
-        val ask = gate.askAction(who)
-        if (!question(hub, ask, tr(title, app), lines.joinToString("\n"))) {
-            gate.need(who)
+        if (question(hub, op::ask, { tr(title, app) to lines.joinToString("\n") }) == null) {
+            op.check()
             refuse("denied", "The user didn't allow this on the phone (no, or no answer within 30 seconds). Don't try it another way.")
         }
     }
@@ -386,7 +388,7 @@ object PhoneAgent {
         if (v !is Verdict.Confirm) return Triple(s, n, false)
         val field = fieldText(s)
         val target = PhoneAgentPolicy.target(s, n)
-        confirm(hub, who, s, title, what(n), target.text, field)
+        confirm(hub, op, s, title, what(n), target.text, field)
         val again = backTo(op, service(), s.pkg) { x -> PhoneAgentPolicy.resolve(old, ref, x).also { same(target, x, it) } }
         s = again.first; n = again.second
         check(verdict(s, n))
@@ -448,7 +450,7 @@ object PhoneAgent {
         if (v is Verdict.Confirm) {
             val text = n.text; val title = s.title; val site = s.site
             val target = PhoneAgentPolicy.target(s, n)
-            confirm(hub, who, s, "Let the agent press Enter in {0}?", tr("Enter sends or opens what is in the field."), target.text, text)
+            confirm(hub, op, s, "Let the agent press Enter in {0}?", tr("Enter sends or opens what is in the field."), target.text, text)
             val again = backTo(op, service(), before.pkg) { x ->
                 now(x).also {
                     if (it.text != text || x.title != title || x.site != site) refuse("stale", "The screen changed while the question was open, so Enter wasn't pressed.")

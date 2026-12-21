@@ -40,6 +40,9 @@ class Features(private val ctx: Context, private val hub: HubService) {
         /** AI agents' requests (PhoneAgent): two at a time and a short queue, however fast they come. */
         private val agentPool = java.util.concurrent.ThreadPoolExecutor(2, 2, 30, java.util.concurrent.TimeUnit.SECONDS,
             java.util.concurrent.ArrayBlockingQueue(8)) { r -> Thread(r, "feat-agent") }.apply { allowCoreThreadTimeOut(true) }
+        /** Clearing up after a Stop, which itself has taken effect by then. */
+        private val stopPool = java.util.concurrent.ThreadPoolExecutor(1, 1, 30, java.util.concurrent.TimeUnit.SECONDS,
+            java.util.concurrent.ArrayBlockingQueue(4)) { r -> Thread(r, "feat-agent-stop") }.apply { allowCoreThreadTimeOut(true) }
     }
 
     private fun has(p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
@@ -49,29 +52,39 @@ class Features(private val ctx: Context, private val hub: HubService) {
     fun handle(req: JSONObject, origin: Any? = null) {
         val id = req.optInt("id")
         val p = req.optJSONObject("p") ?: JSONObject()
+        val m = req.optString("m")
+        // Stop takes effect right here, before anything that waits; without a session (a repeated Stop) that is all there is to do
+        val stopped = m == "agent.stop" && PhoneAgent.end(p, origin)
+        if (m == "agent.stop" && !stopped) { hub.sendJsonTo(origin, HubProto.RESP, stopAnswer(id, false)); return }
+        val session = PhoneAgent.session(origin)
         val run = Runnable {
             hub.origin.set(origin)
             val out = JSONObject().put("id", id)
             try {
-                if (PhoneAgent.asking && PhoneAgentPolicy.movesScreen(req.optString("m"))) throw AgentRefused("busy", "The phone is waiting for an answer to an AI agent's question.")
-                out.put("data", call(req.optString("m"), p)).put("ok", true)
+                if (PhoneAgent.asking && PhoneAgentPolicy.movesScreen(m)) throw AgentRefused("busy", "The phone is waiting for an answer to an AI agent's question.")
+                out.put("data", if (m.startsWith("agent.")) PhoneAgent.handle(hub, m, p, origin, session) else call(m, p)).put("ok", true)
             } catch (e: AgentRefused) {   // an AI agent's phone action (PhoneAgent): a fixed text, nothing to log
                 out.put("ok", false).put("error", e.code).put("message", e.message)
             } catch (e: SecurityException) {
                 out.put("ok", false).put("error", "permission").put("message", "Allow this in the PhoneCast app on the phone (Features).")
             } catch (e: Exception) {
-                Log.w(TAG, "request ${req.optString("m")}", e)
+                Log.w(TAG, "request $m", e)
                 out.put("ok", false).put("error", "failed").put("message", e.message ?: e.toString())
             }
             hub.sendJsonTo(origin, HubProto.RESP, out)
         }
-        val m = req.optString("m")
-        // stopping never waits behind other requests
-        if (!m.startsWith("agent.") || m == "agent.stop") { Thread(run, "feat-$id").start(); return }
+        if (stopped) {
+            val rest = Runnable { try { PhoneAgent.ended(hub) } catch (e: Exception) { Log.w(TAG, "agent.stop", e) }; hub.sendJsonTo(origin, HubProto.RESP, stopAnswer(id, true)) }
+            try { stopPool.execute(rest) } catch (_: java.util.concurrent.RejectedExecutionException) { hub.sendJsonTo(origin, HubProto.RESP, stopAnswer(id, true)) }
+            return
+        }
+        if (!m.startsWith("agent.")) { Thread(run, "feat-$id").start(); return }
         try { agentPool.execute(run) } catch (_: java.util.concurrent.RejectedExecutionException) {
             hub.sendJsonTo(origin, HubProto.RESP, JSONObject().put("id", id).put("ok", false).put("error", "busy").put("message", "Too many requests. Slow down."))
         }
     }
+
+    private fun stopAnswer(id: Int, stopped: Boolean) = JSONObject().put("id", id).put("ok", true).put("data", JSONObject().put("stopped", stopped))
 
     private fun call(m: String, p: JSONObject): Any = when (m) {
         "perms" -> perms()
@@ -110,8 +123,6 @@ class Features(private val ctx: Context, private val hub: HubService) {
                 else android.service.notification.NotificationListenerService.INTERRUPTION_FILTER_ALL)
             Thread.sleep(300); hub.refreshStatus(); true
         }
-        "agent.start", "agent.screen", "agent.tap", "agent.type", "agent.scroll", "agent.key", "agent.open", "agent.stop" ->
-            PhoneAgent.handle(hub, m, p, hub.origin.get())
         else -> throw IllegalArgumentException("unknown request $m")
     }
 
