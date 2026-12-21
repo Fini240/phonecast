@@ -44,18 +44,19 @@ final class Handoff: ObservableObject {
     private var waiting: (page: HandoffRules.Page, until: Date)?
     private var bag = Set<AnyCancellable>()
 
+    // By bundle id, not by name: "Google Chrome" can also mean another copy, like the one browser tests use.
     // Chromium browsers tell a private window apart ("mode"); Arc has its own property. Safari doesn't say.
     private static let scripts: [String: String] = {
-        func chromium(_ app: String) -> String { """
-            tell application "\(app)" to return (URL of active tab of front window) & linefeed & (mode of front window) & linefeed & (title of active tab of front window)
+        func chromium(_ id: String) -> String { """
+            tell application id "\(id)" to return (URL of active tab of front window) & linefeed & (mode of front window) & linefeed & (title of active tab of front window)
             """ }
         return [
-            "com.apple.Safari": "tell application \"Safari\" to return (URL of front document) & linefeed & \"normal\" & linefeed & (name of front document)",
-            "com.google.Chrome": chromium("Google Chrome"),
-            "com.brave.Browser": chromium("Brave Browser"),
-            "com.microsoft.edgemac": chromium("Microsoft Edge"),
+            "com.apple.Safari": "tell application id \"com.apple.Safari\" to return (URL of front document) & linefeed & \"normal\" & linefeed & (name of front document)",
+            "com.google.Chrome": chromium("com.google.Chrome"),
+            "com.brave.Browser": chromium("com.brave.Browser"),
+            "com.microsoft.edgemac": chromium("com.microsoft.edgemac"),
             "company.thebrowser.Browser": """
-                tell application "Arc"
+                tell application id "company.thebrowser.Browser"
                     set m to "normal"
                     if incognito of front window then set m to "incognito"
                     return (URL of active tab of front window) & linefeed & m & linefeed & (title of active tab of front window)
@@ -97,7 +98,8 @@ final class Handoff: ObservableObject {
         guard on, !away else { return }
         away = true
         if let front = NSWorkspace.shared.frontmostApplication { note(front) }   // still in front right up to the lock
-        guard HandoffRules.fresh(lastUsed: lastUsed, now: Date()), let page = readPage() else { return }
+        guard HandoffRules.fresh(lastUsed: lastUsed, now: Date()) else { NSLog("handoff: no browser used lately"); return }
+        guard let page = readPage() else { NSLog("handoff: nothing to offer (private or local page, no window, or not allowed to read the tab)"); return }
         waiting = (page, Date().addingTimeInterval(HandoffRules.hold))
         flush()
     }
