@@ -316,7 +316,7 @@ object WebDav {
 
     private fun get(r: Req, f: File, out: OutputStream) {
         if (!f.exists()) { respond(out, 404, ""); return }
-        if (f.isDirectory) { respond(out, 200, "PhoneCast: mount this address in Finder (Go → Connect to Server).", "text/plain"); return }
+        if (f.isDirectory) { respond(out, 200, "Pockdoor: mount this address in Finder (Go → Connect to Server).", "text/plain"); return }
         val len = f.length()
         var start = 0L; var end = len - 1; var partial = false
         r.h("range")?.removePrefix("bytes=")?.split('-')?.let { p ->

@@ -7,19 +7,19 @@ set -e
 
 # ---------- Linux (x86-64): ~/.local/share/phonecast/app, `phonecast` in ~/.local/bin, cable access via udev
 if [ "$(uname -s)" = "Linux" ]; then
-  if [ "$(uname -m)" != "x86_64" ]; then echo "PhoneCast for Linux needs an x86-64 PC."; exit 1; fi
+  if [ "$(uname -m)" != "x86_64" ]; then echo "Pockdoor for Linux needs an x86-64 PC."; exit 1; fi
   URL="https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast-linux-x64.tar.gz"
   APP="${XDG_DATA_HOME:-$HOME/.local/share}/phonecast/app"
   TMP=$(mktemp -d)
   trap 'rm -rf "$TMP"' EXIT
-  echo "Downloading PhoneCast…"
+  echo "Downloading Pockdoor…"
   curl -fL --progress-bar "$URL" -o "$TMP/pc.tar.gz"
   mkdir -p "$TMP/x" && tar xzf "$TMP/pc.tar.gz" -C "$TMP/x" --strip-components=1
-  [ -x "$TMP/x/phonecast" ] || { echo "The download doesn't contain PhoneCast."; exit 1; }
+  [ -x "$TMP/x/phonecast" ] || { echo "The download doesn't contain Pockdoor."; exit 1; }
   pkill -x phonecast 2>/dev/null && sleep 1 || true
   rm -rf "$APP" && mkdir -p "$(dirname "$APP")" && mv "$TMP/x" "$APP"
   mkdir -p "$HOME/.local/bin" && ln -sf "$APP/phonecast" "$HOME/.local/bin/phonecast"
-  echo "PhoneCast is installed in $APP (command: phonecast)."
+  echo "Pockdoor is installed in $APP (command: phonecast)."
 
   # what it needs from the system (SDL2 window, FFmpeg decoding, libusb for the cable, tmux for Agents)
   missing=""
@@ -37,9 +37,9 @@ if [ "$(uname -s)" = "Linux" ]; then
   # the USB cable mode talks to the phone directly: let the logged-in user open Android phones (Open Accessory)
   RULE=/etc/udev/rules.d/70-phonecast.rules
   if [ ! -f "$RULE" ] && [ -z "$PHONECAST_NO_UDEV" ]; then
-    echo "For the USB cable mode PhoneCast needs a udev rule (asks for your password once; Ctrl+C skips it)."
+    echo "For the USB cable mode Pockdoor needs a udev rule (asks for your password once; Ctrl+C skips it)."
     if printf '%s\n' \
-      '# PhoneCast: the logged-in user may open Android phones over USB (cable mode / Android Open Accessory)' \
+      '# Pockdoor: the logged-in user may open Android phones over USB (cable mode / Android Open Accessory)' \
       'SUBSYSTEM=="usb", ATTR{idVendor}=="18d1", TAG+="uaccess"' \
       'SUBSYSTEM=="usb", ATTR{idVendor}=="04e8", TAG+="uaccess"' \
       'SUBSYSTEM=="usb", ATTR{idVendor}=="2717", TAG+="uaccess"' \
@@ -54,13 +54,13 @@ if [ "$(uname -s)" = "Linux" ]; then
       sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=usb || true
       echo "Cable access set up (replug the phone if it's connected)."
     else
-      echo "Skipped: PhoneCast still works over Wi-Fi and Tailscale; the cable can be set up later by running this again."
+      echo "Skipped: Pockdoor still works over Wi-Fi and Tailscale; the cable can be set up later by running this again."
     fi
   fi
   # a firewall (ufw) drops the phone's mDNS answers, so PhoneCast can't find the phone on Wi-Fi
   if command -v ufw >/dev/null && systemctl is-active -q ufw 2>/dev/null && [ -z "$PHONECAST_NO_FIREWALL" ]; then
-    echo "ufw is on: allowing the phone's mDNS answers (UDP from port 5353) so PhoneCast can find it."
-    sudo ufw allow proto udp from any port 5353 comment "PhoneCast: mDNS answers (find the phone)" >/dev/null \
+    echo "ufw is on: allowing the phone's mDNS answers (UDP from port 5353) so Pockdoor can find it."
+    sudo ufw allow proto udp from any port 5353 comment "Pockdoor: mDNS answers (find the phone)" >/dev/null \
       || echo "Skipped. Without it, enter the phone's address by hand (Connect dialog) or use the relay/Tailscale."
   fi
   if [ -z "$PHONECAST_NO_OPEN" ]; then
@@ -72,18 +72,18 @@ fi
 
 URL="https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast-mac-arm64.zip"
 DIR="${PHONECAST_DIR:-/Applications}"
-if [ "$(uname -m)" != "arm64" ]; then echo "PhoneCast needs a Mac with Apple Silicon (M1 or newer)."; exit 1; fi
+if [ "$(uname -m)" != "arm64" ]; then echo "Pockdoor needs a Mac with Apple Silicon (M1 or newer)."; exit 1; fi
 # Applications not writable (standard user): the own Applications folder instead
 if [ ! -w "$DIR" ]; then DIR="$HOME/Applications"; mkdir -p "$DIR"; fi
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-echo "Downloading PhoneCast…"
+echo "Downloading Pockdoor…"
 curl -fL --progress-bar "$URL" -o "$TMP/PhoneCast.zip"
 ditto -x -k "$TMP/PhoneCast.zip" "$TMP"
 [ -d "$TMP/PhoneCast.app" ] || { echo "The download doesn't contain PhoneCast.app."; exit 1; }
-if [ -z "$PHONECAST_NO_OPEN" ]; then osascript -e 'quit app "PhoneCast"' >/dev/null 2>&1 || true; fi
+if [ -z "$PHONECAST_NO_OPEN" ]; then osascript -e 'quit app id "de.finn.phonecast.mac"' >/dev/null 2>&1 || true; fi
 rm -rf "$DIR/PhoneCast.app"
 mv "$TMP/PhoneCast.app" "$DIR/"
 xattr -dr com.apple.quarantine "$DIR/PhoneCast.app" 2>/dev/null || true
-echo "PhoneCast is installed in $DIR."
+echo "Pockdoor is installed in $DIR."
 if [ -z "$PHONECAST_NO_OPEN" ]; then echo "Opening it: the setup assistant takes you through the rest."; open "$DIR/PhoneCast.app"; fi

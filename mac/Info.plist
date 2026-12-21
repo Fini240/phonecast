@@ -4,12 +4,14 @@
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleLocalizations</key><array><string>en</string><string>de</string></array>
-    <key>CFBundleName</key><string>PhoneCast</string>
+    <key>CFBundleName</key><string>Pockdoor</string>
+    <!-- the file stays PhoneCast.app (updates look for it); Finder shows the name from InfoPlist.strings -->
     <key>CFBundleDisplayName</key><string>PhoneCast</string>
+    <key>LSHasLocalizedDisplayName</key><true/>
     <key>CFBundleIdentifier</key><string>de.finn.phonecast.mac</string>
     <key>CFBundleExecutable</key><string>PhoneCast</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.22.0</string>
+    <key>CFBundleShortVersionString</key><string>0.23.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>CFBundleIconName</key><string>AppIcon</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -18,9 +20,9 @@
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <!-- a Hermes dashboard speaks plain HTTP (over Tailscale / the home LAN) -->
     <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
-    <key>NSAppleEventsUsageDescription</key><string>PhoneCast reads the address of your browser's open tab to open it on the phone.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Pockdoor reads the address of your browser's open tab to open it on the phone.</string>
     <key>NSMicrophoneUsageDescription</key><string>Voice chat with the PC dashboard's assistant.</string>
-    <key>NSLocalNetworkUsageDescription</key><string>PhoneCast finds your phone on the local network and receives its screen.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>Pockdoor finds your phone on the local network and receives its screen.</string>
     <!-- phonecast://send?f=<path>… and phonecast://link?u=<url>, used by the Share extension -->
     <key>CFBundleURLTypes</key><array><dict>
         <key>CFBundleURLName</key><string>de.finn.phonecast.mac</string>

@@ -61,7 +61,7 @@ object UpdatePrompt {
         val pi = PendingIntent.getActivity(c, 7, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         nm.notify(7001, Notification.Builder(c, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle(tr("PhoneCast {0} is available", v))
+            .setContentTitle(tr("Pockdoor {0} is available", v))
             .setContentText(tr("Tap to update. It takes a few seconds."))
             .setContentIntent(pi).setAutoCancel(true).build())
     }
@@ -84,8 +84,8 @@ object UpdatePrompt {
         val v = Updates.latest ?: return
         val d = Dialog(a)
         val main = Handler(Looper.getMainLooper())
-        val title = u.label(tr("A new version of PhoneCast is available"), 19f, bold = true)
-        val sub = u.label(tr("PhoneCast {0} is out — you have {1}.", v, Updates.current(a)), 14f, secondary = true)
+        val title = u.label(tr("A new version of Pockdoor is available"), 19f, bold = true)
+        val sub = u.label(tr("Pockdoor {0} is out — you have {1}.", v, Updates.current(a)), 14f, secondary = true)
         val notes = u.label(Updates.notes, 14f).apply { setLineSpacing(0f, 1.15f) }
         val status = u.label("", 14f, secondary = true)
         val buttons = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL }
@@ -97,7 +97,7 @@ object UpdatePrompt {
             when {
                 busy != null -> status.text = busy
                 waitingForPermission -> {
-                    status.text = tr("One step first: Android asks you once to let PhoneCast install its updates. Turn on “Allow from this source”, then come back here.")
+                    status.text = tr("One step first: Android asks you once to let Pockdoor install its updates. Turn on “Allow from this source”, then come back here.")
                     add(u.quiet(tr("Later")) { d.dismiss() })
                     add(u.primary(tr("Open the setting")) { openPermission(a) })
                 }

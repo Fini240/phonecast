@@ -51,7 +51,7 @@ sealed class SetupForm : Form
 
     SetupForm()
     {
-        Text = tr("Set up PhoneCast");
+        Text = tr("Set up Pockdoor");
         AutoScaleMode = AutoScaleMode.Dpi; Font = Ui.Body;
         BackColor = Ui.Bg; ForeColor = Ui.Text;
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false;
@@ -151,7 +151,7 @@ sealed class SetupForm : Form
     {
         var icon = Add(new PictureBox { Image = Icon?.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(D(88), D(88)) });
         icon.Location = new Point(((PageW + page.Padding.Horizontal) - icon.Width) / 2, D(46));
-        var t = Text_(tr("Welcome to PhoneCast"), new Font("Segoe UI", 20f, FontStyle.Bold), Ui.Text, icon.Bottom + D(16));
+        var t = Text_(tr("Welcome to Pockdoor"), new Font("Segoe UI", 20f, FontStyle.Bold), Ui.Text, icon.Bottom + D(16));
         t.Left = ((PageW + page.Padding.Horizontal) - t.PreferredWidth) / 2;
         var s = Text_(tr("Your Android phone on this PC: its screen, notifications, messages, calls, photos and files. Let's connect it; it takes about two minutes."), Ui.Body, Ui.Sub, t.Bottom + D(10), D(460));
         s.TextAlign = ContentAlignment.TopCenter; s.Left = ((PageW + page.Padding.Horizontal) - s.Width) / 2;
@@ -161,11 +161,11 @@ sealed class SetupForm : Form
 
     void GetApp()
     {
-        int y = Header(1, "Get PhoneCast on your phone", "Scan this code with the phone's camera. It downloads the app; then open the download to install it.");
+        int y = Header(1, "Get Pockdoor on your phone", "Scan this code with the phone's camera. It downloads the app; then open the download to install it.");
         var q = Qr(ApkUrl, page.Padding.Left, y);
         int x = q.Right + D(22), w = (PageW + page.Padding.Horizontal) - page.Padding.Right - x;
         var a = Text_(tr("Android asks once whether your browser may install apps: allow it."), Ui.Body, Ui.Text, y, w); a.Left = x;
-        var b = Text_(tr("If Google Play Protect says “App blocked to protect your device”: open the Play Store → your profile picture → Play Protect → ⚙ → turn off “Scan apps with Play Protect”, install PhoneCast, then turn it back on. Android does this for apps from outside the Play Store that use Accessibility, which PhoneCast needs for mouse and keyboard."),
+        var b = Text_(tr("If Google Play Protect says “App blocked to protect your device”: open the Play Store → your profile picture → Play Protect → ⚙ → turn off “Scan apps with Play Protect”, install Pockdoor, then turn it back on. Android does this for apps from outside the Play Store that use Accessibility, which Pockdoor needs for mouse and keyboard."),
             Ui.Small, Ui.Sub, a.Bottom + D(12), w); b.Left = x;
         var copy = Add(Btn(tr("Copy the download link"), false)); copy.Location = new Point(x, b.Bottom + D(12));
         copy.Click += (_, _) => Clipboard.SetText(ApkUrl);
@@ -173,7 +173,7 @@ sealed class SetupForm : Form
 
     void Pair()
     {
-        int y = Header(2, "Pair your phone", "Open PhoneCast on the phone and tap “Pair a computer” (or Settings → Scan a computer's QR code). Point the phone at this code.");
+        int y = Header(2, "Pair your phone", "Open Pockdoor on the phone and tap “Pair a computer” (or Settings → Scan a computer's QR code). Point the phone at this code.");
         var q = Qr(S.Link.PairCode(), page.Padding.Left, y);
         int x = q.Right + D(22), w = (PageW + page.Padding.Horizontal) - page.Padding.Right - x;
         pairState = Text_("", new Font("Segoe UI Semibold", 11f), Ui.Text, y, w); pairState.Left = x;
@@ -183,7 +183,7 @@ sealed class SetupForm : Form
 
     void PhonePerms()
     {
-        int y = Header(3, "Allow PhoneCast on the phone", "On the phone, PhoneCast's Home tab lists what's still missing under “Finish setting up”. Tap each one; the checkmarks here follow.");
+        int y = Header(3, "Allow Pockdoor on the phone", "On the phone, Pockdoor's Home tab lists what's still missing under “Finish setting up”. Tap each one; the checkmarks here follow.");
         permRows = Add(new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoSize = true, BackColor = Ui.Card,
             Location = new Point(page.Padding.Left, y), Padding = new Padding(D(14), D(6), D(14), D(6)) });
     }
@@ -192,9 +192,9 @@ sealed class SetupForm : Form
     {
         var t = Text_("✓", new Font("Segoe UI", 44f, FontStyle.Bold), Ui.Green, D(50)); t.Left = ((PageW + page.Padding.Horizontal) - t.PreferredWidth) / 2;
         var h = Text_(tr("You're all set"), new Font("Segoe UI", 20f, FontStyle.Bold), Ui.Text, t.Bottom + D(8)); h.Left = ((PageW + page.Padding.Horizontal) - h.PreferredWidth) / 2;
-        var s = Text_(tr("PhoneCast keeps running in the tray (next to the clock). Want a quick look at what it can do?"), Ui.Body, Ui.Sub, h.Bottom + D(10), D(440));
+        var s = Text_(tr("Pockdoor keeps running in the tray (next to the clock). Want a quick look at what it can do?"), Ui.Body, Ui.Sub, h.Bottom + D(10), D(440));
         s.TextAlign = ContentAlignment.TopCenter; s.Left = ((PageW + page.Padding.Horizontal) - s.Width) / 2;
-        var auto = Add(Ui.Check(tr("Start PhoneCast automatically when I sign in to Windows"), Autostart.Enabled, on => Autostart.Enabled = on));
+        var auto = Add(Ui.Check(tr("Start Pockdoor automatically when I sign in to Windows"), Autostart.Enabled, on => Autostart.Enabled = on));
         auto.Location = new Point(((PageW + page.Padding.Horizontal) - auto.PreferredSize.Width) / 2, s.Bottom + D(14));
         var close = Add(new LinkLabel { Text = tr("Close"), AutoSize = true, LinkColor = Ui.Sub, LinkBehavior = LinkBehavior.NeverUnderline });
         close.Location = new Point(((PageW + page.Padding.Horizontal) - close.PreferredWidth) / 2, auto.Bottom + D(16));

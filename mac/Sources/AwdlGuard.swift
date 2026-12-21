@@ -95,7 +95,7 @@ final class AwdlGuard: ObservableObject {
         installing = true
         NSApp.activate(ignoringOtherApps: true)
         DispatchQueue.global().async {
-            let prompt = "PhoneCast wants to stop Wi-Fi lag spikes while the PC shares its keyboard and mouse. This allows it to switch AWDL (AirDrop's radio) off and on, nothing else."
+            let prompt = "Pockdoor wants to stop Wi-Fi lag spikes while the PC shares its keyboard and mouse. This allows it to switch AWDL (AirDrop's radio) off and on, nothing else."
             let r = LidAwake.run("/usr/bin/osascript", ["-e", "do shell script \"\(sh)\" with prompt \"\(prompt)\" with administrator privileges"])
             DispatchQueue.main.async {
                 try? FileManager.default.removeItem(atPath: tmp)
@@ -113,7 +113,7 @@ final class AwdlGuard: ObservableObject {
     func removeRule() {
         UserDefaults.standard.set(false, forKey: "awdlGuard"); update()
         DispatchQueue.global().async {
-            _ = LidAwake.run("/usr/bin/osascript", ["-e", "do shell script \"/bin/rm -f '\(Self.rulePath)'\" with prompt \"PhoneCast removes its AWDL permission.\" with administrator privileges"])
+            _ = LidAwake.run("/usr/bin/osascript", ["-e", "do shell script \"/bin/rm -f '\(Self.rulePath)'\" with prompt \"Pockdoor removes its AWDL permission.\" with administrator privileges"])
             DispatchQueue.main.async { self.ready = FileManager.default.fileExists(atPath: Self.rulePath); self.objectWillChange.send() }
         }
     }

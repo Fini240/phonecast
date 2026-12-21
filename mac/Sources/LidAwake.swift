@@ -122,7 +122,7 @@ final class LidAwake: ObservableObject {
         let detail = r.out.trimmingCharacters(in: .whitespacesAndNewlines)
         let reason = still == nil && r.status == 0 ? tr("Could not read the sleep setting.") :
             (detail.isEmpty ? "pmset exit \(r.status)" : detail)
-        let msg = tr("Couldn't switch sleep back on yet (%@). PhoneCast keeps trying.", reason)
+        let msg = tr("Couldn't switch sleep back on yet (%@). Pockdoor keeps trying.", reason)
         note(msg)
         if !restorePending {
             restorePending = true
@@ -214,7 +214,7 @@ final class LidAwake: ObservableObject {
         let sh = "/usr/sbin/visudo -cf '\(tmp)' && /usr/bin/install -m 0440 -o root -g wheel '\(tmp)' '\(Self.rulePath)'"
         installing = true
         NSApp.activate(ignoringOtherApps: true)
-        admin(sh, prompt: "PhoneCast wants to keep the Mac awake with the lid closed. This allows it to switch sleep off and on (pmset disablesleep), nothing else.") { [weak self] cancelled in
+        admin(sh, prompt: "Pockdoor wants to keep the Mac awake with the lid closed. This allows it to switch sleep off and on (pmset disablesleep), nothing else.") { [weak self] cancelled in
             try? FileManager.default.removeItem(atPath: tmp)
             guard let self else { return }
             self.installing = false
@@ -236,7 +236,7 @@ final class LidAwake: ObservableObject {
 
     func removeRule() {
         disable()
-        admin("/bin/rm -f '\(Self.rulePath)'", prompt: "PhoneCast removes its keep-awake permission.") { [weak self] _ in
+        admin("/bin/rm -f '\(Self.rulePath)'", prompt: "Pockdoor removes its keep-awake permission.") { [weak self] _ in
             self?.ready = self?.sys.ruleInstalled() ?? false
             self?.changed()
         }

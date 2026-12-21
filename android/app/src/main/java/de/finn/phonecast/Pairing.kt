@@ -30,8 +30,8 @@ object Pairing {
 
     /** Stores the pairing from a scanned code. Returns (ok, message). */
     fun pair(activity: Activity, text: String): kotlin.Pair<Boolean, String> {
-        val q = parse(text) ?: return false to "That's not a PhoneCast pairing code"
-        if (q["v"] != "1") return false to "This pairing code is from a newer PhoneCast: update the phone app"
+        val q = parse(text) ?: return false to "That's not a Pockdoor pairing code"
+        if (q["v"] != "1") return false to "This pairing code is from a newer Pockdoor: update the phone app"
         val id = q["id"] ?: ""; val k = q["k"] ?: ""; val n = q["n"]?.takeIf { it.isNotBlank() } ?: "Computer"
         return if (Auth.addPair(activity, id.lowercase(), k.lowercase(), n)) true to "Paired with $n"
         else false to "The pairing code is damaged, try again"

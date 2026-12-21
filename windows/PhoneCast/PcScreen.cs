@@ -91,7 +91,7 @@ sealed unsafe class PcScreen
             if (ffmpeg.avcodec_open2(c, codec, null) >= 0) { enc = c; used = name; break; }
             ffmpeg.avcodec_free_context(&c);
         }
-        if (enc == null) { Deny(tr("This PC has no H.264 video encoder PhoneCast can use.")); return; }
+        if (enc == null) { Deny(tr("This PC has no H.264 video encoder Pockdoor can use.")); return; }
         App.Log($"pcscreen: {sw}x{sh} -> {w}x{h} at {mbps} Mbit/s with {used}");
 
         var sws = ffmpeg.sws_getContext(sw, sh, AVPixelFormat.AV_PIX_FMT_BGRA, w, h, AVPixelFormat.AV_PIX_FMT_NV12,

@@ -96,7 +96,7 @@ sealed unsafe partial class App
     public App()
     {
         try { if (new FileInfo(LogPath).Length > 4 << 20) File.Delete(LogPath); } catch { }
-        Log("---- PhoneCast for Windows starting");
+        Log("---- Pockdoor for Windows starting");
         ffmpeg.RootPath = AppContext.BaseDirectory;
         dec = new H264Decoder();
         dec.OnNeedKeyframe = () => link?.Send(CT.Keyframe);
@@ -117,7 +117,7 @@ sealed unsafe partial class App
         if (Sdl.SDL_Init(Sdl.INIT_VIDEO | Sdl.INIT_AUDIO | Sdl.INIT_EVENTS | Sdl.INIT_GAMECONTROLLER) != 0) { System.Windows.Forms.MessageBox.Show("SDL failed: " + Sdl.Error); return; }
         int w = Settings.Int("winW", 420), h = Settings.Int("winH", 860);
         int x = Settings.Has("winX") ? Settings.Int("winX") : Sdl.WINDOWPOS_CENTERED, y = Settings.Has("winY") ? Settings.Int("winY") : Sdl.WINDOWPOS_CENTERED;
-        win = Sdl.CreateWindow("PhoneCast", x, y, w, h, Sdl.WINDOW_RESIZABLE | Sdl.WINDOW_HIDDEN);
+        win = Sdl.CreateWindow("Pockdoor", x, y, w, h, Sdl.WINDOW_RESIZABLE | Sdl.WINDOW_HIDDEN);
         hwnd = Sdl.Hwnd(win);
         Sdl.SDL_SetWindowMinimumSize(win, 200, 200);
         BuildMenu();
@@ -565,7 +565,7 @@ sealed unsafe partial class App
 
     void UpdateTitle()
     {
-        var parts = new List<string> { "PhoneCast" };
+        var parts = new List<string> { "Pockdoor" };
         if (deviceLabel != "") parts.Add(deviceLabel);
         if (stateText == "Connected")
         {

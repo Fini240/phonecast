@@ -60,7 +60,7 @@ object Updates {
                         api.connectTimeout = 8_000; api.readTimeout = 8_000
                         org.json.JSONObject(api.inputStream.bufferedReader().readText()).optString("body", "")
                     } catch (_: Exception) { "" }
-                    tr("PhoneCast {0} is out", v)
+                    tr("Pockdoor {0} is out", v)
                 }
                 else { latest = null; tr("Up to date ({0})", current(app)) }
             } catch (e: Exception) { tr("Couldn't check: {0}. Try again later.", e.message ?: e.javaClass.simpleName) }

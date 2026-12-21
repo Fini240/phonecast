@@ -6,7 +6,7 @@ static class PhoneWebPage
     public const string Html = """
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>PhoneCast · Phone</title>
+<title>Pockdoor · Phone</title>
 <style>
 :root{--bg:#f5f5f7;--card:#fff;--text:#1d1d1f;--text2:#6e6e73;--line:#e3e3e8;--accent:#0a84ff;--me:#0a84ff;--them:#e9e9ee}
 @media (prefers-color-scheme:dark){:root{--bg:#161618;--card:#222225;--text:#f2f2f4;--text2:#9a9aa0;--line:#333338;--accent:#0a84ff;--me:#0a6fd8;--them:#333338}}
@@ -28,7 +28,7 @@ input,textarea{font:inherit;color:var(--text);background:var(--card);border:1px 
 .compose div{max-width:860px;margin:0 auto;display:flex;gap:8px}.empty{color:var(--text2);text-align:center;padding:40px 0}
 #login{max-width:340px;margin:80px auto;text-align:center}#login input{text-align:center;font-size:22px;letter-spacing:4px;margin:12px 0}
 </style></head><body>
-<div id="login" hidden><h1>PhoneCast</h1><p class="sub">Enter the 6-digit code shown on the PC (PhoneCast → Settings → Phone in a browser).</p>
+<div id="login" hidden><h1>Pockdoor</h1><p class="sub">Enter the 6-digit code shown on the PC (Pockdoor → Settings → Phone in a browser).</p>
 <input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><button class="btn" id="go">Sign in</button><p id="lerr" class="sub"></p></div>
 <div id="app" hidden>
 <header><div class="grow" style="min-width:0"><h1 id="phone">Phone</h1><div class="sub" id="state"></div></div>

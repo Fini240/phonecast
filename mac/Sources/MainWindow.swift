@@ -39,7 +39,7 @@ final class MainWindowController {
         if window == nil {
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 660),
                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-            w.title = "PhoneCast"
+            w.title = "Pockdoor"
             w.isReleasedWhenClosed = false
             // The page title and its actions live in the window's unified toolbar (like Mail or Music),
             // not as a big heading inside each page.
@@ -198,10 +198,10 @@ struct Gate<Content: View>: View {
     var body: some View {
         if !store.connected {
             Placeholder(symbol: "antenna.radiowaves.left.and.right.slash", title: "Phone not connected",
-                        text: tr("Open PhoneCast on the phone. It connects by itself on the same Wi-Fi or over the internet.") + "\n" + tr(store.linkState))
+                        text: tr("Open Pockdoor on the phone. It connects by itself on the same Wi-Fi or over the internet.") + "\n" + tr(store.linkState))
         } else if let perm, store.perms[perm] == false || store.errors[section] == "permission" {
             Placeholder(symbol: "lock", title: "Allow \(what) on the phone",
-                        text: "In the PhoneCast app on the phone, tap “\(perm == "files" ? "Allow browsing phone files from the Mac" : "Allow messages, calls, contacts & photos")”.")
+                        text: "In the Pockdoor app on the phone, tap “\(perm == "files" ? "Allow browsing phone files from the Mac" : "Allow messages, calls, contacts & photos")”.")
         } else if let e = store.errors[section] {
             Placeholder(symbol: "exclamationmark.triangle", title: "Couldn't load \(what)", text: e)
         } else {
@@ -452,7 +452,7 @@ struct MirrorView: View {
         Placeholder(symbol: "rectangle.on.rectangle", title: store.phoneCasting ? "The phone is sharing its screen" : "Mirror the phone",
                     text: store.phoneCasting
                         ? "Open the mirror window to see and control it with mouse and keyboard."
-                        : "PhoneCast asks the phone to share its screen. Tap “Start now” on the phone once. Faster on the phone: the “Cast to Mac” Quick Settings tile.",
+                        : "Pockdoor asks the phone to share its screen. Tap “Start now” on the phone once. Faster on the phone: the “Cast to Mac” Quick Settings tile.",
                     action: (store.phoneCasting ? "Open mirror window" : "Mirror phone", { Hub.shared.mirror() }))
     }
 }
@@ -468,7 +468,7 @@ struct NotificationsView: View {
             if store.notifications.isEmpty {
                 Placeholder(symbol: "bell.slash", title: "No notifications",
                             text: store.perms["notifications"] == false
-                                ? "Allow notification access in the PhoneCast app on the phone."
+                                ? "Allow notification access in the Pockdoor app on the phone."
                                 : "Notifications from the phone show up here and as banners.")
             } else {
                 List(store.notifications) { n in
@@ -1246,7 +1246,7 @@ struct TransfersView: View {
         VStack(spacing: 0) {
             if store.transfers.isEmpty {
                 Placeholder(symbol: "arrow.up.arrow.down", title: "Drop files here",
-                            text: "They go to the phone's Downloads/PhoneCast folder. From the phone: Share → “PhoneCast to Mac”; files land in ~/Downloads.")
+                            text: "They go to the phone's Downloads/PhoneCast folder. From the phone: Share → “Pockdoor to Mac”; files land in ~/Downloads.")
             } else {
                 List(store.transfers) { t in
                     HStack {
@@ -1312,7 +1312,7 @@ struct SettingsView: View {
                     Image(nsImage: qr).interpolation(.none).resizable().frame(width: 180, height: 180)
                         .padding(8).background(Color.white, in: RoundedRectangle(cornerRadius: 8))
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Scan this with PhoneCast on the phone").font(.headline)
+                        Text("Scan this with Pockdoor on the phone").font(.headline)
                         Text("Phone app → Settings → “Scan computer's QR code”. Both sides then prove a shared key to each other on every connection: no PIN to type, and nothing secret crosses the network.")
                             .font(.callout).foregroundStyle(.secondary)
                         Text(tr(store.linkState)).font(.caption).foregroundStyle(store.connected ? .green : .secondary)
@@ -1410,11 +1410,11 @@ struct SettingsView: View {
             }.topic(.notifications)
             Section("Clipboard") {
                 Toggle("Copy to the phone automatically when I copy on the Mac", isOn: $store.autoClipboard)
-                Text("From the phone: Share → “PhoneCast to Mac”, or the “Clipboard to Mac” Quick Settings tile. Android doesn't let apps read the clipboard in the background.")
+                Text("From the phone: Share → “Pockdoor to Mac”, or the “Clipboard to Mac” Quick Settings tile. Android doesn't let apps read the clipboard in the background.")
                     .font(.caption).foregroundStyle(.secondary)
             }.topic(.clipboard)
             Section("This Mac") {
-                Toggle("Open PhoneCast at login", isOn: Binding(get: { login }, set: { Hub.loginEnabled = $0; login = Hub.loginEnabled }))
+                Toggle("Open Pockdoor at login", isOn: Binding(get: { login }, set: { Hub.loginEnabled = $0; login = Hub.loginEnabled }))
                 Perm(ok: screenOK, title: "Screen Recording", why: "lets the phone see this Mac") {
                     CGRequestScreenCaptureAccess()
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
@@ -1434,14 +1434,14 @@ struct SettingsView: View {
                         Text(name)
                     }
                 }
-                Text("Missing ones are allowed in the PhoneCast app on the phone.").font(.caption).foregroundStyle(.secondary)
+                Text("Missing ones are allowed in the Pockdoor app on the phone.").font(.caption).foregroundStyle(.secondary)
             }.topic(.phone)
             Section("Away from home") {
                 Toggle("Connect over the internet when the phone isn't on this Wi-Fi", isOn: $relayOn)
                     .onChange(of: relayOn) { _, on in UserDefaults.standard.set(on, forKey: "relayOn"); Hub.shared.pairingChanged() }
                 if relayOn { Text(tr(Relay.shared.status)).font(.caption).foregroundStyle(Relay.shared.status.hasPrefix("The phone is online") ? .green : .secondary) }
                 DisclosureGroup("How it works") {
-                Text("No Tailscale needed: phone and Mac both connect to the PhoneCast relay (a small Cloudflare server), which passes the data through. Works on school Wi-Fi and mobile data. Pair once at home first. Everything is encrypted end to end, so the relay can't see the picture or the link, and it can't log in. Where both have public IPv6, the Mac connects directly instead. Over the internet the mirror uses a lighter quality (8 Mbit/s, 1600 px); the cable stays the fastest.")
+                Text("No Tailscale needed: phone and Mac both connect to the Pockdoor relay (a small Cloudflare server), which passes the data through. Works on school Wi-Fi and mobile data. Pair once at home first. Everything is encrypted end to end, so the relay can't see the picture or the link, and it can't log in. Where both have public IPv6, the Mac connects directly instead. Over the internet the mirror uses a lighter quality (8 Mbit/s, 1600 px); the cable stays the fastest.")
                     .font(.caption).foregroundStyle(.secondary)
                 }
             }.topic(.away)
@@ -1454,7 +1454,7 @@ struct SettingsView: View {
                 Text("The link (notifications, messages, files, clipboard) is encrypted with TLS 1.3. Compare this key with the one in the phone app once. The mirror proves itself with a key it got over that link, so the PIN isn't sent in the clear. Mirror video isn't encrypted on the home Wi-Fi to keep it as fast as possible; through the relay or Tailscale, each hop is encrypted.")
                     .font(.caption).foregroundStyle(.secondary)
                 }
-                Button("Forget phone key (after reinstalling PhoneCast on the phone)") {
+                Button("Forget phone key (after reinstalling Pockdoor on the phone)") {
                     UserDefaults.standard.removeObject(forKey: "phoneKey"); UserDefaults.standard.removeObject(forKey: "mirrorKey")
                     Hub.shared.reconnect()
                 }
@@ -1627,7 +1627,7 @@ struct LidAwakeSection: View {
             }
             if !la.lastNote.isEmpty { Text(la.lastNote).font(.caption).foregroundStyle(.secondary) }
             DisclosureGroup("How it works") {
-                Text("A MacBook always sleeps when you close the lid, so the phone can't reach it. This switches that off (pmset disablesleep) so PhoneCast, Tailscale and the agents stay reachable from the phone. The first time, macOS asks for your password once to allow exactly that one command. It turns itself off on battery below the limit, when the time is up, when the Mac gets too hot, and when PhoneCast quits or crashes. ☕︎ in the menu bar means it's on. Don't leave it on in a closed bag for long: the Mac can't cool down well there. You can also switch it from the phone's Mac tab.")
+                Text("A MacBook always sleeps when you close the lid, so the phone can't reach it. This switches that off (pmset disablesleep) so Pockdoor, Tailscale and the agents stay reachable from the phone. The first time, macOS asks for your password once to allow exactly that one command. It turns itself off on battery below the limit, when the time is up, when the Mac gets too hot, and when Pockdoor quits or crashes. ☕︎ in the menu bar means it's on. Don't leave it on in a closed bag for long: the Mac can't cool down well there. You can also switch it from the phone's Mac tab.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if la.ready { Button("Remove the permission") { la.removeRule() } }
@@ -1652,7 +1652,7 @@ struct DeskSection: View {
             Toggle(isOn: Binding(get: { desk.phoneEnabled }, set: { desk.phoneEnabled = $0; desk.objectWillChange.send() })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("The pointer can go onto the phone too")
-                    Text("Push it into the green phone (drag it where your phone lies) and an arrow appears on the phone: click to tap, drag to swipe, scroll to scroll, right click = back, and type into the selected field. Works from the PC's mouse too, through this Mac. Needs PhoneCast's accessibility switch on the phone.")
+                    Text("Push it into the green phone (drag it where your phone lies) and an arrow appears on the phone: click to tap, drag to swipe, scroll to scroll, right click = back, and type into the selected field. Works from the PC's mouse too, through this Mac. Needs Pockdoor's accessibility switch on the phone.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -1685,7 +1685,7 @@ struct DeskSection: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             DisclosureGroup("How it works") {
-                Text("Push the pointer over the screen edge that faces the PC, and this Mac's keyboard and mouse work the PC; push it back to come home. The PC's keyboard and mouse cross over to the Mac the same way. The clipboard is shared too. The Mac and the PC talk to each other directly on your network (both need PhoneCast and the phone linked once); everything is encrypted with a key only your phone hands out. Needs Accessibility for PhoneCast.")
+                Text("Push the pointer over the screen edge that faces the PC, and this Mac's keyboard and mouse work the PC; push it back to come home. The PC's keyboard and mouse cross over to the Mac the same way. The clipboard is shared too. The Mac and the PC talk to each other directly on your network (both need Pockdoor and the phone linked once); everything is encrypted with a key only your phone hands out. Needs Accessibility for Pockdoor.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -1799,7 +1799,7 @@ struct AdvancedSection: View {
 
     var body: some View {
         Section("Advanced (USB debugging)") {
-            Text("With USB debugging (or Wireless debugging) on, PhoneCast can do what Android only lets a computer's debugger do: open phone apps in their own Mac windows, show the phone's camera in a window, play the phone's microphone on the Mac, and turn the phone's screen really off while it's mirrored. Uses scrcpy (brew install scrcpy).")
+            Text("With USB debugging (or Wireless debugging) on, Pockdoor can do what Android only lets a computer's debugger do: open phone apps in their own Mac windows, show the phone's camera in a window, play the phone's microphone on the Mac, and turn the phone's screen really off while it's mirrored. Uses scrcpy (brew install scrcpy).")
                 .font(.callout).foregroundStyle(.secondary)
             HStack {
                 Image(systemName: status.hasPrefix(tr("Ready")) ? "checkmark.circle.fill" : "exclamationmark.circle").foregroundStyle(status.hasPrefix(tr("Ready")) ? .green : .orange)

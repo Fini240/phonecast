@@ -153,7 +153,7 @@ sealed unsafe class UsbBridge
             {
                 if (!AndroidVendors.Contains(d.Vid) || IsAccessory(d.Vid, d.Pid)) continue;
                 int o = Usb.libusb_open(d.P, out var h);
-                if (o != 0) { LastError = o == Usb.ERROR_NOT_SUPPORTED || o == Usb.ERROR_ACCESS ? "Windows won't let PhoneCast talk to the phone (USB driver UsbDk missing?)" : $"open failed ({o})"; continue; }
+                if (o != 0) { LastError = o == Usb.ERROR_NOT_SUPPORTED || o == Usb.ERROR_ACCESS ? "Windows won't let Pockdoor talk to the phone (USB driver UsbDk missing?)" : $"open failed ({o})"; continue; }
                 try
                 {
                     byte* ver = stackalloc byte[2];

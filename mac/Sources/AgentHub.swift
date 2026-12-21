@@ -492,7 +492,7 @@ final class AgentHub: ObservableObject {
         guard let s = latest.first(where: { $0.id == sid }) else { throw AgentTmux.Fail("Chat not found.") }
         if s.managed { return s.id }
         guard !s.isSubagent, let native = s.nativeId, let cwd = s.cwd else { throw AgentTmux.Fail("This chat can't be continued from here.") }
-        if s.live { throw AgentTmux.Fail("This chat is open in a terminal PhoneCast doesn't manage. Close it there (or start it with the PhoneCast shell integration) to reply from here.") }
+        if s.live { throw AgentTmux.Fail("This chat is open in a terminal Pockdoor doesn't manage. Close it there (or start it with the Pockdoor shell integration) to reply from here.") }
         return try tmux.start(agent: s.agent, cwd: cwd, model: nil, prompt: nil, resume: native)
     }
 
@@ -536,7 +536,7 @@ final class AgentHub: ObservableObject {
     private func setAwake(_ on: Bool) {
         if on && awake == 0 {
             IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                        "PhoneCast: AI agent working" as CFString, &awake)
+                                        "Pockdoor: AI agent working" as CFString, &awake)
         } else if !on { releaseAwake() }
     }
     private func releaseAwake() { if awake != 0 { IOPMAssertionRelease(awake); awake = 0 } }

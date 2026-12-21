@@ -9,7 +9,7 @@ enum Continuity {
     /// Asks the phone where it is and shows it in Maps.
     static func locatePhone() {
         let hub = Hub.shared
-        guard hub.connected else { Banners.shared.info("Phone not connected", "It can only be found while PhoneCast is connected."); return }
+        guard hub.connected else { Banners.shared.info("Phone not connected", "It can only be found while Pockdoor is connected."); return }
         Banners.shared.info("Locating the phone…", "This can take up to 20 seconds.")
         hub.request("phone.locate", [:], timeout: 30) { r in
             DispatchQueue.main.async {
@@ -24,7 +24,7 @@ enum Continuity {
                     Banners.shared.info(tr("Phone found") + acc, ago.isEmpty ? tr("Shown in Maps") : tr("Position from %@", ago))
                 case .failure(let e):
                     Banners.shared.info("Couldn't locate the phone",
-                        e.permission ? "On the phone: PhoneCast → Settings → Allow location (Allow all the time)." : e.message)
+                        e.permission ? "On the phone: Pockdoor → Settings → Allow location (Allow all the time)." : e.message)
                 }
             }
         }
@@ -56,7 +56,7 @@ enum Continuity {
         let hub = Hub.shared
         guard hub.connected else { Banners.shared.info("Phone not connected", ""); return }
         guard let url = frontTab() else {
-            Banners.shared.info("No browser tab found", "Open the page in Safari, Chrome, Arc, Brave or Edge. macOS may ask once to let PhoneCast read the tab.")
+            Banners.shared.info("No browser tab found", "Open the page in Safari, Chrome, Arc, Brave or Edge. macOS may ask once to let Pockdoor read the tab.")
             return
         }
         hub.request("url.open", ["url": url]) { r in
@@ -78,7 +78,7 @@ enum Continuity {
                 switch r {
                 case .failure(let e):
                     Banners.shared.info(tr("Couldn't open the phone in Finder"),
-                        e.permission ? tr("On the phone: PhoneCast → Settings → Allow browsing phone files.") : e.message)
+                        e.permission ? tr("On the phone: Pockdoor → Settings → Allow browsing phone files.") : e.message)
                 case .success(let d):
                     guard let o = d as? [String: Any], let port = o["port"] as? Int, let user = o["user"] as? String, let pass = o["pass"] as? String else { return }
                     var host = (o["host"] as? String) ?? ""

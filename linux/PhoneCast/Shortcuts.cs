@@ -65,8 +65,8 @@ static class Shortcuts
             File.WriteAllText(p, body);
             File.SetUnixFileMode(p, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
         }
-        Write("Next workspace.sh", "#!/bin/sh\n# PhoneCast shortcut: switch Hyprland to the next workspace\nhyprctl dispatch \'hl.dsp.focus({ workspace = \"e+1\" })\' 2>/dev/null | grep -q error && hyprctl dispatch workspace e+1\n");
-        Write("Night light.sh", "#!/bin/sh\n# PhoneCast shortcut: toggle a warm screen (needs hyprsunset)\nif pgrep -x hyprsunset >/dev/null; then pkill -x hyprsunset; else setsid hyprsunset -t 4000 >/dev/null 2>&1 & fi\n");
+        Write("Next workspace.sh", "#!/bin/sh\n# Pockdoor shortcut: switch Hyprland to the next workspace\nhyprctl dispatch \'hl.dsp.focus({ workspace = \"e+1\" })\' 2>/dev/null | grep -q error && hyprctl dispatch workspace e+1\n");
+        Write("Night light.sh", "#!/bin/sh\n# Pockdoor shortcut: toggle a warm screen (needs hyprsunset)\nif pgrep -x hyprsunset >/dev/null; then pkill -x hyprsunset; else setsid hyprsunset -t 4000 >/dev/null 2>&1 & fi\n");
         cachedAt = default;
     }
 }

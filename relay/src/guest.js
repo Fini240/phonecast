@@ -165,7 +165,7 @@ async function receive(){show("rcv");let k,d,o;
 `;
 
 const page = (n) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer"><title>PhoneCast Share</title>
+<meta name="referrer" content="no-referrer"><title>Pockdoor Share</title>
 <style nonce="${n}">:root{color-scheme:light dark;--bg:#fff;--fg:#1d1d1f;--mu:#6e6e73;--ln:#d2d2d7;--ac:#0071e3}
 @media(prefers-color-scheme:dark){:root{--bg:#1c1c1e;--fg:#f5f5f7;--mu:#98989d;--ln:#3a3a3c;--ac:#0a84ff}}
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
@@ -178,7 +178,7 @@ button.p{background:var(--ac);border-color:var(--ac);color:#fff}button:disabled{
 input[type=text]{width:100%;box-sizing:border-box;font:inherit;padding:.5rem;border:1px solid var(--ln);border-radius:8px;background:none;color:var(--fg);margin-bottom:.6rem}
 progress{width:100%;height:6px;margin-top:.5rem}#st{color:var(--mu);min-height:1.5em;overflow-wrap:anywhere}#st.bad{color:#d70015}
 @media(prefers-color-scheme:dark){#st.bad{color:#ff6961}}dl{margin:0 0 .8rem}dt{color:var(--mu);font-size:.85rem}dd{margin:0 0 .4rem;overflow-wrap:anywhere;font-weight:600}</style></head>
-<body><main><h1>PhoneCast Share</h1>
+<body><main><h1>Pockdoor Share</h1>
 <section id="snd" hidden><p>Send directly to another browser. Keep both pages open. Your private link works once and expires in 10 minutes.</p><input id="pick" type="file"><label class="drop" for="pick">Choose or drop a file (up to 64 MiB)</label>
 <p><button id="mk" class="p" disabled>Create one-time link</button></p></section>
 <section id="lk" hidden><input id="lnk" type="text" readonly aria-label="Link"><button id="cp">Copy link</button> <button id="sh" hidden>Share…</button></section>

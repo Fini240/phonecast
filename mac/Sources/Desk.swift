@@ -513,7 +513,7 @@ final class Desk: ObservableObject {
     private func startTap() {
         guard tap == nil else { return }
         guard AXIsProcessTrusted() else {
-            Banners.shared.info(tr("Shared keyboard & mouse needs Accessibility"), tr("System Settings → Privacy & Security → Accessibility → PhoneCast"))
+            Banners.shared.info(tr("Shared keyboard & mouse needs Accessibility"), tr("System Settings → Privacy & Security → Accessibility → Pockdoor"))
             return
         }
         let types: [CGEventType] = [.mouseMoved, .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp,

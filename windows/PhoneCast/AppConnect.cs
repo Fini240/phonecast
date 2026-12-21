@@ -118,8 +118,8 @@ sealed unsafe partial class App
                 if (mode != Mode.Game) // never pop up a dialog mid-game; asked next time
                     r = MessageBox.Show(Owner,
                 "The phone is connected by USB tethering. Windows now sends part of this PC's internet through the phone too (mobile data, extra delay).\n\n" +
-                "Keep the PC's internet on its normal connection and use the cable only for PhoneCast? Windows will ask for administrator permission once.",
-                "PhoneCast — USB cable", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                "Keep the PC's internet on its normal connection and use the cable only for Pockdoor? Windows will ask for administrator permission once.",
+                "Pockdoor — USB cable", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 asked.Set();
             });
             asked.Wait();
@@ -165,7 +165,7 @@ sealed unsafe partial class App
             {
                 var old = link; link = null; if (old != null) { old.OnState = null; old.Close(); }
                 stateText = "Connecting…";
-                SetMessage("Connecting over the USB cable…\n(If the phone asks to open PhoneCast for this USB device, tap OK / Always.)");
+                SetMessage("Connecting over the USB cable…\n(If the phone asks to open Pockdoor for this USB device, tap OK / Always.)");
                 UpdateTitle();
             }
             new Thread(() =>
@@ -262,11 +262,11 @@ sealed unsafe partial class App
         {
             var r = MessageBox.Show(Owner,
                 "A phone is plugged in. For the USB cable mode (lowest delay) Windows needs the free UsbDk USB driver (by Red Hat / Daynix) once.\n\n" +
-                "Install it now? Windows will ask for administrator permission.\n\nUntil then PhoneCast keeps using Wi-Fi.",
-                "PhoneCast — USB cable mode", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                "Install it now? Windows will ask for administrator permission.\n\nUntil then Pockdoor keeps using Wi-Fi.",
+                "Pockdoor — USB cable mode", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (r != DialogResult.Yes) { Settings.Set("usbDkDeclined", true); return; }
         }
-        if (!File.Exists(msi)) { MessageBox.Show(Owner, "UsbDk installer missing next to PhoneCast.exe.", "PhoneCast"); return; }
+        if (!File.Exists(msi)) { MessageBox.Show(Owner, "UsbDk installer missing next to PhoneCast.exe.", "Pockdoor"); return; }
         try
         {
             SetMessage("Installing the USB driver… (approve the Windows prompt)");
@@ -278,8 +278,8 @@ sealed unsafe partial class App
             UsbBridge.Shared.Init();
             SetMessage(stateText == "Connected" ? null : message);
             MessageBox.Show(Owner, UsbBridge.Shared.HaveUsbDk
-                ? "USB driver installed. Unplug the phone and plug it back in — PhoneCast then switches to the cable."
-                : "The USB driver doesn't seem to be active yet. Restart Windows once, then plug the phone in again.", "PhoneCast");
+                ? "USB driver installed. Unplug the phone and plug it back in — Pockdoor then switches to the cable."
+                : "The USB driver doesn't seem to be active yet. Restart Windows once, then plug the phone in again.", "Pockdoor");
             usbRetryAt = 0;
         }
         catch (Exception e) { Log("usbdk: " + e.Message); SetMessage(stateText == "Connected" ? null : message); }
@@ -306,7 +306,7 @@ sealed unsafe partial class App
             {
                 case LinkState.Connecting:
                     stateText = "Connecting…";
-                    SetMessage(viaUSB ? "Cable connected — waiting for the phone.\nOpen PhoneCast on the phone and tap Start sharing." : $"Connecting to {label}…");
+                    SetMessage(viaUSB ? "Cable connected — waiting for the phone.\nOpen Pockdoor on the phone and tap Start sharing." : $"Connecting to {label}…");
                     break;
                 case LinkState.Ready:
                     retryDelay = 2; wifiIndex = 0; linkWasReady = true; lastPong = 0;
@@ -538,7 +538,7 @@ sealed unsafe partial class App
             "Ctrl+K  Connect    Ctrl+Shift+D  Disconnect    Ctrl+I  This list\n\n" +
             "Mouse: click = tap · drag = swipe · wheel / touchpad = scroll\n" +
             "Right-click or Esc = Back · middle-click = Home · side buttons can be mapped",
-            "PhoneCast shortcuts");
+            "Pockdoor shortcuts");
     }
 
     // =====================================================================
@@ -582,7 +582,7 @@ sealed unsafe partial class App
             (M.Back, "Back\tCtrl+B"), (M.Home, "Home\tCtrl+H"), (M.Recents, "Recent apps\tCtrl+R"), (M.Notifications, "Notifications\tCtrl+N"), (M.QuickSettings, "Quick settings"), (0, "-"),
             (M.VolUp, "Volume up\tCtrl+Up"), (M.VolDown, "Volume down\tCtrl+Down"), (M.MutePhone, "Mute the phone"),
             (M.Screenshot, "Screenshot on the phone"), (M.LockPhone, "Lock the phone"), (M.PowerMenu, "Power menu"), (0, "-"),
-            (M.OpenMain, "Open the PhoneCast window\tCtrl+Shift+M"), (M.CloseMirror, "Close the mirror"), (M.Quit, "Quit PhoneCast"));
+            (M.OpenMain, "Open the Pockdoor window\tCtrl+Shift+M"), (M.CloseMirror, "Close the mirror"), (M.Quit, "Quit Pockdoor"));
         Sub("&Game",
             (M.EditMap, "Edit key map\tCtrl+E"), (M.Game, "Mouse aiming (game mode)\tCtrl+G"), (M.Typing, "Keys type text (instead of buttons)\tCtrl+T"),
             (M.Markers, "Show key markers in game mode\tCtrl+J"), (0, "-"), (M.SensUp, "Mouse-look faster\tCtrl+="), (M.SensDown, "Mouse-look slower\tCtrl+-"),
