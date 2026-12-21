@@ -92,6 +92,7 @@ final class NativeNotify: NSObject, UNUserNotificationCenterDelegate {
         guard active else { fallback(); return }
         let c = UNMutableNotificationContent()
         c.title = title
+        c.subtitle = tr("Click to copy")
         c.body = code
         c.categoryIdentifier = Self.catCode
         c.userInfo = ["kind": "code"]
@@ -162,7 +163,8 @@ final class NativeNotify: NSObject, UNUserNotificationCenterDelegate {
             switch info["kind"] as? String {
             case "code":
                 let n = response.notification
-                guard action == "copyCode", n.date.timeIntervalSinceNow > -300,
+                // the button only shows on hover, so a click anywhere on it copies too; swiping it away doesn't
+                guard action == "copyCode" || action == UNNotificationDefaultActionIdentifier, n.date.timeIntervalSinceNow > -300,
                       Self.validCode(n.request.content.body) else { return }
                 Hub.copyCode(n.request.content.body)
                 self.remove(n.request.identifier)

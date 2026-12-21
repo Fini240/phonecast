@@ -134,7 +134,7 @@ class HubService : Service() {
         private const val CHANNEL = "hub"
         private const val CHANNEL_FILES = "files"
         private const val CHANNEL_CAST = "cast"
-        private const val CHANNEL_HANDOFF = "handoffLive"
+        private const val CHANNEL_HANDOFF = "macPage"
         const val ACTION_SEND_FILES = "de.finn.phonecast.SEND_FILES"
         const val ACTION_SEND_TEXT = "de.finn.phonecast.SEND_TEXT"
         const val EXTRA_URIS = "uris"
@@ -234,9 +234,9 @@ class HubService : Service() {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Connection to the Mac", NotificationManager.IMPORTANCE_MIN))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_FILES, "Files from the Mac", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_CAST, "Cast requests from the Mac", NotificationManager.IMPORTANCE_HIGH))
-        // high: it pops up as a banner; without a sound or vibration
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_HANDOFF, tr("Continue from the Mac"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(false) })
-        nm.deleteNotificationChannel("handoff")   // its importance can't be raised afterwards
+        // high: it pops up as a banner; one short buzz, no sound
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_HANDOFF, tr("Continue from the Mac"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(true); vibrationPattern = longArrayOf(0, 60) })
+        listOf("handoff", "handoffLive").forEach { nm.deleteNotificationChannel(it) }   // a channel can't be changed afterwards
         Dimmer.restoreLeftover(this)
         UpdatePrompt.startBackground(this)   // "PhoneCast X is available" as a notification, every 6 hours
     }
