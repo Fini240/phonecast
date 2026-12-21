@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transfer Files from Android to Mac over Wi-Fi | PhoneCast</title>
+<meta name="description" content="Copy Android files into Finder, save photos to your Mac and send documents back over Wi-Fi. Learn which PhoneCast permissions you need for each task.">
+<link rel="canonical" href="https://fini240.github.io/phonecast/android-to-mac/">
+<link rel="icon" href="../icon.png">
+<link rel="stylesheet" href="../style.css">
+<style>
+main,.intro,footer{max-width:760px}
+main{display:block;padding:0}
+.intro{width:90%;margin:auto;padding:3vw 0 5vw}
+h1{font-size:clamp(42px,6vw,78px);text-wrap:balance}
+section{width:100%;padding:44px 0}
+section+section{border-top:1px solid var(--border,var(--line))}
+h2{font-size:clamp(30px,4vw,42px)}
+section a{display:inline;text-decoration:underline}
+section p+p{margin-top:16px}
+ol{margin-bottom:0}
+footer{padding:42px 0;gap:24px;flex-wrap:wrap}
+@media(prefers-reduced-motion:no-preference){
+h1{animation:rise .45s}
+.intro p{animation:rise .45s .08s backwards}
+}
+</style>
+</head>
+<body>
+<header>
+<nav><a class="brand" href="../"><!-- @license lucide-static v1.94.0 - ISC -->
+<svg aria-hidden="true"
+  class="lucide lucide-cast"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6" />
+  <path d="M2 12a9 9 0 0 1 8 8" />
+  <path d="M2 16a5 5 0 0 1 4 4" />
+  <line x1="2" x2="2.01" y1="20" y2="20" />
+</svg>
+ PhoneCast</a><div><a href="../#features">Features</a><a href="../#setup">How it works</a><a href="../#faq">FAQ</a></div><a class="pill" href="../#download">Download <!-- @license lucide-static v1.94.0 - ISC -->
+<svg aria-hidden="true"
+  class="lucide lucide-arrow-down"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 5v14" />
+  <path d="m19 12-7 7-7-7" />
+</svg>
+</a></nav>
+<div class="intro">
+<h1>Transfer files from Android to Mac over Wi-Fi</h1>
+<p>For a few pictures, use Photos. For a PDF in Downloads or an entire folder, open your phone in Finder.</p>
+</div>
+</header>
+<main>
+<section>
+<h2>Pair your phone and Mac</h2>
+<p>You’ll need Android 11 or newer and a Mac with Apple silicon. You can leave USB debugging off.</p>
+<ol>
+<li><a href="../#download">Install PhoneCast on both devices</a> and connect them to the same trusted Wi-Fi network.</li>
+<li>Open the Mac setup assistant. The first QR code downloads the Android app. If you already have it, continue to the pairing code.</li>
+<li>In PhoneCast on Android, tap <b>Pair a computer</b> and scan the pairing code on your Mac. You can also find the scanner in PhoneCast settings.</li>
+</ol>
+</section>
+<section>
+<h2>Copy documents and folders in Finder</h2>
+<p>Use this method on a trusted home network. The Finder connection sends file contents over the network without encryption.</p>
+<ol>
+<li>Grant PhoneCast <b>All files access</b> on Android so it can browse storage. You can skip this permission if you only need the Photos view.</li>
+<li>On your Mac, choose <b>Files → Open in Finder</b> in PhoneCast. Your phone appears as a drive.</li>
+<li>Open the phone’s Downloads folder. Select a document or folder and press <b>⌘C</b>. Open a folder on your Mac and press <b>⌘V</b>.</li>
+<li>Open the local copy before deleting anything from your phone. Changes you make on the mounted drive affect the phone itself.</li>
+</ol>
+<p>If the drive stops responding after a break, choose <b>Open in Finder</b> again. The phone stops its file server after 30 minutes of inactivity.</p>
+</section>
+<section>
+<h2>Save photos directly to your Mac</h2>
+<p>Allow photo access on Android and open <b>Photos</b> on your Mac. Click a thumbnail to preview it. Hold Command while selecting several pictures, then drag them into a Finder folder or an email.</p>
+<p>The Photos view converts HEIC pictures to JPEG. To keep the original file, copy it from the camera folder in Finder instead.</p>
+</section>
+<section>
+<h2>Send a file back to Android</h2>
+<p>Drag the edited document into <b>Transfers</b> in PhoneCast, or select it in Finder and choose <b>Share → PhoneCast</b>. The Share option sends the file to Downloads on your phone.</p>
+<p>If PhoneCast is missing from the Share menu, enable it under <b>System Settings → General → Login Items &amp; Extensions → Sharing</b> on your Mac.</p>
+</section>
+</main>
+<footer><a href="../">← Back to PhoneCast</a><a class="pill" href="../#download">Get PhoneCast</a></footer>
+</body>
+</html>
