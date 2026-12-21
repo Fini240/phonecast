@@ -1,117 +1,12 @@
 <!doctype html>
-<html lang="en" class="nogl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<script>
-// Old browser, broken download or a 3D scene that never gets ready: show the picture version instead of an empty page
-(function(h){h.className="";function s(){if(!/\bgl\b/.test(h.className)){window.__late=1;h.classList.add("nogl")}}window.__still=s;window.onerror=s;setTimeout(s,15000)})(document.documentElement)
-</script>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>PhoneCast Android Screen Mirroring for Mac, Windows &amp; Linux</title>
-<meta name="description" content="Mirror and control Android from your Mac, Windows PC or Linux desktop. Transfer files over Wi-Fi and reply to texts with PhoneCast. Free, no account required.">
-<link rel="canonical" href="https://fini240.github.io/phonecast/">
-<link rel="icon" type="image/png" href="icon.png">
-<meta name="theme-color" content="#a9d8cf">
-<meta name="robots" content="index,follow,max-image-preview:large">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="PhoneCast">
-<meta property="og:title" content="PhoneCast Android Screen Mirroring for Mac, Windows &amp; Linux">
-<meta property="og:description" content="Mirror and control Android from your Mac, Windows PC or Linux desktop. Transfer files over Wi-Fi and reply to texts with PhoneCast. Free, no account required.">
-<meta property="og:url" content="https://fini240.github.io/phonecast/">
-<meta property="og:image" content="https://fini240.github.io/phonecast/preview.png">
-<meta property="og:image:alt" content="A phone standing in the sea at dawn. Photos fly out of its screen.">
-<meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"PhoneCast","url":"https://fini240.github.io/phonecast/","image":"https://fini240.github.io/phonecast/preview.png","description":"Mirror and control Android from your Mac, Windows PC or Linux desktop. Transfer files over Wi-Fi and reply to texts with PhoneCast. Free, no account required.","operatingSystem":["Android 11+","macOS","Windows","Linux"],"featureList":["Android screen mirroring over Wi-Fi or USB","Mouse and keyboard control","Two-way file and photo transfer","SMS and notification replies"],"applicationCategory":"UtilitiesApplication","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"license":"https://github.com/Fini240/phonecast/blob/main/LICENSE","downloadUrl":"https://fini240.github.io/phonecast/#download"}</script>
-<link rel="preload" href="fonts/mona.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="site.css">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhoneCast is now Pockdoor</title>
+<link rel="canonical" href="https://pockdoor.github.io/">
+<script>location.replace("https://pockdoor.github.io/"+location.search+location.hash)</script>
+<meta http-equiv="refresh" content="0; url=https://pockdoor.github.io/">
 </head>
-<body>
-<canvas id="place" aria-hidden="true"></canvas>
-<header>
-  <a class="brand" href="#top"><img src="icon.png" alt="" width="34" height="34">PhoneCast</a>
-  <div class="take"><button type="button" class="other" data-open>All downloads</button><a class="go" data-main href="#download">Download PhoneCast</a></div>
-</header>
-<main id="top">
-  <section class="leg w0"><div class="cap">
-    <h1>Step into your phone</h1>
-    <p>PhoneCast opens your Android phone on your Mac, Windows PC or Linux computer. Whatever is on it can come out. It’s free and needs no account.</p>
-    <p class="act"><button type="button" class="do" id="flock">Let the photos out</button><span class="hint">or scroll to walk through the screen</span></p>
-  </div></section>
-  <section class="leg w1"><div class="cap">
-    <h2>Type here, send from your phone</h2>
-    <p>Read and answer texts and notifications with a real keyboard. Your phone can stay in your bag.</p>
-    <form id="reply" autocomplete="off"><label for="say">Try the demo. Mum asks: “Can you get milk on the way?”</label><span class="line"><input id="say" maxlength="34" placeholder="Write an answer" enterkeyhint="send"><button class="do">Send</button></span></form>
-    <p class="note" id="sent" aria-live="polite"></p>
-  </div></section>
-  <section class="leg w2"><div class="cap">
-    <h2>The sound comes with it</h2>
-    <p>Mirror the phone with its audio over Wi-Fi or a USB cable. Play, pause and skip from your computer.</p>
-    <p class="act"><button type="button" class="do" id="play" aria-pressed="false">Play some music</button></p>
-  </div></section>
-  <section class="leg w3"><div class="cap">
-    <h2>Throw files across</h2>
-    <p><span class="live">Grab one and fling it into the phone. </span>PhoneCast moves files, folders and the clipboard both ways.</p>
-    <p class="act"><button type="button" class="do" id="toss">Throw one for me</button><span class="note" id="landed" aria-live="polite"></span></p>
-  </div></section>
-  <section class="leg w4"><i class="stop" id="download"></i><div class="cap">
-    <h2>Now do it with your own phone</h2>
-    <p class="act"><a class="do big" data-main href="https://github.com/Fini240/phonecast/releases/latest">Download PhoneCast</a><button type="button" class="do plain" id="again">Go round again</button></p>
-    <p class="ios" hidden>PhoneCast needs an Android phone. It doesn’t work with an iPhone or iPad.</p>
-    <ul class="files">
-      <li><a data-get="mac" href="https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast-mac-arm64.zip">Mac</a> Apple silicon</li>
-      <li><a data-get="windows" href="https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast-windows-x64.zip">Windows</a> 64-bit</li>
-      <li><a data-get="linux" href="https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast-linux-x64.tar.gz">Linux</a> x86-64</li>
-      <li><a data-get="android" href="https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast.apk">Android</a> 11 or newer</li>
-      <li><a data-get="quest" href="https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast-Quest.apk">Meta Quest</a> optional</li>
-    </ul>
-  </div></section>
-
-  <div id="book" class="solid">
-    <section id="setup"><h2>Three steps, once</h2>
-      <ol><li><b>Install it on your computer.</b> A setup assistant opens and shows a QR code.</li><li><b>Scan the code with your phone.</b> It downloads the phone app. In the app, tap Pair a computer and scan the second code.</li><li><b>Tap Start sharing on the phone.</b> Its screen appears on your computer. Messages, calls, photos and files each ask before you use them. No developer options or USB debugging needed.</li></ol>
-      <p class="tip">Use a Wi-Fi network you trust, or a cable for the screen: on the same Wi-Fi the mirrored picture and your touches aren’t encrypted. For the cable on Windows, turn on USB tethering on the phone. Messages, files and the clipboard always need Wi-Fi or another network connection.</p></section>
-    <section id="features"><h2>What else comes through the screen</h2>
-      <div class="cols">
-        <div><h3>On your computer</h3><ul><li>The phone’s screen, controlled with mouse and keyboard</li><li>Texts, calls, contacts, photos and phone files in one window</li><li>Notifications you can answer or clear</li><li>The phone’s storage as a drive in Finder or File Explorer</li><li>The website that’s open on the phone, continued on the computer</li><li>Recordings of the mirrored screen</li></ul></div>
-        <div><h3>On your phone</h3><ul><li>Your Mac’s or PC’s screen, controlled by touch</li><li>The phone as trackpad and keyboard</li><li>The browser tab you have open on the computer</li><li>Your Mac Shortcuts as buttons</li><li>Your Claude Code and Codex chats from the Mac or Linux PC</li></ul></div>
-        <div><h3>In between</h3><ul><li>Copy on one, paste on the other, text and pictures</li><li>New screenshots land on the Mac by themselves</li><li>One mouse and keyboard for a Mac and a Windows PC</li><li>Find my phone, even when it’s on silent</li><li>Phone games with keys, mouse or a game controller</li></ul></div>
-      </div></section>
-    <section id="faq"><h2>Good to know</h2>
-      <details><summary>Does it work with an iPhone?</summary><p>No. PhoneCast needs a phone with Android 11 or newer.</p></details>
-      <details><summary>Will it work with my phone?</summary><p>It’s built and tested on one setup, a Galaxy Z Fold7 with an Apple silicon MacBook. Other Android phones should work, but expect rough edges. If something breaks, please <a href="https://github.com/Fini240/phonecast/issues">open an issue</a>.</p></details>
-      <details><summary>Why does my computer warn me about the app?</summary><p>PhoneCast isn’t signed through Apple or Microsoft, so both ask before the first start. The <a href="https://github.com/Fini240/phonecast#install" data-open>download steps</a> show how to allow it. The <a href="https://github.com/Fini240/phonecast">source code</a> is public.</p></details>
-      <details><summary>Why isn’t the phone app in the Play Store?</summary><p>It’s an APK you download from GitHub. Android asks you to allow installing it, and Google Play Protect may block it because PhoneCast asks for Accessibility access. It needs that for mouse and keyboard. The <a href="https://github.com/Fini240/phonecast#install" data-open="android">Android steps</a> explain what to do.</p></details>
-      <details><summary>Do I need an account, or the internet?</summary><p>No account. On the same Wi-Fi the phone and the computer talk to each other directly. Google sign-in is optional.</p></details>
-      <details><summary>Can someone else on the Wi-Fi see my phone?</summary><p>Messages, notifications, files you send and the clipboard are encrypted. Two things are not: the mirrored picture with your touches, and the phone’s storage when you open it as a drive. Someone on the same network could see those. Use them on networks you trust, mirror over the cable elsewhere, and stop sharing when you’re done. Away from home, everything through the internet relay is encrypted end to end.</p></details>
-      <details><summary>Are messages from WhatsApp or Signal included?</summary><p>You can answer them from their notifications. The Messages page itself shows SMS and MMS.</p></details>
-    </section>
-    <footer><button id="pet" type="button" aria-label="A photo bird. It flies off when you touch it."><svg viewBox="0 0 64 44" width="64" height="44" aria-hidden="true"><g class="wl"><path d="M32 20 4 8v24l28 8z" fill="#fffdf7"/><path d="M29 22 8 13v16l21 6z" fill="#f08a5d"/><path d="M29 30 8 24v5l21 6z" fill="#3d2347"/></g><g class="wr"><path d="M32 20 60 8v24l-28 8z" fill="#ece6da"/><path d="M35 22 56 13v16l-21 6z" fill="#e07c52"/><path d="M35 30 56 24v5l-21 6z" fill="#352040"/></g></svg></button>
-      <div class="end"><p>PhoneCast is free. Made by Finn.</p><nav><a href="android-to-mac/">Android to Mac guide</a><a href="https://github.com/Fini240/phonecast">GitHub</a><a href="https://github.com/Fini240/phonecast#readme">Full manual</a><a href="https://github.com/Fini240/phonecast/issues">Report a problem</a><button type="button" id="look" hidden></button></nav></div></footer>
-  </div>
-</main>
-
-<dialog id="get" aria-label="Download PhoneCast">
-  <button type="button" id="shut" aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
-  <h2>Get PhoneCast</h2>
-  <div class="tabs" role="tablist"><button role="tab" data-tab="mac">Mac</button><button role="tab" data-tab="windows">Windows</button><button role="tab" data-tab="linux">Linux</button><button role="tab" data-tab="android">Android</button><button role="tab" data-tab="quest">Quest</button></div>
-  <p id="wrong" role="status" hidden></p><p id="started" role="status" hidden></p>
-  <div data-pane="mac"><p>For Macs with Apple silicon. Tested on macOS 27.3; older versions may not work.</p>
-    <h3>The quick way</h3><p>Open Terminal, paste this line and press Return. It installs PhoneCast and opens it.</p>
-    <div class="code"><code>curl -fsSL https://raw.githubusercontent.com/Fini240/phonecast/main/install.sh | sh</code><button type="button" data-copy>Copy</button></div>
-    <h3>Or as a download</h3><p><a class="do" data-get="mac" href="https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast-mac-arm64.zip">Download the zip</a></p>
-    <p>Unzip it and move PhoneCast to Applications. Apple hasn’t checked the app, so macOS blocks it until you paste this once in Terminal:</p>
-    <div class="code"><code>xattr -dr com.apple.quarantine /Applications/PhoneCast.app</code><button type="button" data-copy>Copy</button></div></div>
-  <div data-pane="windows" hidden><p>For 64-bit Windows.</p><p><a class="do" data-get="windows" href="https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast-windows-x64.zip">Download the zip</a></p>
-    <p>Unzip it anywhere and start PhoneCast.exe. If Windows says it protected your PC, choose More info, then Run anyway.</p>
-    <h3>Or with one line</h3><p>Open PowerShell and paste:</p><div class="code"><code>irm https://raw.githubusercontent.com/Fini240/phonecast/main/install.ps1 | iex</code><button type="button" data-copy>Copy</button></div></div>
-  <div data-pane="linux" hidden><p>For x86-64. The Linux app is the newest one: built on CachyOS with Hyprland, and mirroring and the cable haven’t been tested there yet.</p><p>Open a terminal and paste this line. It also sets up the USB cable.</p>
-    <div class="code"><code>curl -fsSL https://raw.githubusercontent.com/Fini240/phonecast/main/install.sh | sh</code><button type="button" data-copy>Copy</button></div>
-    <p>Or <a data-get="linux" href="https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast-linux-x64.tar.gz">download the archive</a>, unpack it and start phonecast. It needs SDL2, FFmpeg and libusb.</p></div>
-  <div data-pane="android" hidden><p>For Android 11 or newer. The easiest order is the computer first: its setup assistant shows a QR code for this app.</p><p><a class="do" data-get="android" href="https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast.apk">Download the app</a></p>
-    <p>Open the download on your phone. Android asks once whether that app may install others. Allow it, then open PhoneCast.</p><h3>If Play Protect blocks it</h3><p>Android blocks apps from outside the Play Store that ask for Accessibility access, which PhoneCast needs for mouse and keyboard. It’s safest to leave Play Protect on. The <a href="https://github.com/Fini240/phonecast#install">manual</a> explains your options, including installing from a computer.</p></div>
-  <div data-pane="quest" hidden><p>An extra app for the headset. It shows the phone’s and the computer’s screens as panels around you.</p><p><a class="do" data-get="quest" href="https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast-Quest.apk">Download the headset app</a></p><p>It isn’t in the Store: turn on developer mode for the headset, then install it with SideQuest or adb. The <a href="https://github.com/Fini240/phonecast#meta-quest">Quest guide</a> has the steps.</p><p class="next">To connect, open Settings in the headset app and type the 6-digit PIN from the phone (Settings, then PIN).</p></div>
-  <p class="next" data-next>Then follow the setup assistant on your computer. It connects your phone with a QR code.</p>
-</dialog>
-<script src="site.js" defer onerror="__still()"></script>
-</body>
+<body><p>PhoneCast is now called Pockdoor. <a href="https://pockdoor.github.io/">Go to the new website</a></p></body>
 </html>
