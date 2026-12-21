@@ -222,6 +222,7 @@ class HubService : Service() {
     private val zipDir get() = java.io.File(cacheDir, "send-zips")
     lateinit var features: Features
         private set
+    private val smsCodes = SmsCodeObserver(this)
     lateinit var extras: Extras
         private set
 
@@ -282,6 +283,7 @@ class HubService : Service() {
             features.startCallWatch()
             extras = Extras(this, this)
             extras.start()
+            smsCodes.start()
             Relay.start(this)
         }
         when (intent?.action) {
@@ -319,6 +321,7 @@ class HubService : Service() {
 
     override fun onDestroy() {
         running = false
+        smsCodes.stop()
         instance = null
         if (::features.isInitialized) features.stopCallWatch()
         Relay.stop()
@@ -954,6 +957,7 @@ class HubService : Service() {
             o.put("screenOn", getSystemService(android.os.PowerManager::class.java).isInteractive)
         } catch (_: Exception) {}
         o.put("notifications", NotifListener.instance != null)
+        runCatching { android.provider.Telephony.Sms.getDefaultSmsPackage(this) }.getOrNull()?.let { o.put("smsPackage", it) }
         // Do Not Disturb: the Mac stays quiet too
         val filter = getSystemService(NotificationManager::class.java).currentInterruptionFilter
         o.put("dnd", filter != NotificationManager.INTERRUPTION_FILTER_ALL && filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
