@@ -88,6 +88,8 @@ class Features(private val ctx: Context, private val hub: HubService) {
         }
         "webdav.stop" -> { WebDav.stop(); true }
         "url.open" -> openUrl(p.getString("url"))
+        "handoff.offer" -> { hub.offerPage(p.getString("url"), p.optString("title")); true }
+        "handoff.clear" -> { hub.withdrawPage(); true }
         "web.url" -> WebNow.fullUrl(InputService.instance) ?: JSONObject.NULL
         "dnd.set" -> {
             // the notification listener may switch Do Not Disturb without any extra permission

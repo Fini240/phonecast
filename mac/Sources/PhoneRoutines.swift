@@ -122,8 +122,12 @@ final class PhoneRoutines: ObservableObject {
 /// Settings: compact, opt-in controls.
 struct PhoneRoutinesSection: View {
     @ObservedObject private var r = PhoneRoutines.shared
+    @ObservedObject private var handoff = Handoff.shared
     var body: some View {
         Section("Battery alerts & routines") {
+            Toggle("Continue on the phone when I lock the Mac", isOn: $handoff.on)
+            Text("The web page you had open waits on the phone as a notification and goes away when you unlock. Private windows in Chrome, Brave, Edge and Arc are left out. Safari doesn't tell PhoneCast which windows are private.")
+                .font(.caption).foregroundStyle(.tertiary)
             Toggle("Alert when the phone battery gets low", isOn: $r.lowOn)
             if r.lowOn {
                 Picker("Low at", selection: $r.lowAt) { ForEach([10, 15, 20, 25, 30], id: \.self) { Text("\($0) %").tag($0) } }

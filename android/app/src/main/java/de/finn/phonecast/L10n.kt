@@ -266,6 +266,7 @@ private val DE = mapOf(
     "Your Shortcuts from the Mac's Shortcuts app. Tap one to run it on the Mac." to "Deine Kurzbefehle aus der Kurzbefehle-App des Macs. Tippe einen an, um ihn auf dem Mac auszuführen.",
     "None yet. Make one in the Shortcuts app on the Mac." to "Noch keine. Erstelle einen in der Kurzbefehle-App auf dem Mac.",
     "Tab from the Mac" to "Tab vom Mac",
+    "Continue from the Mac" to "Vom Mac weitermachen",
     "Dim while shown" to "Abdunkeln beim Teilen",
     "Dim the phone while a computer shows it" to "Handy abdunkeln, solange ein Computer es zeigt",
     "Allow changing brightness" to "Helligkeit ändern erlauben",

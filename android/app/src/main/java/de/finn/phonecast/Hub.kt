@@ -130,9 +130,11 @@ class HubService : Service() {
     companion object {
         private const val TAG = "PhoneCastHub"
         private const val NOTIF_ID = 2
+        private const val HANDOFF_NOTIF = 8
         private const val CHANNEL = "hub"
         private const val CHANNEL_FILES = "files"
         private const val CHANNEL_CAST = "cast"
+        private const val CHANNEL_HANDOFF = "handoff"
         const val ACTION_SEND_FILES = "de.finn.phonecast.SEND_FILES"
         const val ACTION_SEND_TEXT = "de.finn.phonecast.SEND_TEXT"
         const val EXTRA_URIS = "uris"
@@ -231,6 +233,7 @@ class HubService : Service() {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Connection to the Mac", NotificationManager.IMPORTANCE_MIN))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_FILES, "Files from the Mac", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_CAST, "Cast requests from the Mac", NotificationManager.IMPORTANCE_HIGH))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_HANDOFF, tr("Continue from the Mac"), NotificationManager.IMPORTANCE_DEFAULT).apply { setSound(null, null) })
         Dimmer.restoreLeftover(this)
         UpdatePrompt.startBackground(this)   // "PhoneCast X is available" as a notification, every 6 hours
     }
@@ -245,6 +248,24 @@ class HubService : Service() {
             .setContentText(url)
             .setContentIntent(pi).setAutoCancel(true).build())
     }
+
+    /** The Mac was locked: the page it had open waits here until it's tapped, the Mac is unlocked, or half an hour passed. */
+    fun offerPage(url: String, title: String) {
+        val u = Uri.parse(url)
+        require((u.scheme == "http" || u.scheme == "https") && !u.host.isNullOrEmpty()) { "only web links" }
+        val host = u.host!!.removePrefix("www.")
+        val pi = PendingIntent.getActivity(this, HANDOFF_NOTIF, Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        fun base() = Notification.Builder(this, CHANNEL_HANDOFF).setSmallIcon(R.drawable.ic_stat_phonecast)
+            .setContentTitle(tr("Continue from the Mac"))
+        // a locked phone that hides private content shows the website only, not the page's title
+        getSystemService(NotificationManager::class.java).notify(HANDOFF_NOTIF, base()
+            .setContentText(title.ifBlank { host }).setSubText(host)
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(base().setContentText(host).build())
+            .setContentIntent(pi).setAutoCancel(true).setTimeoutAfter(30 * 60_000L).build())
+    }
+
+    fun withdrawPage() = getSystemService(NotificationManager::class.java).cancel(HANDOFF_NOTIF)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIF_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
