@@ -158,6 +158,10 @@ final class Store: ObservableObject {
         return quietFrom <= quietTo ? (h >= quietFrom && h < quietTo) : (h >= quietFrom || h < quietTo)
     }
 
+    func allowsNotification(_ pkg: String) -> Bool {
+        !muteAll && !quietNow && !(followPhoneDnd && phoneDnd) && !mutedApps.contains(pkg)
+    }
+
     func addNotification(_ o: [String: Any]) {
         guard let key = o["key"] as? String else { return }
         let pkg = o["pkg"] as? String ?? ""
@@ -168,10 +172,10 @@ final class Store: ObservableObject {
         notifications.removeAll { $0.key == key }
         notifications.insert(n, at: 0)
         if notifications.count > 300 { notifications.removeLast(notifications.count - 300) }
-        NSLog("hub: notification from \(n.app): \(n.title)")
+        NSLog("hub: notification from \(n.app)")
         // SMS threads change with every message: keep Messages fresh
         if pkg.contains("messag") || pkg.contains("mms") { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { self.loadThreads() } }
-        if !muteAll && !quietNow && !(followPhoneDnd && phoneDnd) && !mutedApps.contains(pkg) { Banners.shared.show(n, icon: icons[pkg]) }
+        if allowsNotification(pkg) { Banners.shared.show(n, icon: icons[pkg]) }
     }
 
     func removeNotification(_ key: String) {

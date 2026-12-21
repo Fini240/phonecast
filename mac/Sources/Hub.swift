@@ -629,6 +629,16 @@ final class Hub: NSObject, NSMenuDelegate {
         case HT.event:
             guard let o = json(p) else { return }
             switch o["e"] as? String {
+            case "code":
+                guard let code = o["code"] as? String, NativeNotify.validCode(code),
+                      let from = o["from"] as? String, from.count <= 40,
+                      from.rangeOfCharacter(from: .controlCharacters) == nil,
+                      store.allowsNotification(store.phoneStatus["smsPackage"] as? String ?? "sms") else { return }
+                // Package visibility can hide the default SMS app on Android.
+                guard store.phoneStatus["smsPackage"] != nil || !store.mutedApps.contains(where: {
+                    $0.contains("messaging") || $0.hasSuffix(".mms") || $0.hasSuffix(".messages")
+                }) else { return }
+                NativeNotify.shared.loginCode(code, from: from)
             case "call": store.callEvent(o)
             case "media":
                 if let t = o["title"] as? String, !t.isEmpty {
@@ -742,7 +752,7 @@ final class Hub: NSObject, NSMenuDelegate {
         clipCount = pb.changeCount
         guard store.autoClipboard, connected, pb.changeCount != clipFromPhone else { return }
         // skip what password managers mark as secret
-        if pb.types?.contains(NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) == true { return }
+        if pb.types?.contains(Self.concealed) == true { return }
         if let s = pb.string(forType: .string), !s.isEmpty, s.utf8.count < 1_000_000 { link?.send(HT.clip, Data(s.utf8)) }
         else if pb.types?.contains(.fileURL) != true, let raw = pb.data(forType: .png) ?? pb.data(forType: .tiff) {
             // converting a big copied picture to PNG takes a moment: not on the main thread (the mirror would stutter)
@@ -776,7 +786,18 @@ final class Hub: NSObject, NSMenuDelegate {
         }
     }
 
+    private static let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+
+    static func copyCode(_ code: String) {
+        let item = NSPasteboardItem()
+        guard item.setData(Data(), forType: concealed), item.setString(code, forType: .string) else { return }
+        let pb = NSPasteboard.general
+        pb.prepareForNewContents(with: [.currentHostOnly])
+        pb.writeObjects([item])
+    }
+
     @objc func sendClipboard(_ s: Any?) {
+        guard NSPasteboard.general.types?.contains(Self.concealed) != true else { return }
         guard connected else { Banners.shared.info("Phone not connected", ""); return }
         if NSPasteboard.general.string(forType: .string)?.isEmpty != false, let png = Self.clipboardPNG(NSPasteboard.general) {
             sendClipImage(png); Banners.shared.info("Sent a picture to \(store.phoneName)'s clipboard", ""); return

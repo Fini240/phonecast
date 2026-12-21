@@ -564,3 +564,7 @@
 "Not paired yet" = "Noch nicht gekoppelt";
 "One phone is active at a time. Each keeps its own pairing, notifications and photos, and files from other phones go to Downloads/PhoneCast/<name>. Switching restarts PhoneCast." = "Es ist immer ein Handy aktiv. Jedes behält seine eigene Kopplung, Mitteilungen und Fotos; Dateien anderer Handys landen in Downloads/PhoneCast/<Name>. Beim Wechseln startet PhoneCast neu.";
 "Do Not Disturb" = "Nicht stören";
+
+/* Login codes from texts */
+"Login code" = "Anmeldecode";
+"Copy code" = "Code kopieren";

@@ -19,6 +19,9 @@ final class NativeNotify: NSObject, UNUserNotificationCenterDelegate {
 
     private static let catReply = "phone.reply", catPlain = "phone.plain", catFile = "phone.file", catLink = "phone.link"
 
+    private static let catCode = "phone.code"
+    private var copyTitle: String { tr("Copy code") }
+
     func start() {
         center.delegate = self
         let reply = UNTextInputNotificationAction(identifier: "reply", title: tr("Reply"), options: [], textInputButtonTitle: tr("Send"), textInputPlaceholder: tr("Reply…"))
@@ -26,12 +29,20 @@ final class NativeNotify: NSObject, UNUserNotificationCenterDelegate {
         let clear = UNNotificationAction(identifier: "clear", title: tr("Clear"), options: [.destructive])
         let finder = UNNotificationAction(identifier: "finder", title: tr("Show in Finder"), options: [.foreground])
         let link = UNNotificationAction(identifier: "link", title: tr("Open link"), options: [.foreground])
+        let copy = UNNotificationAction(identifier: "copyCode", title: copyTitle, options: [.authenticationRequired])
         center.setNotificationCategories([
+            UNNotificationCategory(identifier: Self.catCode, actions: [copy], intentIdentifiers: []),
             UNNotificationCategory(identifier: Self.catReply, actions: [reply, open, clear], intentIdentifiers: []),
             UNNotificationCategory(identifier: Self.catPlain, actions: [open, clear], intentIdentifiers: []),
             UNNotificationCategory(identifier: Self.catFile, actions: [finder], intentIdentifiers: []),
             UNNotificationCategory(identifier: Self.catLink, actions: [link], intentIdentifiers: []),
         ])
+        // Restore expiry timers lost when PhoneCast quit.
+        center.getDeliveredNotifications { list in
+            for n in list where n.request.content.categoryIdentifier == Self.catCode {
+                self.expire(n.request.identifier, at: n.date.addingTimeInterval(300))
+            }
+        }
         center.requestAuthorization(options: [.alert, .sound, .badge]) { ok, err in
             self.center.getNotificationSettings { s in
                 DispatchQueue.main.async {
@@ -57,6 +68,37 @@ final class NativeNotify: NSObject, UNUserNotificationCenterDelegate {
         if sound { c.sound = .default }
         if let a = attachment(icon, name: n.pkg) { c.attachments = [a] }   // the phone app's icon next to the text
         center.add(UNNotificationRequest(identifier: n.key, content: c, trigger: nil)) { err in dlog("notifications: \(n.pkg) " + (err.map { "rejected: \($0.localizedDescription)" } ?? "shown by macOS")) }
+    }
+
+    static func validCode(_ code: String) -> Bool {
+        (4...12).contains(code.utf8.count) && code.range(of: #"[^A-Za-z0-9-]"#, options: .regularExpression) == nil
+            && code.utf8.contains { (48...57).contains($0) }
+    }
+
+    private func expire(_ key: String, at date: Date) {
+        DispatchQueue.main.asyncAfter(wallDeadline: .now() + max(0, date.timeIntervalSinceNow)) {
+            Banners.shared.remove(key)
+        }
+    }
+
+    func loginCode(_ code: String, from: String) {
+        let title = tr("Login code") + (from.isEmpty ? "" : " · \(from)")
+        let key = UUID().uuidString
+        let expires = Date().addingTimeInterval(300)
+        expire(key, at: expires)
+        let fallback = {
+            Banners.shared.loginCode(code, title: title, action: self.copyTitle, key: key, expires: expires)
+        }
+        guard active else { fallback(); return }
+        let c = UNMutableNotificationContent()
+        c.title = title
+        c.body = code
+        c.categoryIdentifier = Self.catCode
+        c.userInfo = ["kind": "code"]
+        if Store.shared.notifSound { c.sound = .default }
+        center.add(UNNotificationRequest(identifier: key, content: c, trigger: nil)) { error in
+            if error != nil { DispatchQueue.main.async { if Date() < expires { fallback() } } }
+        }
     }
 
     func file(_ url: URL, from phone: String) {
@@ -118,6 +160,12 @@ final class NativeNotify: NSObject, UNUserNotificationCenterDelegate {
         DispatchQueue.main.async {
             defer { done() }
             switch info["kind"] as? String {
+            case "code":
+                let n = response.notification
+                guard action == "copyCode", n.date.timeIntervalSinceNow > -300,
+                      Self.validCode(n.request.content.body) else { return }
+                Hub.copyCode(n.request.content.body)
+                self.remove(n.request.identifier)
             case "phone":
                 guard let key = info["key"] as? String, let n = Store.shared.notifications.first(where: { $0.key == key }) else { return }
                 switch action {
