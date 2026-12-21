@@ -30,8 +30,6 @@ class InputService : AccessibilityService() {
 
         private const val MOVE_MS = 4L
         private const val TAP_MS = 30L
-        /** Clear of every viewer's and the pointer's finger ids (StreamServer.FINGER_SLOT apiece). */
-        private const val AGENT_FINGER = 1000
     }
 
     private class Finger(var x: Float, var y: Float) {
@@ -188,9 +186,11 @@ class InputService : AccessibilityService() {
     }
     override fun onInterrupt() {}
 
-    /** Called from the network thread. */
+    /** Called from the network thread. Everything a computer does on this phone comes through here (mirror, shared mouse). */
     fun handle(type: Int, p: ByteArray) {
+        if (PhoneAgent.asking) return   // an agent's question is open: only a finger on the phone may answer it
         main.post {
+            if (PhoneAgent.asking) return@post   // queued just before
             try {
                 when (type) {
                     Proto.TOUCH -> if (p.size >= 6) touch(p)
@@ -211,24 +211,28 @@ class InputService : AccessibilityService() {
         return m.widthPixels to m.heightPixels
     }
 
-    @Volatile private var remoteTouchAt = Long.MIN_VALUE / 2
-    /** A computer (mirror or shared mouse) touched this phone within the last [ms]: then a tap on Allow may be its tap. */
-    fun touchedRemotely(ms: Long) = android.os.SystemClock.uptimeMillis() - remoteTouchAt < ms
-
     /**
-     * One short tap for an AI agent (PhoneAgent), as an already lifted finger through the same path as every other
-     * touch: a gesture dispatched beside it would cancel held fingers (the phantom touches above). Main thread.
-     * False, and nothing happens, while any other finger is down or on its way or the Mac's mouse is here.
+     * Before an agent's question shows: lifts every finger a computer holds and waits until that has arrived. New input
+     * is already being dropped ([handle]). Lifting, not dropping the gesture: see the phantom touches above. Not on the
+     * main thread. False when a gesture didn't end within a second; then there must be no question.
      */
-    fun agentTap(x: Float, y: Float): Boolean {
-        if (fingers.isNotEmpty() || ending.isNotEmpty() || inFlight || dirty || pointer.shown || touchedRemotely(1000)) return false
-        fingers[AGENT_FINGER] = Finger(x, y).apply { up = true }
-        schedule()
-        return true
+    fun drainRemote(): Boolean {
+        val end = android.os.SystemClock.uptimeMillis() + 1000
+        while (true) {
+            val quiet = java.util.concurrent.FutureTask {
+                fingers.values.removeAll { it.stroke == null }   // never went down: it won't any more
+                if (fingers.isNotEmpty() && !inFlight) { for (f in fingers.values) f.up = true; schedule() }
+                fingers.isEmpty() && ending.isEmpty() && !inFlight
+            }
+            main.post(quiet)
+            val done = try { quiet.get(1, java.util.concurrent.TimeUnit.SECONDS) } catch (_: java.util.concurrent.TimeoutException) { quiet.cancel(false); false }
+            if (done) return true
+            if (android.os.SystemClock.uptimeMillis() > end) return false
+            Thread.sleep(20)
+        }
     }
 
     private fun touch(p: ByteArray) {
-        remoteTouchAt = android.os.SystemClock.uptimeMillis()
         val b = ByteBuffer.wrap(p)
         val action = b.get().toInt()
         val id = b.get().toInt()

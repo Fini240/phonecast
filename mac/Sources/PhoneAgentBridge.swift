@@ -13,17 +13,21 @@ final class PhoneAgentBridge {
 
     static let maxLine = 64 << 10
     static let maxConnections = 4
-    /// Requests a connection may make at once, and how many come back per second.
+    /// Requests all connections together may make at once, and how many come back per second.
     static let burst = 20.0, perSecond = 5.0
     /// The phone waits 30 s for a yes; this has to be longer, or a yes would act after we said it failed.
     static let timeout = 45.0
+
+    /// Answers waiting for a client that doesn't read them, and requests over the limit in a row, before it is hung up on.
+    static let maxQueued = 32, maxOver = 50
 
     private final class Conn {
         let fd: Int32
         let write = NSLock()
         var open = true
-        var tokens = PhoneAgentBridge.burst, at = Date()
-        var pending = false
+        // on q
+        var pending = false, stopping = false
+        var queued = 0, over = 0, seen = Date()
         init(_ fd: Int32) { self.fd = fd }
     }
 
@@ -34,12 +38,17 @@ final class PhoneAgentBridge {
     private var source: DispatchSourceRead?
     // on q
     private var conns: [ObjectIdentifier: Conn] = [:]
-    /// The connection whose session runs on the phone (as far as we know: the phone may have ended it), and the one
-    /// whose question for a session is open. The phone refuses a second session while one runs.
+    /// The connection that has the phone session or is asking for one; nobody else can start until it is over (at the
+    /// latest at `until`). `gen` counts the starts, so that a late answer to an old one changes nothing.
     private var owner: Conn?
-    private var starting: Conn?
+    private var until = Date.distantPast
+    private var gen = 0
+    private var tokens = PhoneAgentBridge.burst, refilled = Date()
+    /// A client without a session is hung up on after this many seconds of silence, one with a session after the longest session.
+    private let idle: Double
+    private var idleTimer: DispatchSourceTimer?
 
-    init(path: String, forward: @escaping Forward) { self.path = path; self.forward = forward }
+    init(path: String, idle: Double = 30, forward: @escaping Forward) { self.path = path; self.idle = idle; self.forward = forward }
 
     /// False (with a line in the log) when the socket can't be made safely.
     @discardableResult
@@ -82,6 +91,14 @@ final class PhoneAgentBridge {
         s.setEventHandler { [weak self] in self?.accept() }
         s.resume()
         source = s
+        let t = DispatchSource.makeTimerSource(queue: q)
+        t.schedule(deadline: .now() + idle / 3, repeating: idle / 3)
+        t.setEventHandler { [weak self] in
+            guard let self else { return }
+            for c in self.conns.values where !c.pending && Date().timeIntervalSince(c.seen) > (self.owner === c ? 660 : self.idle) { shutdown(c.fd, SHUT_RDWR) }
+        }
+        t.resume()
+        idleTimer = t
         return true
     }
 
@@ -120,18 +137,19 @@ final class PhoneAgentBridge {
         q.sync {
             conns.removeValue(forKey: ObjectIdentifier(c))
             // the agent is gone: so is its session, and any open question on the phone
-            if starting === c || (owner === c && starting == nil) { forward("agent.stop", [:], 10) { _ in } }
-            if starting === c { starting = nil }
-            if owner === c { owner = nil }
+            if owner === c { owner = nil; forward("agent.stop", [:], 10) { _ in } }
             c.write.lock(); c.open = false; close(c.fd); c.write.unlock()
         }
     }
 
+    /// On q.
     private func send(_ c: Conn, _ o: [String: Any]) {
+        guard c.queued < Self.maxQueued else { shutdown(c.fd, SHUT_RDWR); return }
         guard var d = try? JSONSerialization.data(withJSONObject: o) else { return }
+        c.queued += 1
         d.append(10)
         DispatchQueue.global().async {
-            c.write.lock(); defer { c.write.unlock() }
+            c.write.lock(); defer { c.write.unlock(); self.q.async { c.queued -= 1 } }
             guard c.open else { return }
             d.withUnsafeBytes { b in
                 var off = 0
@@ -167,39 +185,73 @@ final class PhoneAgentBridge {
         }
     }
 
+    /// On q. One token per request, whoever sends it and whether or not it makes sense.
+    private func spend() -> Bool {
+        let now = Date()
+        tokens = min(Self.burst, tokens + now.timeIntervalSince(refilled) * Self.perSecond); refilled = now
+        guard tokens >= 1 else { return false }
+        tokens -= 1
+        return true
+    }
+
     /// On q.
     private func handle(_ c: Conn, _ line: Data) {
-        guard let o = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], let id = o["id"] as? Int, let op = o["op"] as? String else {
-            send(c, ["id": 0, "ok": false, "message": "Bad request."]); return
-        }
+        c.seen = Date()
+        let o = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any]
+        let id = o?["id"] as? Int ?? 0, op = o?["op"] as? String ?? ""
         func no(_ m: String) { send(c, ["id": id, "ok": false, "message": m]) }
-        let now = Date()
-        if op != "stop" {   // stopping always gets through
-            c.tokens = min(Self.burst, c.tokens + now.timeIntervalSince(c.at) * Self.perSecond); c.at = now
-            guard c.tokens >= 1 else { no("Too many requests. Slow down."); return }
-            c.tokens -= 1
+        // stopping one's own session always gets through, once at a time
+        if op == "stop", owner === c {
+            guard !c.stopping else { no("Already stopping."); return }
+            c.stopping = true
+            let g = gen
+            forward("agent.stop", [:], Self.timeout) { [weak self] r in
+                self?.q.async {
+                    guard let self else { return }
+                    c.stopping = false
+                    switch r {
+                    case .success(let d):
+                        if self.owner === c, self.gen == g { self.owner = nil }
+                        self.send(c, ["id": id, "ok": true, "data": d])
+                    case .failure(let e): self.send(c, ["id": id, "ok": false, "message": e.message])
+                    }
+                }
+            }
+            return
         }
-        guard let p = Self.params(op, o["p"] as? [String: Any] ?? [:]) else { no("Unknown operation or wrong parameters."); return }
-        if op == "stop" {
-            guard starting === c || (owner === c && starting == nil) else { send(c, ["id": id, "ok": true, "data": ["stopped": false]]); return }
-        } else {
-            guard !c.pending else { no("One action at a time. Wait for the last one."); return }
-            guard starting == nil else { no("Another agent is asking to use the phone. Try again later."); return }
-            if op == "start" { starting = c } else if owner !== c { no("No active phone session. Start one first; it needs a yes on the phone."); return }
-            c.pending = true
+        guard spend() else {
+            c.over += 1
+            if c.over > Self.maxOver { shutdown(c.fd, SHUT_RDWR) } else { no("Too many requests. Slow down.") }
+            return
         }
+        c.over = 0
+        guard o != nil, let p = Self.params(op, o?["p"] as? [String: Any] ?? [:]) else { no("Unknown operation or wrong parameters."); return }
+        if op == "stop" { send(c, ["id": id, "ok": true, "data": ["stopped": false]]); return }
+        guard !c.pending, !c.stopping else { no("One action at a time. Wait for the last one."); return }
+        let had = owner === c
+        if op == "start" {
+            guard owner == nil || had || Date() > until else { no("Another agent has a phone session. Try again later."); return }
+            owner = c; gen += 1
+            if !had { until = Date().addingTimeInterval(Self.timeout) }
+        } else if !had { no("No active phone session. Start one first; it needs a yes on the phone."); return }
+        let g = gen
+        c.pending = true
         forward("agent." + op, p, Self.timeout) { [weak self] r in
-            guard let self else { return }
-            self.q.async {
-                if op != "stop" { c.pending = false }
-                let mine = op == "start" && self.starting === c   // not hung up or stopped meanwhile
-                if mine { self.starting = nil }
+            self?.q.async {
+                guard let self else { return }
+                c.pending = false; c.seen = Date()
+                let mine = self.owner === c && self.gen == g
                 switch r {
                 case .success(let d):
-                    if mine { self.owner = c }
-                    if op == "stop", self.owner === c { self.owner = nil }
+                    if op == "start" {
+                        if mine { self.until = Date().addingTimeInterval((d as? [String: Any])?["seconds"] as? Double ?? 600) }
+                        // allowed after its client had stopped or gone: nobody would ever end that session
+                        else { self.forward("agent.stop", [:], 10) { _ in } }
+                    }
                     self.send(c, ["id": id, "ok": true, "data": d])
                 case .failure(let e):
+                    // no session came of it, or the phone has ended it: the next agent may ask
+                    if mine, (op == "start" && !had) || e.message.hasPrefix("No active phone session") || e.message.contains("session ended") || e.message.hasPrefix("The phone disconnected") { self.owner = nil }
                     // an older PhoneCast on the phone doesn't know these requests
                     self.send(c, ["id": id, "ok": false, "message": e.message.hasPrefix("unknown request") ? "PhoneCast on the phone is too old for this. Update it first." : e.message])
                 }

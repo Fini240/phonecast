@@ -5,11 +5,15 @@
 import Foundation
 setvbuf(stdout, nil, _IOLBF, 0)
 var running = false   // like the phone: one session at a time
-let bridge = PhoneAgentBridge(path: CommandLine.arguments[1]) { m, p, _, done in
+let idle = CommandLine.arguments.count > 2 ? Double(CommandLine.arguments[2])! : 30
+let bridge = PhoneAgentBridge(path: CommandLine.arguments[1], idle: idle) { m, p, _, done in
     let d = (try? JSONSerialization.data(withJSONObject: p, options: .sortedKeys)) ?? Data()
     print(m, String(decoding: d, as: UTF8.self))
     switch m {
     case "agent.start" where p["reason"] as? String == "slow": break
+    case "agent.start" where p["reason"] as? String == "late":   // allowed just after the client is gone
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { running = true; print("allowed"); done(.success(["seconds": 600])) }
+    case "agent.scroll": done(.failure(.init(message: "No active phone session. Start one first; it needs a yes on the phone.")))
     case "agent.start" where running: done(.failure(.init(message: "A phone session is already running.")))
     case "agent.start": running = true; done(.success(["seconds": 600]))
     case "agent.stop": running = false; done(.success(["stopped": true]))

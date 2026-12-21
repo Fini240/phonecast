@@ -33,8 +33,6 @@ class PhonePointer(private val svc: InputService) {
 
     private val wm = svc.getSystemService(WindowManager::class.java)
     private var view: Arrow? = null
-    /** The Mac's mouse is on this phone right now. */
-    val shown: Boolean get() = view != null
     private var tx = 0; private var ty = 0
     private var framePending = false
 

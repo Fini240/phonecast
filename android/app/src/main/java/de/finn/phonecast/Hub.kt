@@ -715,6 +715,7 @@ class HubService : Service() {
 
     /** The Mac's "Cast phone": open the share prompt (an accessibility service may start activities). */
     private fun requestCast() {
+        if (PhoneAgent.asking) return   // nothing comes to the front while an agent's question is open
         if (CaptureService.instance != null) { send(HubProto.CAST_READY); return }
         val open = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -840,7 +841,7 @@ class HubService : Service() {
             val mime = if (apk) "application/vnd.android.package-archive" else contentResolver.getType(u) ?: "*/*"
             val view = Intent(Intent.ACTION_VIEW).setDataAndType(u, mime)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (apk) {
+            if (apk && !PhoneAgent.asking) {
                 // an app dropped on the mirror: open Android's installer right away (the user still confirms)
                 val svc = InputService.instance
                 val opened = try { (svc ?: this@HubService).startActivity(view); svc != null } catch (_: Exception) { false }

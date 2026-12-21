@@ -10,9 +10,10 @@ class PhoneAgentPolicyTest {
     private var k = 0
 
     private fun n(text: String = "", desc: String = "", id: String = "", click: Boolean = true, edit: Boolean = false, hint: String = "", key: Any = "n${k++}",
-                  pkg: String = shop, scroll: Boolean = false, secret: Boolean = false, cls: String = "android.widget.Button", extra: String = "", t: Int = 1000, l: Int = 0) =
+                  pkg: String = shop, scroll: Boolean = false, secret: Boolean = false, cls: String = "android.widget.Button", extra: String = "", t: Int = 1000, l: Int = 0,
+                  pos: String = "", coll: Boolean = false, num: Boolean = false, max: Int = -1) =
         UiNode(key, 7, pkg, cls, if (id.isEmpty()) "" else "$pkg:id/$id", text, desc, hint, extra, l, t, l + 100, t + 50,
-            clickable = click, editable = edit, scrollable = scroll, secret = secret)
+            clickable = click, editable = edit, scrollable = scroll, secret = secret, pos = pos, collection = coll, numeric = num, maxLen = max)
 
     private fun screen(vararg kids: UiNode, pkg: String = shop, app: String = "Example", site: String? = null, win: Int = 7) =
         UiScreen(pkg, app, UiNode("root", win, pkg, "android.widget.FrameLayout", r = 1000, b = 2000).also { r -> kids.forEach { r.add(it) } }, site)
@@ -53,6 +54,129 @@ class PhoneAgentPolicyTest {
         assertNull(P.screenBlock(screen(n("Pinned chats", click = false), n("Settings"), n("Password tips for everyone"))))
     }
 
+    // ---- review 7: credential screens ----
+
+    @Test fun secretFieldBlocksTheScreen() {
+        val s = screen(n("Next"), n(edit = true, secret = true), n("Help", click = false))
+        assertNotNull(P.screenBlock(s)); assertTrue(P.tap(s, s.nodes[1]) is Verdict.Block); assertTrue(P.scroll(s, n(scroll = true)) is Verdict.Block)
+    }
+
+    @Test fun codeFields() {
+        for (h in listOf("Code", "6-digit code", "Enter code", "SMS code", "Your code", "Sicherheitscode", "Freischaltcode", "6-stelliger Code", "unique code")) assertTrue(h, P.secretField(false, true, 2, "a:id/input", h))
+        for (h in listOf("ZIP code", "Postal code", "Postcode", "Promo code", "Rabattcode", "Gutscheincode", "Country code", "Barcode", "Decode")) assertFalse(h, P.secretField(false, true, 1, "a:id/input", h))
+        assertNotNull("one box per digit", P.screenBlock(screen(*Array(6) { n(edit = true, max = 1) })))
+        assertNotNull("unlabelled short number field", P.screenBlock(screen(n(edit = true, num = true, max = 6))))
+        assertNull(P.screenBlock(screen(n(edit = true, num = true, max = 6, hint = "Year"), n(edit = true, num = true, max = 2))))
+    }
+
+    @Test fun keypads() {
+        fun pad(vararg more: String, pkg: String = shop) = P.screenBlock(screen(*((0..9).map { n("$it") } + more.map { n(it) }).toTypedArray(), pkg = pkg))
+        assertNotNull(pad()); assertNotNull(pad("Welcome back", "Cancel"))
+        assertNotNull("with letters", P.screenBlock(screen(*listOf("1", "2 ABC", "3 DEF", "4 GHI", "5 JKL", "6 MNO", "7 PQRS", "8 TUV", "9 WXYZ", "0").map { n(it) }.toTypedArray())))
+        assertNotNull("digit inside a box", P.screenBlock(screen(*(0..9).map { n().add(n("$it", click = false)) }.toTypedArray())))
+        assertNull("calculator", pad("=", "+")); assertNull("timer", pad("00")); assertNull("phone app", pad(pkg = "com.samsung.android.dialer"))
+        assertNull("calendar", P.screenBlock(screen(*(1..31).map { n("$it") }.toTypedArray())))
+    }
+
+    @Test fun longInstructions() {
+        val filler = "We care about the safety of your account and want to make sure that it is really you. ".repeat(20)
+        for (t in listOf("To continue, please enter the six digit code that we sent to your phone. ", "Bitte gib zur Sicherheit den Code aus der SMS ein. ", "Please type in your current account password. ", "Bitte geben Sie Ihre persönliche PIN ein. ", "Wir haben dir einen 6-stelligen Code geschickt. "))
+            for (x in listOf(t, filler + t, t + filler, filler + t + filler)) assertNotNull(t, P.screenBlock(screen(n(x, click = false))))
+        assertNull(P.screenBlock(screen(n(filler, click = false), n("Enter your ZIP code", click = false), n("Use code SAVE10 at checkout", click = false))))
+        assertNotNull("too long to judge", P.screenBlock(screen(n("a".repeat(20_001), click = false))))
+        assertNull("what was typed isn't an instruction", P.screenBlock(screen(n("please enter the code", edit = true, hint = "Message"))))
+    }
+
+    // ---- review 10 ----
+
+    @Test fun incompleteScreenIsOffLimits() {
+        val b = n("Library"); val f = n(edit = true, hint = "Message"); val l = n(scroll = true)
+        val s = UiScreen(shop, "Example", UiNode("root", 7, shop, r = 1000, b = 2000).add(b).add(f).add(l), cut = true)
+        assertNotNull(P.screenBlock(s))
+        for (v in listOf(P.tap(s, b), P.type(s, f), P.enter(s, f, "x", true), P.scroll(s, l))) assertTrue(v is Verdict.Block)
+    }
+
+    // ---- review 8 ----
+
+    @Test fun riskyFieldsAskToo() {
+        confirm(n("Delete", edit = true)); confirm(n(desc = "Senden", edit = true)); confirm(n(edit = true, id = "btn_send")); confirm(n(edit = true, extra = "submit order"))
+        confirm(n("Anna", edit = true), "com.samsung.android.dialer"); confirm(n(edit = true), "com.google.android.dialer")
+        confirm(n("Widget", edit = true).also { it.gap = true })
+        allow(n(edit = true, hint = "Message"), "com.whatsapp"); allow(n("evil.example/?q=x", edit = true, id = "url_bar"))
+    }
+
+    @Test fun moreRiskyWords() {
+        allow(n("Übersetzen")); confirm(n("Ersetzen"))
+        for (t in listOf("Jetzt abschließen", "Abschliessen", "Ausführen", "Ausfuehren", "Beseitigen", "Übertragen", "Übernehmen", "Überschreiben", "Unterschreiben", "Durchführen", "Einlösen", "Erwerben",
+            "Hinzufügen", "Freischalten", "Trennen", "Beenden", "Ausschalten", "Vernichten", "Abgeben", "Anfordern", "Verschieben", "Gruppe austreten",
+            "Execute", "Run", "Run now", "Complete purchase", "Finalize", "Destroy", "Terminate", "Disconnect", "Revoke access", "Overwrite", "Redeem", "Replace", "Sign document", "Turn off", "Turn in", "Request money", "Unfriend", "Claim", "Upgrade"))
+            confirm(n(t))
+    }
+
+    // ---- review 4: which row a yes is for ----
+
+    private fun ambiguous(s: UiScreen, x: UiNode) = try { P.target(s, x); fail("should be ambiguous") } catch (e: AgentRefused) { assertEquals("ambiguous", e.code) }
+    private fun row(name: String?, key: String, t: Int, pos: String = "", button: String = "Delete") =
+        UiNode("row$key", 7, shop, l = 0, t = t, r = 1000, b = t + 100, pos = pos).also { r ->
+            if (name != null) r.add(n(name, click = false, key = "name$key", t = t)); r.add(n(button, key = "del$key", t = t, l = 800)) }
+    private fun listOfRows(vararg rows: UiNode, coll: Boolean = true) =
+        screen(UiNode("list", 7, shop, "androidx.recyclerview.widget.RecyclerView", r = 1000, b = 2000, scrollable = true, collection = coll).also { l -> rows.forEach { l.add(it) } })
+    private fun UiScreen.at(key: String) = nodes.first { it.key == key }
+
+    @Test fun recycledRowIsNotTheSame() {
+        val s = listOfRows(row("Rent.pdf", "A", 100), row("Cat.jpg", "B", 200)); val snap = UiSnapshot(1, s, s.nodes)
+        val i = s.nodes.indexOfFirst { it.key == "delA" }
+        assertEquals("Rent.pdf", P.target(s, s.at("delA")).text)                       // the question names the row
+        // the same button view at the same place, now for another file
+        stale(snap, "s1-$i", listOfRows(row("Taxes.pdf", "A", 100), row("Cat.jpg", "B", 200)))
+        // same text, another place in the list
+        stale(UiSnapshot(1, listOfRows(row("x", "A", 100, "3,0")).let { it }, listOfRows(row("x", "A", 100, "3,0")).nodes), "s1-4", listOfRows(row("x", "A", 100, "4,0")))
+    }
+
+    @Test fun scrollingBetweenQuestionAndPressCounts() {
+        val a = listOfRows(row("Rent.pdf", "A", 100), row("Cat.jpg", "B", 200))
+        fun same(s: UiScreen) = P.target(a, a.at("delA")).state == P.target(s, s.at("delA")).state
+        assertTrue(same(listOfRows(row("Rent.pdf", "A", 100), row("Cat.jpg", "B", 200))))
+        assertFalse(same(listOfRows(row("Rent.pdf", "A", 100), row("Dog.jpg", "B", 200))))
+        assertFalse(same(listOfRows(row("Rent.pdf", "A", 100), row("Cat.jpg", "B", 210))))
+        assertFalse(same(listOfRows(row("Rent.pdf", "A", 100), row("Cat.jpg", "C", 200))))
+    }
+
+    @Test fun lookalikesAreRefused() {
+        val twins = listOfRows(row("Photo", "A", 100), row("Photo", "B", 200)); ambiguous(twins, twins.at("delA"))
+        val bare = listOfRows(row(null, "A", 100), row(null, "B", 200)); ambiguous(bare, bare.at("delA"))
+        val lone = listOfRows(row(null, "A", 100)); ambiguous(lone, lone.at("delA"))
+        // a flat page: nothing says which name goes with which button
+        val flat = screen(n("One", click = false), n("Delete", key = "d1"), n("Two", click = false), n("Delete", key = "d2")); ambiguous(flat, flat.at("d1"))
+        // rows in a plain scrolling page are told apart too
+        val page = screen(UiNode("scroll", 7, shop, r = 1000, b = 2000, scrollable = true).add(UiNode("page", 7, shop).add(row("One", "A", 100)).add(row("Two", "B", 200))))
+        assertEquals("Two", P.target(page, page.at("delB")).text)
+    }
+
+    @Test fun listInsideARow() {
+        // [name, [Delete, Share] scrolling sideways]: the name is outside the inner list
+        fun s(name: String?) = listOfRows(UiNode("row", 7, shop, r = 1000, t = 100, b = 200).also { r ->
+            if (name != null) r.add(n(name, click = false, key = "name", t = 100))
+            r.add(UiNode("inner", 7, shop, r = 1000, t = 100, b = 200, scrollable = true, collection = true).add(n("Delete", key = "del", t = 100)).also { if (name != null) it.add(n("Share", key = "share", t = 100)) }) })
+        val a = s("Rent.pdf"); val b = s("Taxes.pdf")
+        assertTrue(P.target(a, a.at("del")).text.contains("Rent.pdf"))
+        assertNotEquals(P.target(a, a.at("del")).state, P.target(b, b.at("del")).state)
+        stale(UiSnapshot(1, a, a.nodes), "s1-${a.nodes.indexOfFirst { it.key == "del" }}", b)
+        val bare = s(null); ambiguous(bare, bare.at("del"))
+    }
+
+    @Test fun differenceHasToBeVisibleInTheQuestion() {
+        val long = "a".repeat(300)
+        val s = listOfRows(row(long + "1", "A", 100), row(long + "2", "B", 200)); ambiguous(s, s.at("delA"))
+        val ok = listOfRows(row("1$long", "A", 100), row("2$long", "B", 200)); assertTrue(P.target(ok, ok.at("delA")).text.startsWith("1a"))
+    }
+
+    @Test fun ordinaryTargetsAreClear() {
+        val dialog = screen(n("Delete file?", click = false), n("Cancel"), n("Delete", key = "d")); assertEquals("", P.target(dialog, dialog.at("d")).text)
+        val menu = listOfRows(n("Share", key = "m1"), n("Delete", key = "m2")); P.target(menu, menu.at("m2"))
+        val nested = n(key = "outer").add(n("Send", key = "inner")); val s = screen(nested); P.target(s, s.at("inner"))
+    }
+
     @Test fun embeddedBlockedApp() = assertNotNull(P.screenBlock(screen(n("Allow", pkg = "com.google.android.permissioncontroller"))))
 
     @Test fun secretFields() {
@@ -68,7 +192,7 @@ class PhoneAgentPolicyTest {
         assertFalse("a label is no field", P.secretField(false, false, 0, "", "Password"))
         assertTrue(tap(n(edit = true, secret = true)) is Verdict.Block)
         assertTrue(P.type(screen(), n(edit = true, secret = true)) is Verdict.Block)
-        assertTrue(P.enter(screen(), n(edit = true, secret = true), "x") is Verdict.Block)
+        assertTrue(P.enter(screen(), n(edit = true, secret = true), "x", true) is Verdict.Block)
     }
 
     // ---- presses ----
@@ -110,7 +234,7 @@ class PhoneAgentPolicyTest {
         assertTrue("too much inside to read", P.tap(screen(big), big) is Verdict.Confirm)
     }
 
-    @Test fun placeOnTheScreenNeedsAYes() { confirm(n("Chart", click = false)) }
+    @Test fun nothingPressableIsRefused() { assertTrue(tap(n("Chart", click = false)) is Verdict.Block) }   // review 5: no coordinate taps
 
     @Test fun harmlessPresses() {
         for (t in listOf("Search", "Suche", "Library", "Bibliothek", "Weather", "Wetter", "Monday", "Montag", "7", "Back", "Zurück", "Playlists", "Settings", "Profil", "Details", "Heute", "Album 3", "Mehr anzeigen", "Show more")) allow(n(t))
@@ -129,9 +253,11 @@ class PhoneAgentPolicyTest {
 
     @Test fun enterKey() {
         val msg = n(edit = true, hint = "Message"); val search = n(edit = true, id = "search_src_text"); val url = n(edit = true, id = "url_bar")
-        fun e(x: UiNode, text: String, pkg: String = shop) = P.enter(screen(x, pkg = pkg), x, text)
+        fun e(x: UiNode, text: String, pkg: String = shop, ime: Boolean = true) = P.enter(screen(x, pkg = pkg), x, text, ime)
         assertTrue(e(msg, "hi", "com.whatsapp") is Verdict.Confirm)
-        assertTrue(e(msg, "hi") is Verdict.Confirm)
+        assertTrue(e(msg, "hi", ime = false) is Verdict.Confirm)
+        // review 9: a name is not enough, only the keyboard's own Search key
+        for (x in listOf(search, url, n(edit = true, id = "query"), n(edit = true, hint = "Search"), n(edit = true, desc = "Suche"))) assertTrue(e(x, "weather soest", ime = false) is Verdict.Confirm)
         assertTrue(e(search, "hi", "com.whatsapp") is Verdict.Confirm)
         assertTrue(e(search, "weather soest") is Verdict.Allow)
         assertTrue(e(url, "wetter morgen") is Verdict.Allow)
@@ -264,6 +390,39 @@ class PhoneAgentPolicyTest {
         begin()
         repeat(AgentGate.MAX_DENIED) { val a = g.askAction(mac); g.answer(a.nonce, false) }
         refused("session") { g.need(mac) }
+    }
+
+    // ---- review 3: remote input is dropped while [AgentGate.asking] ----
+
+    @Test fun askingLastsAsLongAsTheQuestion() {
+        assertFalse(g.asking)
+        val a = g.askStart(mac); assertTrue(g.asking); g.answer(a.nonce, true); assertFalse(g.asking)
+        val b = g.askAction(mac); assertTrue(g.asking); g.answer("wrong", true); assertTrue(g.asking); g.await(b, 0); assertFalse(g.asking)
+        g.askAction(mac); g.end(mac); assertFalse(g.asking)
+        val c = g.askStart(mac); g.drop(c); assertFalse(g.asking)
+        assertFalse("a dropped question can't be answered", g.answer(c.nonce, true))
+        g.askStart(mac)                                   // and it was no refusal
+    }
+
+    @Test fun computerCantMoveTheScreenDuringAQuestion() {
+        for (m in listOf("app.open", "url.open", "web.url", "call.dial")) assertTrue(m, P.movesScreen(m))
+        for (m in listOf("agent.stop", "call.end", "sms.thread", "perms")) assertFalse(m, P.movesScreen(m))
+    }
+
+    // ---- review 6 ----
+
+    @Test fun everyStepLooksAgain() {
+        var unlocked = true; var linked = true; var did = 0
+        fun op() = AgentOp(g, mac, { unlocked }, { linked })
+        refused("session") { op() }
+        begin(); var o = op(); o.act { did++ }
+        g.end(); refused("session") { o.act { did++ } }                       // Stop between two steps of typing
+        begin(); refused("session") { o.act { did++ } }                       // a new session on the same connection
+        o = op(); o.act { did++ }; unlocked = false; refused("session") { o.act { did++ } }
+        unlocked = true; refused("session") { o.act { did++ } }               // locking ended it for good
+        begin(); o = op(); linked = false; refused("session") { o.act { did++ } }; assertFalse(g.running())
+        linked = true; begin(); o = op(); clock += AgentGate.SESSION_MS; refused("session") { o.act { did++ } }
+        assertEquals(2, did)
     }
 
     @Test fun oneActionAtATime() {

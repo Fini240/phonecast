@@ -25,6 +25,12 @@ class UiNode(
     val enabled: Boolean = true, val checked: Boolean = false,
     /** Password or other secret: such a node never carries text ([PhoneAgentPolicy.secretField]). */
     val secret: Boolean = false,
+    /** Place in a list or grid and the app's own id for the item, as far as Android tells ("" = unknown). */
+    val pos: String = "",
+    /** A list or grid whose children are separate items. */
+    val collection: Boolean = false,
+    /** A field for digits, and how many characters it takes (-1 = no limit known). */
+    val numeric: Boolean = false, val maxLen: Int = -1,
 ) {
     var parent: UiNode? = null
         private set
@@ -43,7 +49,7 @@ class UiNode(
     }
 }
 
-/** What the app in front shows right now. [site]: the web address when it's a browser. */
+/** What the app in front shows right now. [site]: the web address when it's a browser. [cut]: parts couldn't be read, so the rules can't judge it. */
 class UiScreen(val pkg: String, val app: String, val root: UiNode, val site: String? = null, val cut: Boolean = false) {
     val nodes: List<UiNode> by lazy { root.all() }
     /** The page's or chat's name (first text near the top, outside lists): two chats look the same except for this. */
@@ -189,27 +195,68 @@ object PhoneAgentPolicy {
         if (!editable) return false
         return (about.toList() + idName(viewId)).any { s ->
             val w = words(s); val p = w.joinToString(" ")
-            secretWords.any { p.contains(it) || p.contains(it.replace(" ", "")) } || w.any { it in secretTokens }
+            secretWords.any { p.contains(it) || p.contains(it.replace(" ", "")) } || w.any { it in secretTokens } || w.indices.any { secretCode(w, it) }
         }
     }
 
-    private val credentialAsk = listOf(
-        Regex("""\b(enter|type|confirm|draw|use|input|unlock with|create|set)\b( \w+){0,3} (pin|pins|passcode|password|pattern|cvv|cvc|otp|tan)\b"""),
-        Regex("""\b(pin|passwort|kennwort|muster|passcode|sperrmuster|geratepin|tan|cvv)\b( \w+){0,2} (eingeben|bestatigen|zeichnen|festlegen|erstellen)\b"""),
-        Regex("""\b(gib|geben|bestatige|zeichne)\b( \w+){0,4} (pin|passwort|kennwort|muster|tan)\b"""),
-    )
+    private val secretNouns = setOf("pin", "pins", "pincode", "passcode", "password", "passphrase", "pattern", "passwort", "kennwort", "muster", "sperrmuster", "geratepin", "tan", "otp", "cvv", "cvc", "puk")
+    private val askVerbs = setOf("enter", "type", "input", "provide", "insert", "confirm", "eingeben", "gib", "gebe", "geben", "eintippen", "tippe", "eintragen", "bestatige", "bestatigen")
+    private val setVerbs = setOf("draw", "use", "create", "set", "choose", "unlock", "zeichne", "zeichnen", "festlegen", "erstellen", "erstelle", "wahle", "entsperren", "verwenden")
+    /** Codes that are no secrets: "zip code", "Rabattcode". */
+    private val openCodes = listOf("zip", "post", "postal", "promo", "coupon", "gutschein", "rabatt", "discount", "country", "lander", "area", "bar", "qr", "source", "quell", "voucher", "uni", "vs", "color", "farb", "dress", "airport", "error", "fehler", "invite")
+
+    /** Is word [i] a one-time or security code ("code", "codes", "sicherheitscode"), and not a zip or promo code? */
+    private fun secretCode(w: List<String>, i: Int): Boolean {
+        val x = w[i].removeSuffix("s")
+        if (!x.endsWith("code") && x != "codenummer") return false
+        if (x in setOf("decode", "encode", "transcode")) return false
+        return openCodes.none { x.startsWith(it) || (i > 0 && w[i - 1] == it) }
+    }
+
+    /** Does the text ask for a secret: a word for one with a word for entering it at most five words away? Any length of text. */
+    fun asksForSecret(text: String): Boolean {
+        val w = words(text)
+        for (i in w.indices) {
+            val code = secretCode(w, i)
+            if (!code && w[i] !in secretNouns) continue
+            for (j in maxOf(0, i - 5)..minOf(w.size - 1, i + 5)) if (w[j] in askVerbs || (!code && w[j] in setVerbs)) return true
+            if (code && i > 0 && (w[i - 1] in setOf("digit", "digits", "ziffern", "verification", "security", "login", "sms") || w[i - 1].endsWith("stellig") || w[i - 1].endsWith("stelligen") || w[i - 1].endsWith("stelliger"))) return true
+        }
+        return false
+    }
+
+    /** Boxes for the single digits of a code, or a short number field that doesn't say what it is for. */
+    private fun codeBoxes(s: UiScreen): Boolean {
+        val f = s.nodes.filter { it.editable }
+        return f.count { it.maxLen == 1 } >= 4 || f.any { it.numeric && it.maxLen in 4..8 && it.own.none { x -> x.any { c -> c.isLetter() } } }
+    }
+
+    /** Buttons for all ten digits, as on a PIN screen. Calculators ("="), timers ("00") and the phone app have them too. */
+    private fun keypad(s: UiScreen): Boolean {
+        if (isDialer(s.pkg)) return false
+        val keys = s.nodes.filter { receiver(it) != null && !it.editable }.flatMap { listOf(it.text, it.desc) }.map { it.trim() }
+        if (keys.any { it == "=" || it == "00" || plain(it) == "equals" || plain(it) == "gleich" }) return false
+        // "2", "2 ABC"
+        return keys.mapNotNull { k -> words(k).takeIf { w -> w.size in 1..2 && w[0].length == 1 && w[0][0].isDigit() && (w.size == 1 || w[1].length in 1..4 && w[1].all { it.isLetter() }) }?.get(0) }.toSet().size == 10
+    }
+
+    /** Longer texts aren't scanned, and then the screen counts as unread. */
+    private const val MAX_SCAN = 20_000
 
     /** Why this whole screen is hidden from the agent, or null. */
     fun screenBlock(s: UiScreen): String? {
         appBlock(s.pkg, s.app)?.let { return it }
         siteBlock(s.site)?.let { return it }
+        // what couldn't be read could be anything, also a password field
+        if (s.cut || s.nodes.any { n -> n.own.any { it.length > MAX_SCAN } }) return "The phone couldn't read this screen completely, so it is off limits for agents. Try again in a moment, or press home."
+        val credential = "This screen asks for a password, PIN or code. That is off limits for agents."
+        if (codeBoxes(s) || keypad(s)) return credential
         for (n in s.nodes) {
+            if (n.secret) return credential
             // a permission dialog or a Google consent page embedded in another app
             if (n.pkg.isNotEmpty() && n.pkg != s.pkg && appBlock(n.pkg) != null) return "Part of this screen is off limits for agents."
-            for (x in n.own) if (x.length <= 70) {
-                val p = words(x).joinToString(" ")
-                if (credentialAsk.any { it.containsMatchIn(p) }) return "This screen asks for a password, PIN or code. That is off limits for agents."
-            }
+            // not what stands in a field: the user or the agent wrote that
+            for (x in listOf(n.desc, n.extra, n.hint) + (if (n.editable) emptyList() else listOf(n.text))) if (x.isNotBlank() && asksForSecret(x)) return credential
         }
         return null
     }
@@ -221,6 +268,10 @@ object PhoneAgentPolicy {
         "send", "submit", "publish", "purchase", "delet", "remov", "install", "subscri", "payment", "checkout", "donat", "transfer", "forward", "dial", "videocall",
         "schick", "ubermitt", "uebermitt", "losch", "loesch", "entfern", "kauf", "bestell", "bezahl", "uberweis", "ueberweis", "veroffentlich", "veroeffentlich",
         "anruf", "teilen", "einreich", "bestatig", "bestaetig", "abonn", "kundig", "kuendig", "spende", "weiterleit", "beantrag",
+        "abschliess", "ausfuhr", "ausfuehr", "durchfuhr", "durchfuehr", "beseitig", "vernicht", "ubertrag", "uebertrag", "ubernehm", "uebernehm", "uberschreib", "ueberschreib",
+        "unterschreib", "unterzeichn", "freischalt", "einlos", "einloes", "hinzufug", "hinzufueg", "erwerb", "erwirb", "wegwerf", "entfolg", "austret", "verschieb",
+        "ausschalt", "abschalt", "einschalt", "abgeb", "anforder", "trenn", "beend",
+        "execut", "destroy", "terminat", "finaliz", "finalis", "disconnect", "unlink", "revok", "overwrit", "redeem", "unfriend",
         // the same few verbs in languages that turn up in apps
         "envoy", "envia", "inviare", "acheter", "comprar", "compra", "suppr", "elimin", "borrar", "pagar", "payer", "verstuur", "wyslij", "partag", "compart",
     )
@@ -229,6 +280,7 @@ object PhoneAgentPolicy {
         "buy", "pay", "order", "call", "post", "share", "sharing", "reply", "repl", "respond", "tweet", "retweet", "repost", "comment", "follow", "unfollow", "invit", "accept",
         "agree", "allow", "grant", "permit", "confirm", "approv", "authori", "erase", "trash", "discard", "wipe", "reset", "clear", "block", "report", "upload", "apply",
         "book", "reserv", "rent", "bid", "topup", "refund", "withdraw", "deposit", "regist", "signup", "signin", "login", "logout", "signout", "join", "leave", "cancel",
+        "ersetz", "complet", "perform", "replac", "renew", "upgrad", "request", "claim", "archiv", "restor", "sell", "invest", "exchang", "schedul", "dispatch", "commit", "hire", "kick",
         "vote", "rate", "react", "like", "record", "broadcast", "mail", "enable", "disable", "deactiv", "activ", "unlock",
         "zahl", "zahlungspflichtig", "kostenpflichtig", "ruf", "anmeld", "abmeld", "registrier", "antwort", "beantwort", "kommentier", "folge", "einlad", "akzept", "zustimm", "erlaub",
         "zulass", "gestatt", "genehmig", "verwerf", "zuruckset", "zuruecksetz", "leeren", "blockier", "sperr", "meld", "hochlad", "buch", "gebucht", "reservier", "miet", "biet",
@@ -236,8 +288,8 @@ object PhoneAgentPolicy {
     )
     /** The whole label: harmless on their own, but often the yes of a dialog that isn't. */
     private val riskyWhole = setOf("ok", "okay", "yes", "ja", "y", "continue", "weiter", "fortfahren", "proceed", "next", "nachste", "nachster", "done", "fertig", "finish", "go", "los",
-        "agreed", "einverstanden", "sure", "start", "starten", "jetzt starten", "enter", "sign in", "sign up", "log in", "log out", "sign out", "hang up", "auflegen", "add", "hinzufugen", "tip", "plus")
-    private val riskyPhrase = listOf("sign in", "sign up", "sign out", "log in", "log out", "check out", "place order", "top up", "opt in", "move to bin", "zur kasse", "papierkorb", "warenkorb", "add to cart", "to basket")
+        "agreed", "einverstanden", "sure", "start", "starten", "jetzt starten", "enter", "sign in", "sign up", "log in", "log out", "sign out", "hang up", "auflegen", "add", "hinzufugen", "tip", "plus", "run", "sign", "end", "ban", "do it", "go ahead")
+    private val riskyPhrase = listOf("sign in", "sign up", "sign out", "log in", "log out", "check out", "place order", "top up", "opt in", "turn in", "hand in", "turn on", "turn off", "sign here", "sign now", "sign document", "go ahead", "run now", "end call", "move to bin", "zur kasse", "papierkorb", "warenkorb", "add to cart", "to basket")
     /** Unlabelled buttons whose view id says something harmless. */
     private val harmlessIds = setOf("search", "menu", "back", "up", "nav", "navigation", "tab", "home", "drawer", "expand", "collapse", "close", "overflow", "scroll", "sort", "filter", "zoom", "thumbnail")
     private val harmlessWhole = setOf("back", "zuruck", "navigate up", "nach oben", "search", "suche", "suchen", "menu", "more options", "weitere optionen", "home", "startseite", "close", "schliessen")
@@ -283,15 +335,16 @@ object PhoneAgentPolicy {
         screenBlock(s)?.let { return Verdict.Block(it) }
         val box = receiver(n)
         if (n.secret || box?.secret == true) return Verdict.Block("Password and code fields are off limits for agents.")
-        if (box == null) return Verdict.Confirm                     // a press at a place on the screen: nobody knows what is under it
-        if (box.editable) return Verdict.Allow                      // puts the cursor there
+        // no touch at a place on the screen instead: nobody knows what lies there by the time it lands
+        if (box == null) return Verdict.Block("That element can't be pressed. Use one marked tap.")
         if (isDialer(s.pkg)) return Verdict.Confirm                 // a press on a row may already call
         val inside = box.all(MAX_INSIDE + 1)
         if (inside.size > MAX_INSIDE || inside.any { it.gap }) return Verdict.Confirm
         val shown = labels(n)
-        if (opensTyped(s, shown)) return Verdict.Confirm
         val ids = (inside + n).map { idName(it.viewId) }.filter { it.isNotEmpty() }.distinct()
         if (shown.any { riskyLabel(it) } || ids.any { riskyId(it) }) return Verdict.Confirm
+        if (box.editable) return Verdict.Allow                      // only gets the cursor (PhoneAgent.tap), and only after the rules above
+        if (opensTyped(s, shown)) return Verdict.Confirm
         if (shown.isEmpty()) return if (ids.any { id -> words(id).any { it in harmlessIds } }) Verdict.Allow else Verdict.Confirm
         // an open chat or mail: suggested replies, stickers and reactions send with one press
         if (isMessenger(s.pkg, s.app) && s.nodes.any { it.editable && !isSearch(it) } &&
@@ -311,12 +364,15 @@ object PhoneAgentPolicy {
         return Verdict.Allow
     }
 
-    /** The keyboard's Enter key with [text] in the field: sends in a chat, submits a form, opens an address. */
-    fun enter(s: UiScreen, n: UiNode, text: String): Verdict {
+    /**
+     * The keyboard's Enter key with [text] in the field: sends in a chat, submits a form, opens an address. Asks, unless the
+     * keyboard itself shows "Search" for this field ([imeSearch]); a field merely called "query" or "search" isn't enough.
+     */
+    fun enter(s: UiScreen, n: UiNode, text: String, imeSearch: Boolean): Verdict {
         val v = type(s, n)
         if (v is Verdict.Block) return v
         // an address carries whatever is written into it to its server, so only plain searches go through
-        return if (isSearch(n) && !isMessenger(s.pkg, s.app) && !hasAddress(text) && !text.contains('\n')) Verdict.Allow else Verdict.Confirm
+        return if (imeSearch && !isMessenger(s.pkg, s.app) && !hasAddress(text) && !text.contains('\n')) Verdict.Allow else Verdict.Confirm
     }
 
     fun scroll(s: UiScreen, n: UiNode): Verdict {
@@ -328,9 +384,59 @@ object PhoneAgentPolicy {
 
     // ---------------- refs ----------------
 
-    private fun print(n: UiNode): List<Any> = listOf(n.win, n.pkg, n.cls, idName(n.viewId), n.l, n.t, n.r, n.b, n.clickable, n.editable, n.enabled, n.checked, n.secret, n.text, n.desc, n.hint, n.extra)
+    private fun print(n: UiNode): List<Any> = listOf(n.win, n.pkg, n.cls, idName(n.viewId), n.l, n.t, n.r, n.b, n.clickable, n.editable, n.enabled, n.checked, n.secret, n.text, n.desc, n.hint, n.extra, n.pos)
     /** All that makes a node "the same thing": itself, the box that gets the press and what is written in it. */
-    fun fingerprint(n: UiNode): List<Any> = print(n) + (receiver(n)?.all(MAX_INSIDE + 1)?.map { print(it) } ?: emptyList())
+    fun fingerprint(n: UiNode): List<Any> = print(n) + (receiver(n)?.all(MAX_INSIDE + 1)?.map { print(it) } ?: emptyList()) +
+        // the row it stands in: a recycled "Delete" looks the same, the name beside it doesn't
+        rows(n).let { r -> r.lastOrNull { it.b - it.t <= (generateSequence(n) { x -> x.parent }.last().let { x -> x.b - x.t }) / 2 } ?: r.firstOrNull() }
+            ?.let { it.all(MAX_ROW).flatMap { x -> x.own + x.pos } }.orEmpty()
+
+    private const val MAX_ROW = 200
+    /** The lists and scrolling pages around [n], from the nearest to the outermost real list (a row can hold a list of its own). */
+    private fun lists(n: UiNode): List<UiNode> {
+        val all = generateSequence(n.parent) { it.parent }.filter { it.collection || it.scrollable }.toList()
+        return all.take(maxOf(1, all.indexOfLast { it.collection } + 1))
+    }
+    /** For each of [lists]: its direct child that [n] is in. */
+    private fun rows(n: UiNode): List<UiNode> = lists(n).map { l -> generateSequence(n) { it.parent }.first { it.parent === l } }
+
+    /** What a yes is for: the item the pressed button belongs to. [text] tells it apart from the others; [state] has to stay the same until the press. */
+    class Target(val text: String, val state: List<Any>)
+
+    /**
+     * Ties a question to the item around the button: its text, its place in the list, and everything the list shows
+     * (which is also how far it is scrolled). Refuses when the user couldn't tell from the question which item is meant.
+     */
+    fun target(s: UiScreen, n: UiNode): Target {
+        val unclear = AgentRefused("ambiguous", "Several things on the screen look the same here, so the phone can't ask which one is meant. Nothing was pressed. Open the item first.")
+        val box = receiver(n) ?: n
+        fun looks(x: UiNode) = labels(x).let { l -> if (l.isEmpty()) listOf(idName(x.viewId)) else l }
+        val over = generateSequence(box.parent) { it.parent }.toSet()
+        val twins = s.nodes.filter { it !== box && it !in over && it.clickable && it.win == box.win && looks(it) == looks(box) && generateSequence(it.parent) { p -> p.parent }.none { p -> p === box } }
+        // the largest box around the button that holds none of its lookalikes
+        fun item(x: UiNode, others: List<UiNode>): UiNode {
+            val around = others.flatMap { generateSequence(it) { p -> p.parent } }.toSet()
+            return generateSequence(x) { it.parent }.takeWhile { it !in around }.lastOrNull() ?: x
+        }
+        fun beside(item: UiNode, x: UiNode): List<String> {
+            val mine = x.all().toSet()
+            return item.all().filter { it !in mine && !it.editable }.flatMap { it.own }.map { it.trim() }.distinct()
+        }
+        // compared as the question shows it: a difference that is cut off there helps nobody
+        fun shown(l: List<String>) = clean(l.joinToString(" · "), 160)
+        val text: String
+        if (twins.isNotEmpty()) {
+            text = shown(beside(item(box, twins), box))
+            if (text.isEmpty() || twins.any { t -> shown(beside(item(t, twins - t + box), t)) == text }) throw unclear
+        } else {
+            val row = rows(box).lastOrNull()
+            text = shown(rows(box).flatMap { beside(it, box) }.distinct())
+            // alone in view, but one row of a list that says nothing about itself: the next row would look just like it
+            if (row != null && row !== box && row.parent?.collection == true && text.isEmpty() && row.all().all { it.pos.isEmpty() }) throw unclear
+        }
+        val seen = lists(box).lastOrNull()?.all() ?: if (twins.isEmpty()) box.all() else item(box, twins).all()
+        return Target(text, seen.map { print(it) + it.key })
+    }
 
     /** The node [ref] meant, found again on the screen as it is [now]; refuses when it isn't clearly the same thing. */
     fun resolve(snap: UiSnapshot?, ref: String, now: UiScreen): UiNode {
@@ -343,6 +449,9 @@ object PhoneAgentPolicy {
         if (fingerprint(found) != fingerprint(old)) throw changed
         return found
     }
+
+    /** Requests of a computer that press something or bring something to the front: refused while a question is open. */
+    fun movesScreen(request: String): Boolean = request in setOf("app.open", "url.open", "web.url", "call.dial")
 
     // ---------------- showing untrusted text in a prompt ----------------
 
@@ -395,6 +504,10 @@ class AgentGate(private val now: () -> Long) {
     /** Still the very session that began the action (it may have ended while a question was open). */
     fun same(who: Any, t: Long) { if (active(who) != t) throw none() }
 
+    /** A question is open. Input from a computer is dropped as long as this is true (InputService). */
+    @Volatile var asking = false
+        private set
+
     @Synchronized fun askStart(who: Any): Ask {
         if (running()) throw AgentRefused("busy", "A phone session is already running.")
         if (ask != null) throw AgentRefused("busy", "The phone is already asking. Wait for the answer.")
@@ -410,7 +523,7 @@ class AgentGate(private val now: () -> Long) {
 
     private fun newAsk(who: Any, start: Boolean): Ask {
         val nonce = ByteArray(16).also { rnd.nextBytes(it) }.joinToString("") { "%02x".format(it) }
-        return Ask(nonce, who, start, now() + ANSWER_MS).also { ask = it }
+        return Ask(nonce, who, start, now() + ANSWER_MS).also { ask = it; asking = true }
     }
 
     /** From the notification's buttons. An old or unknown question changes nothing. True when it counted. */
@@ -422,7 +535,7 @@ class AgentGate(private val now: () -> Long) {
     }
 
     private fun settle(a: Ask, yes: Boolean) {
-        ask = null
+        ask = null; asking = false
         a.yes = yes
         if (a.start) {
             if (yes) { owner = a.owner; until = now() + SESSION_MS; token++; denied = 0 } else quietUntil = now() + COOLDOWN_MS
@@ -437,12 +550,15 @@ class AgentGate(private val now: () -> Long) {
         return a.yes
     }
 
+    /** The question couldn't be put to the user after all: gone, without counting as a no. */
+    @Synchronized fun drop(a: Ask) { if (ask === a) { ask = null; asking = false; a.latch.countDown() } }
+
     private fun clear() { owner = null; until = 0; denied = 0 }
 
     /** Ends the session and any open question ([who] null: whoever has it). True when there was something to end. */
     @Synchronized fun end(who: Any? = null): Boolean {
         var did = false
-        ask?.let { if (who == null || it.owner === who) { ask = null; it.latch.countDown(); did = true } }
+        ask?.let { if (who == null || it.owner === who) { ask = null; asking = false; it.latch.countDown(); did = true } }
         if (owner != null && (who == null || owner === who)) { clear(); did = true }
         return did
     }
@@ -452,4 +568,19 @@ class AgentGate(private val now: () -> Long) {
         synchronized(this) { if (busy) throw AgentRefused("busy", "One action at a time. Wait for the last one."); busy = true }
         try { return f() } finally { synchronized(this) { busy = false } }
     }
+}
+
+/**
+ * One request of an agent, tied to the session it began in. Everything that changes something on the phone goes through
+ * [act], which looks again right before: same session (not a newer one), phone unlocked, computer still linked.
+ */
+class AgentOp(private val gate: AgentGate, private val who: Any, private val unlocked: () -> Boolean, private val linked: () -> Boolean) {
+    private val token = gate.need(who)
+
+    fun check() {
+        if (!linked()) { gate.end(who); throw AgentRefused("session", "The computer isn't linked any more, so the session ended.") }
+        if (!unlocked()) { gate.end(who); throw AgentRefused("session", "The phone is locked, so the session ended.") }
+        gate.same(who, token)
+    }
+    fun <T> act(f: () -> T): T { check(); return f() }
 }

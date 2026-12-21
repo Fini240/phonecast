@@ -35,7 +35,12 @@ import java.io.File
  */
 class Features(private val ctx: Context, private val hub: HubService) {
 
-    companion object { private const val TAG = "PhoneCastFeat" }
+    companion object {
+        private const val TAG = "PhoneCastFeat"
+        /** AI agents' requests (PhoneAgent): two at a time and a short queue, however fast they come. */
+        private val agentPool = java.util.concurrent.ThreadPoolExecutor(2, 2, 30, java.util.concurrent.TimeUnit.SECONDS,
+            java.util.concurrent.ArrayBlockingQueue(8)) { r -> Thread(r, "feat-agent") }.apply { allowCoreThreadTimeOut(true) }
+    }
 
     private fun has(p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
@@ -44,10 +49,11 @@ class Features(private val ctx: Context, private val hub: HubService) {
     fun handle(req: JSONObject, origin: Any? = null) {
         val id = req.optInt("id")
         val p = req.optJSONObject("p") ?: JSONObject()
-        Thread({
+        val run = Runnable {
             hub.origin.set(origin)
             val out = JSONObject().put("id", id)
             try {
+                if (PhoneAgent.asking && PhoneAgentPolicy.movesScreen(req.optString("m"))) throw AgentRefused("busy", "The phone is waiting for an answer to an AI agent's question.")
                 out.put("data", call(req.optString("m"), p)).put("ok", true)
             } catch (e: AgentRefused) {   // an AI agent's phone action (PhoneAgent): a fixed text, nothing to log
                 out.put("ok", false).put("error", e.code).put("message", e.message)
@@ -58,7 +64,13 @@ class Features(private val ctx: Context, private val hub: HubService) {
                 out.put("ok", false).put("error", "failed").put("message", e.message ?: e.toString())
             }
             hub.sendJsonTo(origin, HubProto.RESP, out)
-        }, "feat-$id").start()
+        }
+        val m = req.optString("m")
+        // stopping never waits behind other requests
+        if (!m.startsWith("agent.") || m == "agent.stop") { Thread(run, "feat-$id").start(); return }
+        try { agentPool.execute(run) } catch (_: java.util.concurrent.RejectedExecutionException) {
+            hub.sendJsonTo(origin, HubProto.RESP, JSONObject().put("id", id).put("ok", false).put("error", "busy").put("message", "Too many requests. Slow down."))
+        }
     }
 
     private fun call(m: String, p: JSONObject): Any = when (m) {

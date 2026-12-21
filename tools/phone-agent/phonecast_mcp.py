@@ -40,8 +40,8 @@ TOOLS = [
          {"reason": {"type": "string", "description": "What you want to do on the phone, in one short sentence the user will read.", "maxLength": 200}}, ["reason"]),
     tool("phone_screen",
          "Read what the phone shows: one line per element with ref, role, text, position [left,top,right,bottom] and what it can do. "
-         "Refs work only until the screen changes; read again after every action. Password fields are named but never shown. "
-         "Payment, banking, password, settings and system screens are blocked.", readOnlyHint=True),
+         "Refs work only until the screen changes; read again after every action. Screens that ask for a password, PIN or code "
+         "are blocked, and so are payment, banking, settings and system screens.", readOnlyHint=True),
     tool("phone_tap",
          "Press an element. Anything that may send, post, call, delete, buy, share or confirm is first shown to the user on the phone, "
          "who has 30 seconds to allow it. If they don't, stop and tell the user; don't look for another way.",
@@ -85,6 +85,17 @@ class Bridge:
             raise PhoneError("PhoneCast isn't running on this Mac, or it is too old for this.") from None
         self.sock, self.buf = s, b""
 
+    def _gone(self):
+        self.sock.setblocking(False)
+        try:
+            return self.sock.recv(1, socket.MSG_PEEK) == b""
+        except BlockingIOError:
+            return False
+        except OSError:
+            return True
+        finally:
+            self.sock.settimeout(TIMEOUT)
+
     def hang_up(self):
         """From another thread: wakes the call that is waiting, which then closes. (Closing here would leave it asleep.)"""
         s = self.sock
@@ -100,6 +111,8 @@ class Bridge:
             s.close()
 
     def call(self, op, params):
+        if op == "start" and self.sock and self._gone():
+            self.close()  # PhoneCast hangs up on clients that are silent for long
         if self.sock is None:
             if op == "stop":
                 return {"stopped": False}

@@ -20,7 +20,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
-import android.view.accessibility.AccessibilityWindowInfo
+import android.view.inputmethod.EditorInfo
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -40,7 +40,8 @@ object PhoneAgent {
     private const val TAG_ASK = "phoneagent-ask"
     private const val TAG_LIVE = "phoneagent-live"
 
-    private const val MAX_VISIT = 2500
+    private const val MAX_VISIT = 4000
+    private const val MAX_DEPTH = 150
     private const val MAX_LISTED = 250
     private const val MAX_LABEL = 160
     private const val MAX_CHARS = 20_000
@@ -50,8 +51,10 @@ object PhoneAgent {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var snap: UiSnapshot? = null
     private var nextSnap = 1
-    /** Shows the open question again with a note (a press through the mirror doesn't count). */
-    @Volatile private var repost: ((String?) -> Unit)? = null
+    /** One question's notification at a time: the last one is gone before the next one comes. */
+    private val questions = Any()
+    /** A question is open: InputService drops everything a computer sends, so that only a finger on the phone can answer. */
+    val asking: Boolean get() = gate.asking
 
     private fun refuse(code: String, msg: String): Nothing = throw AgentRefused(code, msg)
 
@@ -62,12 +65,12 @@ object PhoneAgent {
             when (m) {
                 "agent.start" -> start(hub, p, who)
                 "agent.stop" -> JSONObject().put("stopped", gate.end(who).also { teardown(hub) })
-                "agent.screen" -> gate.exclusive { screen(hub, who) }
-                "agent.tap" -> gate.exclusive { tap(hub, p, who) }
-                "agent.type" -> gate.exclusive { type(hub, p, who) }
-                "agent.scroll" -> gate.exclusive { scroll(hub, p, who) }
-                "agent.key" -> gate.exclusive { key(hub, p, who) }
-                "agent.open" -> gate.exclusive { open(hub, p, who) }
+                "agent.screen" -> gate.exclusive { screen(op(hub, who)) }
+                "agent.tap" -> gate.exclusive { tap(hub, p, who, op(hub, who)) }
+                "agent.type" -> gate.exclusive { type(hub, p, who, op(hub, who)) }
+                "agent.scroll" -> gate.exclusive { scroll(hub, p, who, op(hub, who)) }
+                "agent.key" -> gate.exclusive { key(p, op(hub, who)) }
+                "agent.open" -> gate.exclusive { open(hub, p, op(hub, who)) }
                 else -> refuse("failed", "Unknown phone action.")
             }
         } catch (e: AgentRefused) { throw e
@@ -85,12 +88,7 @@ object PhoneAgent {
 
     private fun usable(ctx: Context) = ctx.getSystemService(PowerManager::class.java).isInteractive && !ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
-    /** Session still there, phone unlocked. Asked before every action and again right before the press. */
-    private fun ready(hub: HubService, who: Any): Long {
-        val t = gate.need(who)
-        if (!usable(hub)) { stop(hub); refuse("session", "The phone is locked, so the session ended.") }
-        return t
-    }
+    private fun op(hub: HubService, who: Any) = AgentOp(gate, who, { usable(hub) }, { hub.linkedName(who) != null }).also { it.check() }
 
     private fun start(hub: HubService, p: JSONObject, who: Any): JSONObject {
         service()
@@ -118,15 +116,17 @@ object PhoneAgent {
     }
 
     /** Posts a question and waits for its answer. No answer, a swipe and the end of the session are all a no. */
-    private fun question(hub: HubService, ask: AgentGate.Ask, title: String, text: String): Boolean {
+    private fun question(hub: HubService, ask: AgentGate.Ask, title: String, text: String): Boolean = synchronized(questions) {
         val nm = hub.getSystemService(NotificationManager::class.java)
         fun answer(yes: Boolean): PendingIntent = PendingIntent.getService(hub, if (yes) 1 else 0,
             Intent(hub, HubService::class.java).setAction(ACTION_ANSWER).setData(Uri.parse("phonecast://phoneagent/${ask.nonce}/${if (yes) "yes" else "no"}")),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         fun button(label: String, yes: Boolean) = Notification.Action.Builder(null, tr(label), answer(yes))
             .apply { if (yes && Build.VERSION.SDK_INT >= 31) setAuthenticationRequired(true) }.build()
-        val post = { note: String? ->
-            val body = if (note == null) text else tr(note) + "\n" + text
+        val body = text + "\n" + tr("Answer on the phone itself. Mouse and keyboard from the computer are off until then.")
+        try {
+            // from askStart/askAction on nothing new gets in; what a computer began before is over before the question shows
+            if (!service().drainRemote()) refuse("busy", "The phone is being touched from a computer. Try again in a moment.")
             nm.notify(TAG_ASK, 1, Notification.Builder(hub, CHANNEL_ASK)
                 .setSmallIcon(R.drawable.ic_tab_agents)
                 .setContentTitle(title).setContentText(body)
@@ -138,14 +138,10 @@ object PhoneAgent {
                 .setTimeoutAfter(AgentGate.ANSWER_MS)
                 .addAction(button("Allow", true)).addAction(button("Deny", false))
                 .build())
-        }
-        repost = post
-        try {
-            post(null)
-            return gate.await(ask)
+            gate.await(ask)
         } finally {
-            repost = null
             nm.cancel(TAG_ASK, 1)
+            gate.drop(ask)
         }
     }
 
@@ -153,11 +149,7 @@ object PhoneAgent {
     fun onAction(hub: HubService, i: Intent) {
         if (i.action == ACTION_STOP) { stop(hub); return }
         val path = i.data?.pathSegments ?: return
-        val yes = path.getOrNull(1) == "yes"
-        // the yes must come from a finger on the phone, not from the mirror: an agent that controls the computer's
-        // mouse could press Allow there
-        if (yes && InputService.instance?.touchedRemotely(2000) != false) { repost?.invoke("Tap Allow on the phone itself, not on the computer."); return }
-        gate.answer(path.getOrNull(0) ?: return, yes)
+        gate.answer(path.getOrNull(0) ?: return, path.getOrNull(1) == "yes")
         if (!gate.running()) teardown(hub)
     }
 
@@ -183,7 +175,7 @@ object PhoneAgent {
             hub.registerReceiver(r, IntentFilter(Intent.ACTION_SCREEN_OFF))
             screenOff = r
         }
-        windowsFlag(true)
+        imeFlag(true)
     }
 
     /** Ends the session and any open question, whoever it belongs to. */
@@ -196,17 +188,29 @@ object PhoneAgent {
         snap = null
         main.removeCallbacks(timeUp)
         hub.getSystemService(NotificationManager::class.java).cancel(TAG_LIVE, 1)
-        screenOff?.let { try { hub.unregisterReceiver(it) } catch (_: Exception) {}; windowsFlag(false) }
+        screenOff?.let { try { hub.unregisterReceiver(it) } catch (_: Exception) {}; imeFlag(false) }
         screenOff = null
     }
 
-    /** Seeing what lies over the app (needed before a press at a place) is only switched on during a session. */
-    private fun windowsFlag(on: Boolean) {
+    /** Reading which action the keyboard's Enter key has (Android 13+) is only switched on during a session. Without it Enter always asks. */
+    private fun imeFlag(on: Boolean) {
         val svc = InputService.instance ?: return
-        try {
-            val f = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
-            svc.serviceInfo = svc.serviceInfo.apply { flags = if (on) flags or f else flags and f.inv() }
-        } catch (_: Exception) {}
+        if (Build.VERSION.SDK_INT < 33) return
+        main.post {
+            try {
+                val f = AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR
+                svc.serviceInfo = svc.serviceInfo.apply { flags = if (on) flags or f else flags and f.inv() }
+            } catch (_: Exception) {}
+        }
+    }
+
+    /** The keyboard shows "Search" for the field that has the cursor, and that is [field]. */
+    private fun searchKey(svc: InputService, field: AccessibilityNodeInfo): Boolean {
+        if (Build.VERSION.SDK_INT < 33 || !field.isFocused) return false
+        val im = svc.inputMethod ?: return false
+        val e = im.currentInputEditorInfo ?: return false
+        return im.currentInputStarted && e.packageName == field.packageName?.toString() && e.actionLabel == null &&
+            e.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0 && e.imeOptions and EditorInfo.IME_MASK_ACTION == EditorInfo.IME_ACTION_SEARCH
     }
 
     // ---------------- reading the screen ----------------
@@ -215,8 +219,15 @@ object PhoneAgent {
         ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
     } catch (_: Exception) { pkg }
 
-    /** Copies the active window's tree. Text of password and code fields is never even read. */
+    /** The active window, in full if at all possible: a part that is just changing gets two more chances. */
     private fun capture(svc: InputService): UiScreen {
+        var s = captureOnce(svc)
+        repeat(2) { if (s.cut) { Thread.sleep(150); s = captureOnce(svc) } }
+        return s
+    }
+
+    /** Copies the active window's tree. Text of password and code fields is never even read. */
+    private fun captureOnce(svc: InputService): UiScreen {
         if (Build.VERSION.SDK_INT >= 33) svc.clearCache()
         val root = svc.rootInActiveWindow ?: refuse("failed", "The phone shows nothing readable right now. Try again in a moment.")
         val pkg = root.packageName?.toString() ?: ""
@@ -230,8 +241,8 @@ object PhoneAgent {
             if (bar == null && n.viewId.substringAfterLast('/') in URL_BARS) bar = n.text.takeIf { it.isNotBlank() }
             if (n.secret) return n
             for (k in 0 until i.childCount) {
-                if (seen >= MAX_VISIT || depth > 80) { cut = true; break }
-                val c = i.getChild(k) ?: continue
+                if (seen >= MAX_VISIT || depth > MAX_DEPTH) { cut = true; break }
+                val c = i.getChild(k) ?: run { cut = true; null } ?: continue
                 val from = c.packageName?.toString() ?: pkg
                 if (from != pkg && PhoneAgentPolicy.appBlock(from) != null) { n.gap = true; continue }   // a blocked app's widget
                 if (c.isVisibleToUser) n.add(walk(c, depth + 1))
@@ -260,8 +271,13 @@ object PhoneAgent {
         return UiNode(i, i.windowId, i.packageName?.toString() ?: pkg, i.className?.toString() ?: "", id,
             text = if (hide || i.isShowingHintText) "" else i.text?.toString() ?: "", desc = if (hide) "" else desc, hint = if (hide) "" else hint, extra = extra,
             l = r.left, t = r.top, r = r.right, b = r.bottom,
-            clickable = i.isClickable, editable = i.isEditable, scrollable = i.isScrollable, enabled = i.isEnabled, checked = i.isChecked, secret = secret)
+            clickable = i.isClickable, editable = i.isEditable, scrollable = i.isScrollable, enabled = i.isEnabled, checked = i.isChecked, secret = secret,
+            pos = i.collectionItemInfo?.let { "${it.rowIndex},${it.columnIndex}" }.orEmpty() + (if (Build.VERSION.SDK_INT >= 33) i.uniqueId?.let { "#$it" }.orEmpty() else ""),
+            collection = i.collectionInfo != null || LISTS.any { i.className?.endsWith(it) == true },
+            numeric = i.inputType and 0xf == 2 || i.inputType and 0xf == 3, maxLen = i.maxTextLength)
     }
+
+    private val LISTS = listOf("RecyclerView", "ListView", "GridView")
 
     private fun role(n: UiNode): String {
         val c = n.cls.substringAfterLast('.')
@@ -279,18 +295,17 @@ object PhoneAgent {
         }
     }
 
-    private fun screen(hub: HubService, who: Any): JSONObject {
-        ready(hub, who)
+    private fun screen(op: AgentOp): JSONObject {
         val s = capture(service())
         val o = JSONObject().put("package", s.pkg).put("app", PhoneAgentPolicy.clean(s.app, 60))
         PhoneAgentPolicy.screenBlock(s)?.let { snap = null; return o.put("blocked", it).put("nodes", JSONArray()) }
         val listed = ArrayList<UiNode>()
         val id = nextSnap++
         val a = JSONArray()
-        var chars = 0; var cut = s.cut
+        // the rules have seen all of it (screenBlock); only the answer is shortened
+        var chars = 0; var cut = false
         for (n in s.nodes) {
             if (n.r <= n.l || n.b <= n.t) continue
-            if (n.secret) { a.put(JSONObject().put("role", "password field").put("b", bounds(n))); continue }
             if (n.own.isEmpty() && !n.clickable && !n.editable && !n.scrollable) continue
             if (listed.size >= MAX_LISTED || chars > MAX_CHARS) { cut = true; break }
             val e = JSONObject().put("ref", "s$id-${listed.size}").put("role", role(n)).put("b", bounds(n))
@@ -304,7 +319,7 @@ object PhoneAgent {
             listed += n
             a.put(e)
         }
-        gate.need(who)
+        op.check()
         snap = UiSnapshot(id, s, listed)
         if (cut) o.put("cut", true)
         return o.put("nodes", a).put("seconds", gate.left() / 1000)
@@ -318,10 +333,11 @@ object PhoneAgent {
     private fun check(v: Verdict) { if (v is Verdict.Block) refuse("blocked", v.why) }
 
     /** What the user sees before a yes: the button's whole label, the app, the chat or page, and the text waiting in the field. */
-    private fun confirm(hub: HubService, who: Any, s: UiScreen, title: String, what: String, field: String) {
+    private fun confirm(hub: HubService, who: Any, s: UiScreen, title: String, what: String, item: String, field: String) {
         val app = PhoneAgentPolicy.clean(s.app, 40)                // also in the title: a folded notification shows little else
         val lines = ArrayList<String>()
         lines += what + "\n" + tr("App: {0} ({1})", app, s.pkg)
+        if (item.isNotBlank()) lines += tr("Belongs to: {0}", "“$item”")
         if (s.title.isNotBlank()) lines += tr("Screen: {0}", PhoneAgentPolicy.clean(s.title, 60))
         if (field.isNotBlank()) lines += tr("Text in the field: {0}", "“" + PhoneAgentPolicy.clean(field, 240) + "”")
         val ask = gate.askAction(who)
@@ -339,8 +355,8 @@ object PhoneAgent {
      * After a yes the notification shade may still cover the app: close it and wait until the app is in front again and
      * [find] recognises the screen (the keyboard may still be coming back). It has to match exactly; only the time to get there is given.
      */
-    private fun <T> backTo(svc: InputService, pkg: String, find: (UiScreen) -> T): Pair<UiScreen, T> {
-        if (Build.VERSION.SDK_INT >= 31) svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+    private fun <T> backTo(op: AgentOp, svc: InputService, pkg: String, find: (UiScreen) -> T): Pair<UiScreen, T> {
+        if (Build.VERSION.SDK_INT >= 31) op.act { svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) }
         val end = SystemClock.uptimeMillis() + 3000
         while (true) {
             Thread.sleep(300)
@@ -348,6 +364,7 @@ object PhoneAgent {
             val late = SystemClock.uptimeMillis() > end
             if (front == pkg) {
                 val s = capture(svc)
+                if (s.cut && !late) continue
                 try { return s to find(s) } catch (e: AgentRefused) { if (e.code != "stale" || late) throw e }
             } else if (late) refuse("stale", "The app isn't in front any more, so nothing was pressed. Read the screen again.")
         }
@@ -359,23 +376,27 @@ object PhoneAgent {
      * Looks the ref up on the screen as it is now, applies the rules, asks if they say so, and then does all of that
      * once more: the seconds a question is open are enough for another chat or button to slide in.
      */
-    private fun approved(hub: HubService, who: Any, ref: String, title: String, what: (UiNode) -> String, verdict: (UiScreen, UiNode) -> Verdict): Triple<UiScreen, UiNode, Boolean> {
-        val t = ready(hub, who)
+    private fun approved(hub: HubService, who: Any, op: AgentOp, ref: String, title: String, what: (UiNode) -> String, verdict: (UiScreen, UiNode) -> Verdict): Triple<UiScreen, UiNode, Boolean> {
         val svc = service()
         val old = snap
         var s = capture(svc)
         PhoneAgentPolicy.screenBlock(s)?.let { refuse("blocked", it) }
         var n = PhoneAgentPolicy.resolve(old, ref, s)
         val v = verdict(s, n); check(v)
-        if (v !is Verdict.Confirm) { ready(hub, who); return Triple(s, n, false) }
+        if (v !is Verdict.Confirm) return Triple(s, n, false)
         val field = fieldText(s)
-        confirm(hub, who, s, title, what(n), field)
-        val again = backTo(service(), s.pkg) { PhoneAgentPolicy.resolve(old, ref, it) }
+        val target = PhoneAgentPolicy.target(s, n)
+        confirm(hub, who, s, title, what(n), target.text, field)
+        val again = backTo(op, service(), s.pkg) { x -> PhoneAgentPolicy.resolve(old, ref, x).also { same(target, x, it) } }
         s = again.first; n = again.second
         check(verdict(s, n))
         if (fieldText(s) != field) refuse("stale", "The text changed while the question was open, so nothing was pressed. Read the screen again.")
-        ready(hub, who); gate.same(who, t)
         return Triple(s, n, true)
+    }
+
+    /** The list around it hasn't moved or changed since the question: the yes was for exactly this item. */
+    private fun same(target: PhoneAgentPolicy.Target, s: UiScreen, n: UiNode) {
+        if (PhoneAgentPolicy.target(s, n).state != target.state) refuse("stale", "The screen changed while the question was open, so nothing was pressed. Read the screen again.")
     }
 
     private fun name(n: UiNode): String {
@@ -386,54 +407,36 @@ object PhoneAgent {
         return if (id.isEmpty()) tr("A button without a label") else tr("A button without a label ({0})", id)
     }
 
-    private fun tap(hub: HubService, p: JSONObject, who: Any): JSONObject {
-        val (_, n, asked) = approved(hub, who, ref(p), "Let the agent press this in {0}?", ::name, PhoneAgentPolicy::tap)
-        val box = PhoneAgentPolicy.receiver(n)
-        if (box != null) {
-            if (!live(box).performAction(AccessibilityNodeInfo.ACTION_CLICK)) refuse("failed", "The app didn't take the press. Read the screen again.")
-        } else gesture(hub, who, n)
+    private fun tap(hub: HubService, p: JSONObject, who: Any, op: AgentOp): JSONObject {
+        val (_, n, asked) = approved(hub, who, op, ref(p), "Let the agent press this in {0}?", ::name, PhoneAgentPolicy::tap)
+        val box = PhoneAgentPolicy.receiver(n) ?: refuse("blocked", "That element can't be pressed. Use one marked tap.")
+        // a text field without a yes only gets the cursor; its click could do anything
+        val a = if (box.editable && !asked) AccessibilityNodeInfo.ACTION_FOCUS else AccessibilityNodeInfo.ACTION_CLICK
+        // a field that has the cursor already doesn't take the focus again
+        if (!op.act { (a == AccessibilityNodeInfo.ACTION_FOCUS && live(box).isFocused) || live(box).performAction(a) }) refuse("failed", "The app didn't take the press. Read the screen again.")
         return JSONObject().put("done", true).put("asked", asked)
     }
 
-    /** Last resort, always after a yes: a real touch in the middle of the node. */
-    private fun gesture(hub: HubService, who: Any, n: UiNode) {
-        val svc = service()
-        val x = (n.l + n.r) / 2; val y = (n.t + n.b) / 2
-        if (CaptureService.instance?.watched == true) refuse("busy", "That spot needs a real touch, and those are off while the phone is mirrored to a computer.")
-        // something lying over the app would get the touch instead (a heads-up, a bubble, the keyboard)
-        val wins = svc.windows
-        val own = wins.firstOrNull { it.id == n.win } ?: refuse("failed", "The phone can't tell what is at that spot, so nothing was pressed.")
-        val r = Rect()
-        if (wins.any { w -> w.layer > own.layer && w.type != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY && run { w.getBoundsInScreen(r); r.contains(x, y) } })
-            refuse("failed", "Something covers that spot, so nothing was pressed. Read the screen again.")
-        ready(hub, who)
-        val done = java.util.concurrent.FutureTask { svc.agentTap(x.toFloat(), y.toFloat()) }
-        main.post(done)
-        val ok = try { done.get(2, java.util.concurrent.TimeUnit.SECONDS) } catch (e: java.util.concurrent.TimeoutException) { done.cancel(false); throw e }   // never late
-        if (!ok) refuse("busy", "Another finger is on the screen, so nothing was pressed. Try again.")
-    }
-
-    private fun type(hub: HubService, p: JSONObject, who: Any): JSONObject {
+    private fun type(hub: HubService, p: JSONObject, who: Any, op: AgentOp): JSONObject {
         val text = p.optString("text")
         val enter = p.optBoolean("enter")
         if (text.length > MAX_TYPE) refuse("failed", "That's too long to type at once (4000 characters at most).")
         if (text.any { Character.isISOControl(it) && it != '\n' }) refuse("failed", "Only plain text can be typed.")
         val r = ref(p)
-        val (s, n, _) = approved(hub, who, r, "", ::name, PhoneAgentPolicy::type)
+        val (s, n, _) = approved(hub, who, op, r, "", ::name, PhoneAgentPolicy::type)
         val i = live(n)
         if ('\n' in text && !i.isMultiLine) refuse("failed", "That field takes one line. Leave out the line breaks.")
         val full = if (p.optBoolean("append")) n.text + text else text
-        i.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-        val ok = i.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, full) })
+        op.act { i.performAction(AccessibilityNodeInfo.ACTION_FOCUS) }
+        val ok = op.act { i.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, full) }) }
         if (!ok) refuse("failed", "The app didn't take the text.")
         val o = JSONObject().put("typed", true)
         if (!enter) return o
-        return try { enter(hub, who, s, i); o.put("enter", true) }
+        return try { enter(hub, who, op, s, i); o.put("enter", true) }
         catch (e: AgentRefused) { o.put("enter", false).put("why", e.message) }
     }
 
-    private fun enter(hub: HubService, who: Any, before: UiScreen, field: AccessibilityNodeInfo) {
-        val t = ready(hub, who)
+    private fun enter(hub: HubService, who: Any, op: AgentOp, before: UiScreen, field: AccessibilityNodeInfo) {
         Thread.sleep(300)                                        // the app takes the text over
         fun now(s: UiScreen): UiNode {
             if (s.pkg != before.pkg || s.root.win != before.root.win) refuse("stale", "The screen changed after typing, so Enter wasn't pressed.")
@@ -441,21 +444,24 @@ object PhoneAgent {
         }
         var s = capture(service())
         var n = now(s)
-        val v = PhoneAgentPolicy.enter(s, n, n.text); check(v)
+        val v = PhoneAgentPolicy.enter(s, n, n.text, searchKey(service(), live(n))); check(v)
         if (v is Verdict.Confirm) {
-            val text = n.text; val title = s.title
-            confirm(hub, who, s, "Let the agent press Enter in {0}?", tr("Enter sends or opens what is in the field."), text)
-            val again = backTo(service(), before.pkg) { x ->
-                now(x).also { if (it.text != text || x.title != title) refuse("stale", "The screen changed while the question was open, so Enter wasn't pressed.") }
+            val text = n.text; val title = s.title; val site = s.site
+            val target = PhoneAgentPolicy.target(s, n)
+            confirm(hub, who, s, "Let the agent press Enter in {0}?", tr("Enter sends or opens what is in the field."), target.text, text)
+            val again = backTo(op, service(), before.pkg) { x ->
+                now(x).also {
+                    if (it.text != text || x.title != title || x.site != site) refuse("stale", "The screen changed while the question was open, so Enter wasn't pressed.")
+                    same(target, x, it)
+                }
             }
             s = again.first; n = again.second
-            check(PhoneAgentPolicy.enter(s, n, n.text))
+            check(PhoneAgentPolicy.enter(s, n, n.text, false))
         }
-        ready(hub, who); gate.same(who, t)
-        if (!live(n).performAction(AccessibilityAction.ACTION_IME_ENTER.id)) refuse("failed", "The field has no Enter key.")
+        if (!op.act { live(n).performAction(AccessibilityAction.ACTION_IME_ENTER.id) }) refuse("failed", "The field has no Enter key.")
     }
 
-    private fun scroll(hub: HubService, p: JSONObject, who: Any): JSONObject {
+    private fun scroll(hub: HubService, p: JSONObject, who: Any, op: AgentOp): JSONObject {
         val dir = p.optString("dir", "down")
         val (one, other) = when (dir) {
             "down" -> AccessibilityAction.ACTION_SCROLL_DOWN to AccessibilityAction.ACTION_SCROLL_FORWARD
@@ -464,14 +470,13 @@ object PhoneAgent {
             "left" -> AccessibilityAction.ACTION_SCROLL_LEFT to AccessibilityAction.ACTION_SCROLL_BACKWARD
             else -> refuse("failed", "Direction: up, down, left or right.")
         }
-        val (_, n, _) = approved(hub, who, ref(p), "", ::name, PhoneAgentPolicy::scroll)
+        val (_, n, _) = approved(hub, who, op, ref(p), "", ::name, PhoneAgentPolicy::scroll)
         val i = live(n)
         val a = listOf(one, other).firstOrNull { it in i.actionList }
-        return JSONObject().put("moved", a != null && i.performAction(a.id))   // false: already at the end
+        return JSONObject().put("moved", a != null && op.act { i.performAction(a.id) })   // false: already at the end
     }
 
-    private fun key(hub: HubService, p: JSONObject, who: Any): JSONObject {
-        ready(hub, who)
+    private fun key(p: JSONObject, op: AgentOp): JSONObject {
         val svc = service()
         val a = when (p.optString("key")) {
             "home" -> android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME
@@ -481,17 +486,16 @@ object PhoneAgent {
         }
         // on a blocked screen only the way out works (Back can also answer a dialog)
         if (a != android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME) PhoneAgentPolicy.screenBlock(capture(svc))?.let { refuse("blocked", it) }
-        ready(hub, who)
-        return JSONObject().put("done", svc.performGlobalAction(a))
+        return JSONObject().put("done", op.act { svc.performGlobalAction(a) })
     }
 
-    private fun open(hub: HubService, p: JSONObject, who: Any): JSONObject {
-        ready(hub, who)
+    private fun open(hub: HubService, p: JSONObject, op: AgentOp): JSONObject {
         val pkg = p.optString("pkg")
         if (!Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$").matches(pkg) || pkg.length > 200) refuse("failed", "That isn't an app's package name.")
         PhoneAgentPolicy.appBlock(pkg, appName(hub, pkg))?.let { refuse("blocked", it) }
         val i = hub.packageManager.getLaunchIntentForPackage(pkg) ?: refuse("failed", "That app isn't installed.")
-        service().startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val svc = service()
+        op.act { svc.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         return JSONObject().put("done", true)
     }
 }

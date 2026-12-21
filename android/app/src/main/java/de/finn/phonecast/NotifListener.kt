@@ -125,7 +125,7 @@ class NotifListener : NotificationListenerService() {
                     RemoteInput.addResultsToIntent(a.remoteInputs, intent, results)
                     a.actionIntent.send(this, 0, intent)
                 }
-                "open" -> sbn.notification.contentIntent?.let { send(it) }
+                "open" -> if (!PhoneAgent.asking) sbn.notification.contentIntent?.let { send(it) }
             }
         } catch (e: Exception) {
             Log.w(TAG, "action failed", e)

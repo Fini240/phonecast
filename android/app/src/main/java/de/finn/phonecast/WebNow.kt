@@ -220,7 +220,7 @@ object WebNow {
         var clicked = bar
         var ok = false
         repeat(3) {                       // the text view itself, or the clickable box around it
-            if (!ok) ok = clicked.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            if (!ok && !PhoneAgent.asking) ok = clicked.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             if (!ok) clicked = clicked.parent ?: return@repeat
         }
         android.util.Log.i("PhoneCastWeb", "reveal: tapped=$ok ${clicked.viewIdResourceName ?: clicked.className}")
@@ -246,6 +246,7 @@ object WebNow {
             val r = try { svc.rootInActiveWindow } catch (_: Exception) { null } ?: break
             val f = r.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             if (f == null || f.packageName?.toString() != pkg || !f.isEditable) break
+            if (PhoneAgent.asking) break   // an agent's question is open: no key presses now
             svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         }
         android.util.Log.i("PhoneCastWeb", "reveal: ${if (full != null) "got the full address" else "nothing found"}")
