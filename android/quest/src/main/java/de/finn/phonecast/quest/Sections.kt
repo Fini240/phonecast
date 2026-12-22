@@ -473,7 +473,7 @@ class Sections(private val a: Activity, private val u: Ui, private val pick: ((L
             list.removeAllViews(); list.addView(u.hint("Loading…"))
             Phone.req("files", JSONObject().put("path", p)) { ok, d, m ->
                 list.removeAllViews()
-                if (!ok || d !is JSONObject) { err(list, m.ifEmpty { "Allow “All files access” for PhoneCast on the phone." }); return@req }
+                if (!ok || d !is JSONObject) { err(list, m.ifEmpty { "Allow “All files access” for Pockdoor on the phone." }); return@req }
                 path = d.optString("path")
                 crumbs.text = "Phone storage" + if (path.isNotEmpty()) " / " + path.replace("/", " / ") else ""
                 if (path.isNotEmpty()) list.addView(u.row("..", "Up one folder", glyph = "↰") { load(path.substringBeforeLast('/', "")) }, lp(6))
@@ -576,7 +576,7 @@ class Sections(private val a: Activity, private val u: Ui, private val pick: ((L
         val pin = u.field("PIN from the phone app", Store.str(a, "pin") ?: "", number = true)
         val host = u.field("Phone's address (optional: found on the Wi-Fi by itself)", Store.str(a, "host") ?: "")
         val pairCard = u.card(u.title("Pair with your phone"),
-            u.hint("On the phone: open PhoneCast → Settings and read the 6-digit PIN. Both need to be on the same Wi-Fi the first time (or type the phone's Tailscale address)."),
+            u.hint("On the phone: open Pockdoor → Settings and read the 6-digit PIN. Both need to be on the same Wi-Fi the first time (or type the phone's Tailscale address)."),
             pin, host,
             u.hbox(u.button("Connect", filled = true) {
                 val p = pin.text.toString().trim()
@@ -596,9 +596,9 @@ class Sections(private val a: Activity, private val u: Ui, private val pick: ((L
         val vr = u.card(u.title("In the headset"),
             u.switch("Phone notifications as headset notifications", Store.bool(a, "banners", true), "With Reply, Open on phone and Clear") { Store.setBool(a, "banners", it) },
             u.switch("Read new notifications aloud", Store.bool(a, "speak", false), "Handy in a game or a film: you hear who wrote without looking") { Store.setBool(a, "speak", it) },
-            u.switch("Send copied text to the phone", Store.bool(a, "autoClip", true), "When you copy something in the headset and come back to PhoneCast") { Store.setBool(a, "autoClip", it) })
-        val about = u.card(u.title("PhoneCast for Quest " + try { a.packageManager.getPackageInfo(a.packageName, 0).versionName } catch (_: Exception) { "" }),
-            u.hint("The phone needs PhoneCast 0.13 or newer to show the Mac and PC screens here."),
+            u.switch("Send copied text to the phone", Store.bool(a, "autoClip", true), "When you copy something in the headset and come back to Pockdoor") { Store.setBool(a, "autoClip", it) })
+        val about = u.card(u.title("Pockdoor for Quest " + try { a.packageManager.getPackageInfo(a.packageName, 0).versionName } catch (_: Exception) { "" }),
+            u.hint("The phone needs Pockdoor 0.13 or newer to show the Mac and PC screens here."),
             u.button("Check for updates") { Updates.check(a, manual = true) })
         val box = u.vbox(pairCard, quality, vr, about, gap = 14)
         return live(page(box)) {

@@ -312,7 +312,7 @@ object Agents {
             JSONObject().put("id", id).put("agent", agent).put("title", title).put("status", status).put("updatedAt", now - ago * 1000)
                 .put("cwd", cwd).put("managed", status != "offline").put("live", status != "offline").put("canResume", status == "offline").apply(extra)
         sessions = listOf(
-            s("t:a1", "claude", "Release v0.4 of PhoneCast", "needs_input", 40, "/Users/me/code/phonecast") {
+            s("t:a1", "claude", "Release v0.4 of Pockdoor", "needs_input", 40, "/Users/me/code/phonecast") {
                 put("model", "claude-opus-5-5"); put("stage", "Do you want to run this command?"); put("mode", "accept edits")
                 put("usage", JSONObject("{\"ctxPct\":38,\"ctxSize\":1000000,\"in\":412000,\"cached\":8200000,\"out\":96000,\"cost\":4.87,\"limits\":[{\"label\":\"5 h\",\"pct\":43},{\"label\":\"7 days\",\"pct\":54}]}"))
                 put("ask", JSONObject().put("id", "ap_1").put("title", "Do you want to proceed?")
@@ -364,7 +364,7 @@ object Agents {
             "diff" -> cb(JSONObject().put("v", "diff --git a/android/app/build.gradle.kts b/android/app/build.gradle.kts\nindex 1a2b3c4..5d6e7f8 100644\n--- a/android/app/build.gradle.kts\n+++ b/android/app/build.gradle.kts\n@@ -10,8 +10,8 @@ android {\n     defaultConfig {\n         applicationId = \"de.finn.phonecast\"\n         minSdk = 30\n-        versionCode = 12\n-        versionName = \"0.3.2\"\n+        versionCode = 13\n+        versionName = \"0.4.0\"\n     }"), null)
             "live" -> cb(JSONObject().put("ansi", "\u001b[38;5;174m ▐▛███▜▌\u001b[39m   \u001b[1mClaude Code\u001b[22m v2.1.322\n\u001b[38;5;174m▝▜█████▛▘\u001b[39m  Opus 5.5 · Claude Max\n\n\u001b[2m> Bump the version to 0.4.0\u001b[22m\n\n\u001b[32m⏺\u001b[39m Update(\u001b[1mandroid/app/build.gradle.kts\u001b[22m)\n  ⎿  \u001b[48;5;52m-        versionCode = 12\u001b[49m\n     \u001b[48;5;22m+        versionCode = 13\u001b[49m\n\n\u001b[38;5;174m✻\u001b[39m Publishing… \u001b[2m(12s · esc to interrupt)\u001b[22m\n\u001b[2m────────────────────────────────────────\u001b[22m\n❯ \n\u001b[2m────────────────────────────────────────\u001b[22m"), null)
             "files" -> cb(JSONObject("{\"items\":[{\"name\":\"android\",\"dir\":true},{\"name\":\"mac\",\"dir\":true},{\"name\":\"node_modules\",\"dir\":true,\"dim\":true},{\"name\":\"README.md\",\"dir\":false,\"size\":24310},{\"name\":\"LICENSE\",\"dir\":false,\"size\":1071}]}"), null)
-            "file" -> cb(JSONObject().put("text", "# PhoneCast\n\nConnects an Android phone and a Mac.\n"), null)
+            "file" -> cb(JSONObject().put("text", "# Pockdoor\n\nConnects an Android phone and a Mac.\n"), null)
             "find" -> cb(JSONObject().put("files", JSONArray(listOf("README.md", "mac/Sources/AgentHub.swift", "android/app/src/main/java/de/finn/phonecast/AgentsPage.kt"))), null)
             "agents" -> cb(JSONObject().put("agents", JSONArray(listOf("claude", "codex", "gemini", "opencode"))), null)
             "terminal" -> cb(JSONObject().put("v", "╭───────────────────────────╮\n│ ✻ Welcome to Claude Code! │\n╰───────────────────────────╯\n\n❯ Bump the version…\n\n● All three builds are done."), null)

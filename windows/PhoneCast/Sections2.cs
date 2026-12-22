@@ -230,7 +230,7 @@ sealed class FilesSection : Section
     void Delete(JsonObject f)
     {
         var name = (string)f["name"];
-        if (MessageBox.Show(FindForm(), tr("Delete “{0}” on the phone? This can't be undone.", name), "PhoneCast", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
+        if (MessageBox.Show(FindForm(), tr("Delete “{0}” on the phone? This can't be undone.", name), "Pockdoor", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
         S.Link.Request("file.delete", new JsonObject { ["path"] = Join(name) }, r =>
         {
             if (!r.Ok) Banners.Info(tr("Couldn't delete {0}", name), r.Error);
@@ -427,13 +427,13 @@ sealed class SettingsSection : Section
             Ui.Button(tr("PIN or address…"), () => S.Link.ShowConnect()),
             Ui.Button(tr("New QR code"), () =>
             {
-                if (MessageBox.Show(FindForm(), tr("Phones paired by QR code have to scan the new code again. Continue?"), "PhoneCast", MessageBoxButtons.OKCancel) == DialogResult.OK) S.Link.NewPairCode();
+                if (MessageBox.Show(FindForm(), tr("Phones paired by QR code have to scan the new code again. Continue?"), "Pockdoor", MessageBoxButtons.OKCancel) == DialogResult.OK) S.Link.NewPairCode();
             })));
 
         var sec = new CardPanel(tr("Security"), Glyph.Lock);
         sec.Controls.Add(keyLabel);
         sec.Controls.Add(Note(tr("The link (notifications, messages, files, clipboard) is encrypted with TLS 1.3 and only accepts this phone's key. The mirror's video isn't encrypted to keep it fast; away from home, Tailscale encrypts it.")));
-        sec.Controls.Add(Ui.Button(tr("Forget phone key (after reinstalling PhoneCast on the phone)"), () => { S.Link.ForgetPhoneKey(); Fill(); }));
+        sec.Controls.Add(Ui.Button(tr("Forget phone key (after reinstalling Pockdoor on the phone)"), () => { S.Link.ForgetPhoneKey(); Fill(); }));
 
         var notif = new CardPanel(tr("Notifications"), Glyph.Bell);
         notif.Controls.Add(Ui.Check(tr("Show them as Windows notifications (Action Center, Focus assist)"), Toasts.Wanted, on => Toasts.Wanted = on));
@@ -459,7 +459,7 @@ sealed class SettingsSection : Section
 
         var clip = new CardPanel(tr("Clipboard"), Glyph.Doc);
         clip.Controls.Add(Ui.Check(tr("Copy to the phone automatically when I copy on this PC"), S.AutoClipboard, on => S.AutoClipboard = on));
-        clip.Controls.Add(Note(tr("Text and pictures. From the phone: copying lands here by itself, or Share → “PhoneCast to Mac”. Ctrl+Shift+C in the mirror sends the clipboard by hand.")));
+        clip.Controls.Add(Note(tr("Text and pictures. From the phone: copying lands here by itself, or Share → “Pockdoor to Mac”. Ctrl+Shift+C in the mirror sends the clipboard by hand.")));
 
         var control = new CardPanel(tr("Control this PC from the phone"), Glyph.Keyboard);
         control.Controls.Add(Ui.Check(tr("Let the phone see and control this PC"), S.AllowControl, on => S.AllowControl = on));
@@ -479,13 +479,13 @@ sealed class SettingsSection : Section
             Ui.Button(tr("1 hour"), () => KeepAwake.Shared.Enable(60)), Ui.Button(tr("2 hours"), () => KeepAwake.Shared.Enable(120)),
             Ui.Button(tr("8 hours"), () => KeepAwake.Shared.Enable(480)), Ui.Button(tr("Until I turn it off"), () => KeepAwake.Shared.Enable(0)),
             Ui.Button(tr("Off"), () => KeepAwake.Shared.Disable(null))));
-        awake.Controls.Add(Note(tr("While on, this PC doesn't go to sleep, and closing a laptop's lid does nothing, so the phone can still reach it. Turns itself off on battery at {0} % and when PhoneCast quits. Also in the tray and on the phone's PC tab.", KeepAwake.Shared.MinBattery)));
+        awake.Controls.Add(Note(tr("While on, this PC doesn't go to sleep, and closing a laptop's lid does nothing, so the phone can still reach it. Turns itself off on battery at {0} % and when Pockdoor quits. Also in the tray and on the phone's PC tab.", KeepAwake.Shared.MinBattery)));
 
         var web = new CardPanel(tr("Phone in a browser"), Glyph.Globe);
         web.Controls.Add(Ui.Check(tr("Show the phone's notifications and messages on other devices in my network"), Settings.Bool("phoneWeb"), on => { Settings.Set("phoneWeb", on); PhoneWeb.Apply(); Fill(); }));
         web.Controls.Add(webState);
         web.Controls.Add(Ui.Row(Ui.Button(tr("New code"), () => { PhoneWeb.NewCode(); Fill(); }), Ui.Button(tr("Open it here"), () => Ui.Shell($"http://localhost:{PhoneWeb.Port}/phone"))));
-        web.Controls.Add(Note(tr("For an iPad or a school laptop: open the address there and enter the code. It goes through this PC's link, so nothing leaves your network. Windows asks once whether to allow PhoneCast through the firewall: allow it for private networks.")));
+        web.Controls.Add(Note(tr("For an iPad or a school laptop: open the address there and enter the code. It goes through this PC's link, so nothing leaves your network. Windows asks once whether to allow Pockdoor through the firewall: allow it for private networks.")));
 
         var adv = new CardPanel(tr("Advanced (USB debugging)"), Glyph.Gamepad);
         adv.Controls.Add(advState);
@@ -501,10 +501,10 @@ sealed class SettingsSection : Section
         adv.Controls.Add(Ui.Row(Ui.Label(tr("Wireless debugging:")), pairAddr, pairCode, Ui.Button(tr("Pair"), () => Task.Run(() => { var r = Advanced.Pair(pairAddr.Text, pairCode.Text); Ui.Post(() => { advResult.Text = r; RefreshAdvanced(); }); }))));
         adv.Controls.Add(Ui.Row(Ui.Label(tr("then connect to:")), connAddr, Ui.Button(tr("Connect"), () => Task.Run(() => { var r = Advanced.Connect(connAddr.Text); Ui.Post(() => { advResult.Text = r; RefreshAdvanced(); }); }))));
         adv.Controls.Add(advResult);
-        adv.Controls.Add(Note(tr("Phone apps in their own windows (right-click an app in Apps), the phone's camera as a window for calls or OBS, its microphone, and a really dark phone screen while mirroring. Needs USB debugging on the phone and scrcpy on this PC (winget install Genymobile.scrcpy). Nothing else in PhoneCast needs it.")));
+        adv.Controls.Add(Note(tr("Phone apps in their own windows (right-click an app in Apps), the phone's camera as a window for calls or OBS, its microphone, and a really dark phone screen while mirroring. Needs USB debugging on the phone and scrcpy on this PC (winget install Genymobile.scrcpy). Nothing else in Pockdoor needs it.")));
 
         var files = new CardPanel(tr("Files"), Glyph.Folder);
-        files.Controls.Add(Note(tr("Explorer: right-click files → Send to → PhoneCast (phone). They land in the phone's Downloads. The phone's storage opens as a drive with Files → Open in File Explorer (or the tray).")));
+        files.Controls.Add(Note(tr("Explorer: right-click files → Send to → Pockdoor (phone). They land in the phone's Downloads. The phone's storage opens as a drive with Files → Open in File Explorer (or the tray).")));
         files.Controls.Add(Ui.Button(tr("Open the phone in File Explorer"), PhoneDrive.Open));
 
         var lockCard = new CardPanel(tr("Lock this PC when the phone leaves"), Glyph.Lock);
@@ -523,17 +523,17 @@ sealed class SettingsSection : Section
         dev.Controls.Add(Ui.Row(Ui.Button(tr("Save"), () => S.DevicesConfig = devBox.Text.Replace("\r\n", "\n").Trim()), Note(tr("One per line: name, then host:port (for example “NAS 192.168.1.10:445”)."))));
 
         var pc = new CardPanel(tr("This PC"), Glyph.Pc);
-        pc.Controls.Add(Ui.Check(tr("Start PhoneCast when I sign in to Windows"), Autostart.Enabled, on => Autostart.Enabled = on));
+        pc.Controls.Add(Ui.Check(tr("Start Pockdoor when I sign in to Windows"), Autostart.Enabled, on => Autostart.Enabled = on));
         pc.Controls.Add(Ui.Row(
             Ui.Button(tr("Check for updates"), () => Updater.Check(FindForm(), quiet: false)),
             Ui.Button(tr("Open log folder"), () => Ui.Shell(Settings.LogDir)),
             Ui.Button(tr("Show the tour"), () => Tour.Start()),
             Ui.Button(tr("Set up a phone…"), () => SetupForm.ShowIt())));
-        pc.Controls.Add(Note(tr("PhoneCast {0} · language follows Windows (English or German).", Application.ProductVersion.Split('+')[0])));
+        pc.Controls.Add(Note(tr("Pockdoor {0} · language follows Windows (English or German).", Application.ProductVersion.Split('+')[0])));
 
         var phone = new CardPanel(tr("Phone"), Glyph.Phone);
         phone.Controls.Add(perms);
-        phone.Controls.Add(Note(tr("Missing ones are allowed in the PhoneCast app on the phone (Phone features on the computer).")));
+        phone.Controls.Add(Note(tr("Missing ones are allowed in the Pockdoor app on the phone (Phone features on the computer).")));
 
         foreach (var c in new Control[] { pair, sec, notif, clip, control, desk, awake, files, web, lockCard, dev, adv, pc, phone })
         {

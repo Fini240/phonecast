@@ -272,7 +272,7 @@ class CaptureService : Service(), StreamServer.Listener {
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_phonecast)
-            .setContentTitle("PhoneCast is sharing your screen")
+            .setContentTitle("Pockdoor is sharing your screen")
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)

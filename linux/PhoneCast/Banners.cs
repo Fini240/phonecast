@@ -47,7 +47,7 @@ static class Banners
     {
         if (!have) { App.Log($"banner (no notify-send): {title} · {body}"); return; }
         if (key != null) Remove(key, keepPhone: true);
-        var args = new List<string> { "-a", app ?? "PhoneCast", "-i", icon ?? AppIcon, "-p" };
+        var args = new List<string> { "-a", app ?? "Pockdoor", "-i", icon ?? AppIcon, "-p" };
         if (actions.Length > 0) args.Add("-w");
         foreach (var (k, l) in actions) args.Add($"--action={k}={l}");
         if (critical) args.AddRange(new[] { "-u", "critical" });
@@ -124,7 +124,7 @@ static class Banners
             a => { if (a == "reveal") Ui.Reveal(path); else Ui.Shell(path); });
 
     public static void Info(string title, string text, Action click = null) =>
-        Notify(null, "PhoneCast", title, text ?? "", AppIcon, click == null ? Array.Empty<(string, string)>() : new[] { ("default", tr("Open")) },
+        Notify(null, "Pockdoor", title, text ?? "", AppIcon, click == null ? Array.Empty<(string, string)>() : new[] { ("default", tr("Open")) },
             _ => click?.Invoke(), seconds: 5);
 
     public static void Remove(string key) => Remove(key, keepPhone: false);

@@ -81,7 +81,7 @@ class PhonePointer(private val svc: InputService) {
                 gravity = Gravity.TOP or Gravity.START
                 x = tx; y = ty
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                title = "PhoneCast pointer"
+                title = "Pockdoor pointer"
             }
             try { wm.addView(v, lp); view = v } catch (e: Exception) { android.util.Log.w("PhoneCastPointer", "overlay", e) }
             return

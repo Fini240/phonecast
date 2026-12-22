@@ -1,4 +1,7 @@
-# PhoneCast
+# Pockdoor
+
+**[pockdoor.github.io](https://pockdoor.github.io/)** · Pockdoor was called PhoneCast until version 0.23. The repository, the app files
+(`PhoneCast.app`, `PhoneCast.exe`, `PhoneCast.apk`) and the `Downloads/PhoneCast` folder keep the old name, so updates and pairings carry on.
 
 Connects an Android phone and a Mac, similar to LinkMyDroid or Phone Link:
 
@@ -14,12 +17,12 @@ Connects an Android phone and a Mac, similar to LinkMyDroid or Phone Link:
 - **Browser tab to the phone**: the page open in Safari, Chrome, Arc, Brave or Edge opens on the phone (menu bar,
   Overview, or from the phone's Mac tab).
 - **Mac Shortcuts on the phone**: your Shortcuts from the Mac's Shortcuts app as buttons on the phone's Mac tab.
-- **Stay awake with lid closed**: keeps a MacBook reachable from the phone with the lid shut (`pmset disablesleep`, one password prompt to allow just that command). Turns itself off on low battery, after the chosen time, when the Mac gets too hot, and if PhoneCast quits or crashes. Switch it from the menu bar, Settings or the phone's Mac tab; ☕︎ in the menu bar while it's on.
-- **Continue the phone's website on the Mac**: the Overview shows which website the phone's browser has open (Chrome, Samsung Internet, Firefox, Edge, Brave…), with **Open on Mac** (⇧⌘O) and a menu bar item. Read from the address bar by the Mouse & keyboard Accessibility service; only the address, only to the paired Mac. When the address bar shows only the domain (Samsung Internet), PhoneCast takes the full address from the link you tapped to get there, or from a link on the previous page whose text matches the new page title. Pages opened from another app (no tap in the browser) fall back to the domain.
+- **Stay awake with lid closed**: keeps a MacBook reachable from the phone with the lid shut (`pmset disablesleep`, one password prompt to allow just that command). Turns itself off on low battery, after the chosen time, when the Mac gets too hot, and if Pockdoor quits or crashes. Switch it from the menu bar, Settings or the phone's Mac tab; ☕︎ in the menu bar while it's on.
+- **Continue the phone's website on the Mac**: the Overview shows which website the phone's browser has open (Chrome, Samsung Internet, Firefox, Edge, Brave…), with **Open on Mac** (⇧⌘O) and a menu bar item. Read from the address bar by the Mouse & keyboard Accessibility service; only the address, only to the paired Mac. When the address bar shows only the domain (Samsung Internet), Pockdoor takes the full address from the link you tapped to get there, or from a link on the previous page whose text matches the new page title. Pages opened from another app (no tap in the browser) fall back to the domain.
 - **Drop an app on the mirror**: an `.apk` dropped on the phone's picture opens Android's installer.
 - **Dim while shown**: the phone goes dark while the Mac shows it (battery, heat, privacy); the Mac's picture stays bright.
 - **Phone in Finder**: the phone's storage as a drive in Finder (Files → Open in Finder, or the menu bar).
-- **Share menu**: Share → **PhoneCast** in Finder (or any app's Share menu) sends files to the phone's Downloads; a shared web link opens on the phone. Turn it on under System Settings → General → Login Items & Extensions → Sharing if it doesn't show.
+- **Share menu**: Share → **Pockdoor** in Finder (or any app's Share menu) sends files to the phone's Downloads; a shared web link opens on the phone. Turn it on under System Settings → General → Login Items & Extensions → Sharing if it doesn't show.
 - **Phone in a browser**: notifications and text messages at `http://<Mac>:27190/phone` (iPad, school laptop).
 - **Advanced (USB debugging)**: phone apps in their own Mac windows, the phone's camera in a window, the phone's
   microphone on the Mac, and the phone's screen really off while mirrored (uses scrcpy, see below).
@@ -37,13 +40,13 @@ Connects an Android phone and a Mac, similar to LinkMyDroid or Phone Link:
 - **Linux too** (0.15, x86-64; built and tested on CachyOS with Hyprland, should run on other Wayland/X11 desktops): everything the Windows app
   does, plus the **Agents** page (Claude Code and Codex, like on the Mac) and **Shortcuts** (scripts on the
   phone's PC tab). See [Linux](#linux).
-- **Windows too**: since 0.10 the Windows app does what the Mac app does: the full PhoneCast window (messages,
+- **Windows too**: since 0.10 the Windows app does what the Mac app does: the full Pockdoor window (messages,
   calls, contacts, photos, files, apps), the mirror with recording and game controllers, the phone controlling the
   PC, stay awake, continue the phone's website, browser tab to the phone, the phone as a drive in File Explorer,
-  Send to → PhoneCast, phone in a browser and Advanced (scrcpy). Not on Windows: the AI agents page and Mac
+  Send to → Pockdoor, phone in a browser and Advanced (scrcpy). Not on Windows: the AI agents page and Mac
   Shortcuts. See [windows/README.md](windows/README.md). The phone can be linked to a Mac and a PC at the same
   time: Home shows a card for each, the Mac tab controls the Mac and the PC tab the Windows PC. With both linked the clipboard is shared: copy on the Mac, paste on the PC (and the other way round), text and pictures, passed along by the phone. **Shared keyboard & mouse**: push the pointer over the screen edge that faces the other computer and the keyboard and mouse work that one (Mac → PC and PC → Mac), like Tether built in. The Mac and the PC talk directly on your network (TCP 27196, encrypted with a key only the phone hands out); ⌘ and Ctrl swap places. Arrange it like macOS's Displays settings, on the Mac or the PC (Settings → Shared keyboard & mouse): the PC's real monitors and the Mac on one canvas, drag the Mac against any monitor edge (left, right, above, below) and the pointer crosses exactly there, both ways. Switching rules like Synergy/ShareMouse/Mouse Without Borders (Settings → Switching and speed, on the Mac): switch delay, double-tap the edge, dead corners, only while holding Ctrl, dim the unused computer, mouse and scroll speed both ways, scroll direction turned round per side (the PC wheel on the Mac is by default); Ctrl+Alt+J / ⌃⌥J jumps to the other computer, Ctrl+Alt+L / ⌃⌥L locks the pointer to its screen. Moves are bundled to 250 a second, a ping shows the latency, and a link that stays silent for 5 s lets go of every key. Optional on the Mac: switch off AWDL (AirDrop's radio) while the PC is connected, which stops the Mac's periodic Wi-Fi lag spikes.
-- **Meta Quest 3 too** (since 0.13): a headset app (`PhoneCast-Quest.apk`) puts the phone's screen, the Mac's and the PC's screens and the PhoneCast sections in panels around you. See [Meta Quest](#meta-quest).
+- **Meta Quest 3 too** (since 0.13): a headset app (`PhoneCast-Quest.apk`) puts the phone's screen, the Mac's and the PC's screens and the Pockdoor sections in panels around you. See [Meta Quest](#meta-quest).
 - **English and German**: the apps follow the device's language.
 - **The app icon shows the link**: the little phone's screen is lit while the phone and the computer are
   connected, dark when not (Mac Dock and menu bar, Android home screen, Windows taskbar).
@@ -101,16 +104,16 @@ The one-line installer also adds the udev rule for the USB cable. See [Linux](#l
 1. Scan the QR code in the computer's setup assistant, or open
    `https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast.apk` on the phone, and open the download. Android will ask you to allow installing from that app.
    If **Google Play Protect** says "App blocked to protect your device" (with only a "Got it" button):
-   Android blocks apps from outside the Play Store that ask for Accessibility access, which PhoneCast
+   Android blocks apps from outside the Play Store that ask for Accessibility access, which Pockdoor
    needs for mouse and keyboard. To install anyway, open the **Play Store** → your profile picture →
    **Play Protect** → ⚙️ → turn off **Scan apps with Play Protect**, install the APK, then turn scanning
    back on. Or install from a computer with USB debugging: `adb install PhoneCast.apk`.
-2. Open PhoneCast and tap **Start sharing**. If the dialog offers it, choose **Share entire screen**.
+2. Open Pockdoor and tap **Start sharing**. If the dialog offers it, choose **Share entire screen**.
 
 ## Phones and accounts
 
-PhoneCast works without an account. Google sign-in is optional and currently in testing.
-On Android open **Settings → PhoneCast account**. On Mac open **Settings → Account**.
+Pockdoor works without an account. Google sign-in is optional and currently in testing.
+On Android open **Settings → Pockdoor account**. On Mac open **Settings → Account**.
 On Windows or Linux use **Account** next to the phone picker.
 
 1. Choose **Sign in with Google** on both devices. Compare each browser code with the app that opened it. Only approve a login you started.
@@ -119,7 +122,7 @@ On Windows or Linux use **Account** next to the phone picker.
 
 You can also add another phone with QR pairing. The desktop remembers several phones and connects to one at a time. Switching restarts the desktop app. Finish transfers first. Use **Forget** to remove a local phone profile and remove the computer under **Paired computers** on Android. Signing out of Google leaves existing pairings intact. Account discovery works separately from the internet relay allowlist described below.
 
-**Send later.** When disconnected, use **Send files later** on Android or share a file to PhoneCast and choose a QR-paired computer. Android keeps a private copy for up to 24 hours of delivery attempts (8 files, 100 MB each, 200 MB total). Review or cancel under **Settings → Computers → Queued files**. Expired copies are removed on the next queue check. On desktop, confirm the prompt when sending regular files offline. Keep the app open and the files unchanged until that same phone reconnects. Desktop queues are in memory and disappear on quit or switching phones.
+**Send later.** When disconnected, use **Send files later** on Android or share a file to Pockdoor and choose a QR-paired computer. Android keeps a private copy for up to 24 hours of delivery attempts (8 files, 100 MB each, 200 MB total). Review or cancel under **Settings → Computers → Queued files**. Expired copies are removed on the next queue check. On desktop, confirm the prompt when sending regular files offline. Keep the app open and the files unchanged until that same phone reconnects. Desktop queues are in memory and disappear on quit or switching phones.
 
 **Account data.** The sign-in service checks Google identity and uses a hash of the account identifier to group device names, public keys, platform, last activity and hashed sessions. The browser requests no Drive, Contacts, Calendar or Photos permission. Pairing messages are encrypted between devices and expire after ten minutes. Up to 16 registrations are kept per account, with inactive devices removed after 90 days. You can rename devices, set a group and review the last 20 account events (sign-ins, sign-outs and revocations since the upgrade). Signing out another session removes account access. Remove its local pairing separately to stop phone access. Android can share battery level, charging state and network type while viewing account settings. This is off by default. Other devices see samples for up to a minute and switching it off clears the last sample once the server receives the update. Android can back up video resolution, bitrate and selected agent preferences with a restore preview. The backup is removed when the last account registration is removed. Keep QR and pairing codes private.
 
@@ -133,14 +136,14 @@ See [future features and test priorities](ROADMAP.md).
 
 ## Connect
 
-- **USB cable:** plug the phone into the Mac with a data cable and open PhoneCast on the Mac. Allow
-  PhoneCast on the phone when it asks about the USB accessory.
-- **Pair once with a QR code (recommended):** the Mac (PhoneCast → Settings) or Windows PC (Device →
-  Pair with QR code, Ctrl+P) shows a QR code; on the phone open PhoneCast → Settings → **Scan computer's
+- **USB cable:** plug the phone into the Mac with a data cable and open Pockdoor on the Mac. Allow
+  Pockdoor on the phone when it asks about the USB accessory.
+- **Pair once with a QR code (recommended):** the Mac (Pockdoor → Settings) or Windows PC (Device →
+  Pair with QR code, Ctrl+P) shows a QR code; on the phone open Pockdoor → Settings → **Scan computer's
   QR code**. No PIN afterwards: on every connection the computer and the phone prove to each other that
   they know the code's secret, so nobody can pretend to be either of them. Remove computers in the
   phone's Settings.
-- **Wi-Fi:** put both on the same trusted network, open PhoneCast on the Mac, pick the phone, and (if
+- **Wi-Fi:** put both on the same trusted network, open Pockdoor on the Mac, pick the phone, and (if
   you didn't pair with the QR code) enter the PIN shown in the phone app.
 - **Other networks:** the phone gets a new IP on every Wi-Fi, so the Mac doesn't rely on the saved one: it
   tries the phone it finds on the current network first, then the saved IP, then the optional Tailscale
@@ -148,7 +151,7 @@ See [future features and test priorities](ROADMAP.md).
 - **Away from home (no Tailscale needed):** when the phone isn't on the computer's network (school Wi-Fi
   that keeps devices apart, mobile data, two different places), the Mac or PC first tries the phone's public
   IPv6 addresses directly (it tests them in the background, so a blocked one costs nothing; most mobile
-  networks block them), then the **PhoneCast relay**: a small Cloudflare Worker in [`relay/`](relay/) that both
+  networks block them), then the **Pockdoor relay**: a small Cloudflare Worker in [`relay/`](relay/) that both
   apps dial out to and that only passes bytes along. Pair once at home first: the relay room and the tunnel
   keys come from the key the phone hands over when linking. Every tunnel is encrypted end to end
   (AES-256-GCM, a fresh key per connection), on top of the link's TLS, so the relay sees neither the picture
@@ -164,16 +167,16 @@ See [future features and test priorities](ROADMAP.md).
   then `defaults write de.finn.phonecast.mac relayURL wss://…` (or `relayURL` in the PC's settings.json); the
   phone learns the address from the computer the next time they link.
 
-## The PhoneCast window
+## The Pockdoor window
 
 The Mac app opens a window with a sidebar and keeps running in the menu bar (phone battery next to the
-icon) after you close it. Turn on **Open PhoneCast at login** in Settings so it's always connected.
+icon) after you close it. Turn on **Open Pockdoor at login** in Settings so it's always connected.
 
 | Section | What it does |
 |---|---|
 | Overview | Phone and Mac battery, heat, CPU, memory, link latency; now playing; **Find phone**; other machines (edit the list in Settings) |
 | Mirror | Asks the phone to share its screen and opens the mirror window |
-| Notifications | History of phone notifications; reply, clear, open on phone; right-click to silence an app. New ones arrive as real macOS / Windows notifications (Notification Centre, Action Center, Focus) with Reply, Open on phone and Clear; PhoneCast's own banners stay as the fallback |
+| Notifications | History of phone notifications; reply, clear, open on phone; right-click to silence an app. New ones arrive as real macOS / Windows notifications (Notification Centre, Action Center, Focus) with Reply, Open on phone and Clear; Pockdoor's own banners stay as the fallback |
 | Messages | SMS conversations: read, reply, start new ones. WhatsApp/Signal/RCS chats are answered from Notifications |
 | Calls | Call log, dial a number, answer/decline incoming calls (the call itself stays on the phone) |
 | Contacts | Search, call, text |
@@ -183,7 +186,7 @@ icon) after you close it. Turn on **Open PhoneCast at login** in Settings so it'
 | Transfers | Drop files to send; list of everything sent and received |
 | Settings | Pairing, banners, sound, quiet hours, per-app banners, clipboard, devices, Mac permissions |
 
-**On the phone** (PhoneCast app → *Phone features on the Mac*): allow messages, calls, contacts and photos,
+**On the phone** (Pockdoor app → *Phone features on the Mac*): allow messages, calls, contacts and photos,
 "All files access" for the file browser, and notification access. Sideloaded apps may first need
 App info → ⋮ → **Allow restricted settings**.
 
@@ -191,9 +194,9 @@ App info → ⋮ → **Allow restricted settings**.
   *Clipboard to Mac*.
 - **Copy on the phone → Mac clipboard automatically** (like LinkMyDroid): Android only lets the app in
   front read the clipboard, so when the Accessibility service sees a copy ("Copy" button, "Copied" toast,
-  the clipboard preview), an invisible PhoneCast screen comes to the front for a moment, reads it and closes.
+  the clipboard preview), an invisible Pockdoor screen comes to the front for a moment, reads it and closes.
   Passwords marked sensitive are skipped. Turn it off in the phone app.
-- **Share → "PhoneCast to Mac"** from any app: files go to `~/Downloads/PhoneCast`, web links open in the
+- **Share → "Pockdoor to Mac"** from any app: files go to `~/Downloads/PhoneCast`, web links open in the
   Mac's browser, other text goes to the Mac's clipboard.
 - **New screenshots** go to the Mac by themselves (`~/Downloads/PhoneCast` and the clipboard, ready to paste).
   Turn it off in the phone app → Settings.
@@ -201,9 +204,9 @@ App info → ⋮ → **Allow restricted settings**.
   stop it from the Mac or the phone's notification; it stops by itself after a minute).
 - **Control the Mac from this phone:** tap = click, drag = drag, long press or two-finger tap = right click,
   two fingers = scroll; the top bar has a keyboard, Esc, Tab, arrows and ⌘ ⌥ ⌃ ⇧. The Mac needs
-  **Screen Recording** and **Accessibility** for PhoneCast (Settings shows both).
+  **Screen Recording** and **Accessibility** for Pockdoor (Settings shows both).
 
-Banners are PhoneCast's own (top right), so reply and Answer/Decline work without macOS notification
+Banners are Pockdoor's own (top right), so reply and Answer/Decline work without macOS notification
 permission. Mute them all, per app, or during quiet hours.
 
 ### The bar under the mirror
@@ -215,7 +218,7 @@ split screen, phone screenshot, screen shape and quality). Full screen hides the
 
 ## Mouse and keyboard
 
-1. In the phone app, tap **Turn on mouse & keyboard** and enable PhoneCast in Accessibility settings.
+1. In the phone app, tap **Turn on mouse & keyboard** and enable Pockdoor in Accessibility settings.
 2. If Android says "Restricted setting": App info → ⋮ → **Allow restricted settings**, then try again.
 
 Normal controls: click or drag to touch, two-finger scroll to swipe, pinch on the trackpad to zoom,
@@ -234,14 +237,14 @@ right-click or Esc for Back, middle-click for Home. Typing goes into the focused
      imported map keeps your own mouse speed. Positions are fractions of the screen, so check them with ⌘E.
    - **Game → MOBA mode**: holding the right mouse button walks toward the cursor (needs a movement joystick).
 2. **⌘G** starts mouse aiming, which captures the mouse. Esc leaves it. **⌘+ / ⌘−** change the speed.
-3. For aiming without mouse acceleration, allow PhoneCast under System Settings → Privacy & Security →
-   **Input Monitoring**, then reopen the app. Without it, PhoneCast falls back to accelerated mouse movement.
+3. For aiming without mouse acceleration, allow Pockdoor under System Settings → Privacy & Security →
+   **Input Monitoring**, then reopen the app. Without it, Pockdoor falls back to accelerated mouse movement.
 
 **Game controller** (Xbox, PlayStation, Switch Pro, any MFi controller connected to the Mac): the left stick
 is the movement joystick (half a push = walk), the right stick looks around (needs the look area), and
 buttons, triggers and the d-pad are bound like keys: in the key map (⌘E) click a spot, then press the
 controller button (purple markers). With a spot picked, pushing a stick sets the joystick or the look area
-there. The controller works while PhoneCast is the front app.
+there. The controller works while Pockdoor is the front app.
 
 ## Fitting your screen
 
@@ -277,7 +280,7 @@ code as the Agents page.
 
 ## Advanced (USB debugging)
 
-Some things Android only allows a computer's debugger: PhoneCast does them with
+Some things Android only allows a computer's debugger: Pockdoor does them with
 [scrcpy](https://github.com/Genymobile/scrcpy) (`brew install scrcpy`) when USB debugging or Wireless debugging is on.
 Settings → **Advanced** shows whether it's ready and pairs Wireless debugging without a cable.
 
@@ -285,7 +288,7 @@ Settings → **Advanced** shows whether it's ready and pairs Wireless debugging 
   (tall, wide or the phone's own shape, in Settings); closing the window puts the app back on the phone.
 - **Phone camera** (back or front) in a window: share that window in a call or capture it in OBS.
 - **Phone microphone on the Mac**: played on the Mac's speakers (route it through BlackHole to record it).
-- **Screen off while mirrored**: the phone's panel goes dark while PhoneCast keeps showing it.
+- **Screen off while mirrored**: the phone's panel goes dark while Pockdoor keeps showing it.
 
 The normal features never need USB debugging.
 
@@ -314,10 +317,10 @@ When `homeNetworkPrefix` is set and the Mac isn't on that network, the menu stre
 
 The Mac app watches the Claude Code and Codex chats on the Mac (read-only: their transcripts in
 `~/.claude` and `~/.codex`, and Codex's local status socket) and shows them on the phone's **Agents** tab,
-with subagents grouped under their chat. Everything goes over the PhoneCast link, so it works wherever the
+with subagents grouped under their chat. Everything goes over the Pockdoor link, so it works wherever the
 link works (Wi-Fi, the internet relay, Tailscale); there is no push service.
 
-To answer a chat from the phone, it has to run in a terminal PhoneCast can type into. Turn on
+To answer a chat from the phone, it has to run in a terminal Pockdoor can type into. Turn on
 **Agents → Terminal integration** on the Mac: it adds a small block to `~/.zshrc`, and from then on
 `claude` and `codex` in a new terminal open inside a private tmux session
 (`~/.phonecast/agents/tmux.sock`, needs `brew install tmux`). The terminal looks and works as before;
@@ -335,7 +338,7 @@ Bypass once with `PHONECAST_AGENTS_OFF=1 claude` or `command claude`.
 - **Commands** (the / button): switch model and effort, cycle Claude's permission mode (the chip under the title:
   ask before edits → auto-accept edits → plan mode), compact, clear, `/usage`, `/context`, or any other command.
 - **Usage**: context used, tokens in and out, and, after turning on **Cost & plan limits** (⋯ in the Agents list),
-  the chat's cost and your 5-hour / 7-day plan limits. PhoneCast wraps your Claude statusline for this; it keeps
+  the chat's cost and your 5-hour / 7-day plan limits. Pockdoor wraps your Claude statusline for this; it keeps
   showing the same thing, and `~/.claude/settings.json` is backed up first. Codex reports its limits by itself.
   Tap the line for details and a **budget** per chat (dollars or tokens), with a notification or an automatic stop.
 - **Usage left**: the top of the Agents tab shows how much of each plan window is left (Claude's 5 hours and
@@ -349,17 +352,17 @@ Bypass once with `PHONECAST_AGENTS_OFF=1 claude` or `command claude`.
 - **Own worktree**: a new chat can start in its own git worktree (a new `agent/…` branch in
   `<repo>-worktrees/`), so several agents can work on one project without touching the same files.
 - **Fork** a chat (a copy that continues on its own), **rename** a Claude chat, **share** a chat as Markdown.
-- **Recovery**: when a chat stops at a usage limit, PhoneCast can send "continue" a minute after the limit resets
+- **Recovery**: when a chat stops at a usage limit, Pockdoor can send "continue" a minute after the limit resets
   (all chats or per chat), and it tells you when an agent seems stuck (no progress for 10 minutes, adjustable).
 - **Offline**: messages written while the Mac is away wait on the phone and go out when it's back.
 - **More agents**: Gemini CLI, OpenCode and Kimi run the same way (started from the phone or a terminal: `gemini`,
   `opencode`); their chat is the live terminal.
 - **Dev servers**: ⋯ → Open dev server opens a server the agent started on the Mac (localhost) in the phone's browser.
-  PhoneCast forwards just that port, only to your phone, for an hour.
+  Pockdoor forwards just that port, only to your phone, for an hour.
 - **Other machines**: add SSH targets (`user@host`, key login from the Mac, tmux and the agent installed there) in
   ⋯ → Other machines on the phone or the server button on the Mac. New chats can then start there; they show in
   the same list and open in the live terminal.
-  While an agent there works, PhoneCast keeps that machine from going to sleep (Linux: `systemd-inhibit`; your
+  While an agent there works, Pockdoor keeps that machine from going to sleep (Linux: `systemd-inhibit`; your
   user may need a polkit rule allowing `org.freedesktop.login1.inhibit-block-sleep` over SSH).
 - **Live status**: an ongoing notification while agents work (Android 16 shows it as a live update), an **Agents**
   Quick Settings tile and a home-screen **widget**.
@@ -371,16 +374,16 @@ Chats started outside the integration (another terminal, an IDE) are shown read-
 
 ### Agents on Linux
 
-Turn it on in PhoneCast → Settings → Agents (**Show this PC's agents on the phone**; off by default, because the
+Turn it on in Pockdoor → Settings → Agents (**Show this PC's agents on the phone**; off by default, because the
 phone's Agents tab shows one computer at a time: with it on, the PC's chats replace the Mac's until you turn it off
 and reconnect the Mac). The Linux app then hosts the phone's Agents tab the same way: Claude Code and Codex chats on the PC (from
 `~/.claude` and `~/.codex`), questions as buttons, reply, stop, start new chats (optionally in their own git
 worktree), resume finished ones, the live terminal, files, changes with commit/push/pull request, previews of
 dev servers, and alerts when a chat finishes, fails, hits the usage limit or needs you. It also has its own
-**Agents** page in the PhoneCast window. The terminal integration (PhoneCast → Settings → Agents) adds
+**Agents** page in the Pockdoor window. The terminal integration (Pockdoor → Settings → Agents) adds
 `~/.config/fish/conf.d/phonecast-agents.fish` for fish and a block in `~/.bashrc` for bash; it needs `tmux`.
 "Open in terminal" uses `$TERMINAL`, else kitty, foot, alacritty, wezterm, ghostty, konsole or gnome-terminal.
-While an agent works, PhoneCast holds a `systemd-inhibit` sleep lock (the screen can still turn off).
+While an agent works, Pockdoor holds a `systemd-inhibit` sleep lock (the screen can still turn off).
 
 ### Agents in a browser (iPad, school laptop, any computer)
 
@@ -400,14 +403,14 @@ the Mac and the PC do, and every part opens as its own panel, so you can put the
 (it needs a free developer account), connect the headset with a USB cable and run
 `adb install PhoneCast-Quest.apk`, or use SideQuest. It then shows under Apps → Unknown sources.
 
-**Pair:** open PhoneCast → Settings on the headset and type the phone's 6-digit PIN (phone: Settings → PIN).
+**Pair:** open Pockdoor → Settings on the headset and type the phone's 6-digit PIN (phone: Settings → PIN).
 The phone is found by itself on the same Wi-Fi; type its address only if it isn't (a Tailscale address works too).
 The headset remembers the phone's certificate, so only that phone is accepted afterwards. QR pairing isn't offered,
 because the phone can't see a code shown inside the headset.
 
 **What it does:**
 
-| PhoneCast feature | On the Quest |
+| Pockdoor feature | On the Quest |
 |---|---|
 | Mirror with sound, touch, keyboard | ✓ own panel: point and pinch/trigger to touch (every pointer is passed on, so two-hand pinches should work as multi-touch), thumbstick scrolls, any Bluetooth keyboard types, Back/Home/Recents/notifications/quick settings/volume/lock in the bar |
 | Record the mirror, screenshots | ✓ Movies/PhoneCast and Pictures/PhoneCast on the headset |
@@ -415,7 +418,7 @@ because the phone can't see a code shown inside the headset.
 | **Headset view on the Mac** | **0.14:** Overview → "Show my view on the Mac" (or the Mac's menu → Show headset view, then tap the notification in the headset). Horizon asks for consent each time; the view goes through the phone (0.14) into a Mac window, H.264 at 1920×1080. Closing the window stops it. Videos with copy protection may show black |
 | Notifications with reply / clear / open on phone | ✓ as headset notifications and in a list; optionally read aloud |
 | Messages, calls, contacts, photos, files, apps | ✓ each also as a pop-out panel; apps open on the phone and show in the phone panel |
-| Files and clipboard both ways | ✓ files land in the headset's Downloads/PhoneCast; text copied in the headset goes to the phone when you come back to PhoneCast |
+| Files and clipboard both ways | ✓ files land in the headset's Downloads/PhoneCast; text copied in the headset goes to the phone when you come back to Pockdoor |
 | Now playing, find my phone, Do Not Disturb, continue the phone's website | ✓ (the website opens in the headset's browser) |
 | Incoming calls | ✓ answer / decline from a headset notification (the call itself stays on the phone) |
 | Updates in the app | ✓ Settings → Check for updates |
@@ -431,7 +434,7 @@ switches both to the size the last one asked for.
 Tested on a Quest 3 (Horizon OS, Android 14): the Mac's screen in the headset is typically one or two frames
 (16–30 ms) behind the real Mac screen seen through passthrough, with rare spikes to ~100 ms; the phone's screen runs
 at up to 60 fps. Horizon shows a limited number of panels side by side (three here): opening another hides one, and a
-hidden PhoneCast panel pauses its picture until you bring it back. Opening a panel that is already open brings it
+hidden Pockdoor panel pauses its picture until you bring it back. Opening a panel that is already open brings it
 forward instead of making a second one. Untested so far: whether Horizon really hides its own pointer over the
 computer's screen and the drawn pointer end to end, the headset view on the Mac on a real headset (both 0.14; the
 relays were tested with an emulated phone), hand-tracking multi-touch, the in-app update on Horizon OS,
@@ -449,7 +452,7 @@ AppIndicator extension) and, if you leave it on, at login (`~/.config/autostart/
 shows it on its **PC** tab as "Linux PC"; one Mac and one PC (Windows or Linux) can be linked at the same time.
 
 - **Mirror**: SDL2 window with the same bar, menus, key maps and game mode as on Windows. Decoding on the CPU by
-  default; VA-API under Quality → Decoding. On Hyprland, PhoneCast sets its own window rules (floating mirror and
+  default; VA-API under Quality → Decoding. On Hyprland, Pockdoor sets its own window rules (floating mirror and
   dialogs), for both the Lua config (0.57+) and the classic one.
 - **Finding the phone**: mDNS on the local network. A firewall must let the phone's answers in (ufw:
   `sudo ufw allow proto udp from any port 5353`; the installer does this when ufw is on). For the shared keyboard
@@ -461,7 +464,7 @@ shows it on its **PC** tab as "Linux PC"; one Mac and one PC (Windows or Linux) 
 - **Shared keyboard & mouse with the Mac**: reads the keyboard and mouse with evdev (the `input` group again).
   Dimming the computer you're not using doesn't work on Wayland.
 - **Phone in Files**: GVfs/WebDAV in your file manager. Notifications are desktop notifications with actions.
-- **Stay awake**: a `systemd-inhibit` lock (sleep, idle and lid switch) that ends when PhoneCast quits.
+- **Stay awake**: a `systemd-inhibit` lock (sleep, idle and lid switch) that ends when Pockdoor quits.
 - **Shortcuts**: executable files in `~/.config/phonecast/shortcuts` show up as buttons on the phone's PC tab
   (the phone app 0.15 or newer shows them for a PC).
 - **Agents**: see [Agents on Linux](#agents-on-linux).
@@ -495,8 +498,8 @@ agents on other machines, and Codex subagents. Those stay Mac features.
 - **PC page:** only appears once you enter a Hermes dashboard address in
   Settings; it shows that PC's stats and passes on wake / sleep / boot / lights requests to the dashboard.
   Since 0.3.1 it also has the dashboard's own Chat, Builder and Studio pages as tabs (phone and Mac), drawn
-  in PhoneCast's colours. They need a dashboard with the `?embed=` views (hermes-dashboard 5eaabc3 or newer).
-- **Accessibility access:** this permission lets PhoneCast tap and type on your phone, so only install
+  in Pockdoor's colours. They need a dashboard with the `?embed=` views (hermes-dashboard 5eaabc3 or newer).
+- **Accessibility access:** this permission lets Pockdoor tap and type on your phone, so only install
   builds you trust.
 
 ## Troubleshooting

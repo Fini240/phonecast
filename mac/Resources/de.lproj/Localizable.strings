@@ -1,4 +1,4 @@
-/* PhoneCast Mac app, German. Keys are the English texts (see L10n.swift). */
+/* Pockdoor Mac app, German. Keys are the English texts (see L10n.swift). */
 
 /* sidebar */
 "Overview" = "Übersicht"; "Mirror" = "Spiegeln"; "PC" = "PC"; "Notifications" = "Mitteilungen"; "Messages" = "Nachrichten";
@@ -19,7 +19,7 @@
 
 /* link state */
 "Looking for the phone…" = "Suche das Handy…";
-"Not paired yet: scan the QR code in Settings with PhoneCast on the phone" = "Noch nicht gekoppelt: Scanne den QR-Code in den Einstellungen mit PhoneCast auf dem Handy";
+"Not paired yet: scan the QR code in Settings with Pockdoor on the phone" = "Noch nicht gekoppelt: Scanne den QR-Code in den Einstellungen mit Pockdoor auf dem Handy";
 "Not paired" = "Nicht gekoppelt";
 "Pairing cancelled — scan the QR code in Settings" = "Koppeln abgebrochen – scanne den QR-Code in den Einstellungen";
 "Something answered as your phone but couldn't prove the QR pairing — not connected" = "Etwas hat sich als dein Handy gemeldet, konnte die QR-Kopplung aber nicht beweisen – nicht verbunden";
@@ -29,7 +29,7 @@
 
 /* pairing alert */
 "Pair with this phone?" = "Mit diesem Handy koppeln?";
-"Open PhoneCast on the phone → Settings. Its link key must be exactly:\n\n%@\n\nIf it's different, something else on this network is pretending to be your phone: don't pair." = "Öffne PhoneCast auf dem Handy → Einstellungen. Der Verbindungsschlüssel muss genau so lauten:\n\n%@\n\nWenn er anders ist, gibt sich etwas in diesem Netzwerk als dein Handy aus: nicht koppeln.";
+"Open Pockdoor on the phone → Settings. Its link key must be exactly:\n\n%@\n\nIf it's different, something else on this network is pretending to be your phone: don't pair." = "Öffne Pockdoor auf dem Handy → Einstellungen. Der Verbindungsschlüssel muss genau so lauten:\n\n%@\n\nWenn er anders ist, gibt sich etwas in diesem Netzwerk als dein Handy aus: nicht koppeln.";
 "Same key, pair" = "Gleicher Schlüssel, koppeln"; "Different / cancel" = "Anders / abbrechen";
 
 /* hub messages */
@@ -37,20 +37,20 @@
 "Couldn't get it from the phone" = "Konnte es nicht vom Handy holen";
 "Failed" = "Fehlgeschlagen";
 "Phone not connected" = "Handy nicht verbunden";
-"Open PhoneCast on the phone; it connects by itself." = "Öffne PhoneCast auf dem Handy; es verbindet sich von selbst.";
+"Open Pockdoor on the phone; it connects by itself." = "Öffne Pockdoor auf dem Handy; es verbindet sich von selbst.";
 "Couldn't change Do Not Disturb" = "Nicht stören ließ sich nicht ändern";
-"Turn on notification access in the PhoneCast app on the phone." = "Schalte den Mitteilungszugriff in der PhoneCast-App auf dem Handy ein.";
-"It can only ring while PhoneCast is connected." = "Es kann nur klingeln, solange PhoneCast verbunden ist.";
+"Turn on notification access in the Pockdoor app on the phone." = "Schalte den Mitteilungszugriff in der Pockdoor-App auf dem Handy ein.";
+"It can only ring while Pockdoor is connected." = "Es kann nur klingeln, solange Pockdoor verbunden ist.";
 "Couldn't ring the phone" = "Das Handy konnte nicht klingeln";
 "Message not sent" = "Nachricht nicht gesendet"; "Allow Messages in the phone app." = "Erlaube Nachrichten in der Handy-App.";
 
 /* menu bar menu */
-"Open PhoneCast" = "PhoneCast öffnen"; "Previous" = "Zurück"; "Pause" = "Pause"; "Play" = "Abspielen"; "Next" = "Weiter";
+"Open Pockdoor" = "Pockdoor öffnen"; "Previous" = "Zurück"; "Pause" = "Pause"; "Play" = "Abspielen"; "Next" = "Weiter";
 "Show phone screen" = "Handy-Bildschirm zeigen"; "Mirror phone" = "Handy spiegeln";
 "Send files to phone…" = "Dateien ans Handy senden…"; "Send clipboard to phone" = "Zwischenablage ans Handy senden";
 "Mute notifications" = "Mitteilungen stumm"; "Do Not Disturb on phone" = "Nicht stören am Handy";
 "Stop ringing phone" = "Klingeln beenden"; "Ring phone (find it)" = "Handy klingeln lassen (finden)";
-"○ offline" = "○ offline"; "Quit PhoneCast" = "PhoneCast beenden";
+"○ offline" = "○ offline"; "Quit Pockdoor" = "Pockdoor beenden";
 
 /* overview */
 "Connected" = "Verbunden"; "Not connected" = "Nicht verbunden";
@@ -65,7 +65,7 @@
 "Stop ringing" = "Klingeln beenden"; "Find phone" = "Handy finden";
 "Devices" = "Geräte"; "offline" = "offline";
 "Time to open a connection, every 5 s. Edit the list in Settings." = "Zeit für einen Verbindungsaufbau, alle 5 s. Die Liste änderst du in den Einstellungen.";
-"PhoneCast %@ is available" = "PhoneCast %@ ist verfügbar";
+"Pockdoor %@ is available" = "Pockdoor %@ ist verfügbar";
 "You have %@. The phone app shows its own update button." = "Du hast %@. Die Handy-App zeigt einen eigenen Update-Knopf.";
 "What's new" = "Was ist neu"; "Install update" = "Update installieren";
 "Downloading %@…" = "Lade %@…"; "Installing %@…" = "Installiere %@…";
@@ -95,7 +95,7 @@
 "Sent to phone" = "An das Handy gesendet"; "Received" = "Empfangen";
 
 /* settings */
-"Pair a phone" = "Handy koppeln"; "Scan this with PhoneCast on the phone" = "Scanne das mit PhoneCast auf dem Handy";
+"Pair a phone" = "Handy koppeln"; "Scan this with Pockdoor on the phone" = "Scanne das mit Pockdoor auf dem Handy";
 "Phone app → Settings → “Scan computer's QR code”. Both sides then prove a shared key to each other on every connection: no PIN to type, and nothing secret crosses the network." = "Handy-App → Einstellungen → „QR-Code eines Computers scannen“. Danach beweisen sich beide Seiten bei jeder Verbindung einen gemeinsamen Schlüssel: keine PIN tippen, und nichts Geheimes geht übers Netzwerk.";
 "New QR code (phones paired by QR must scan again)" = "Neuer QR-Code (per QR gekoppelte Handys müssen neu scannen)";
 "Or pair with the PIN" = "Oder mit der PIN koppeln"; "PIN (shown in the phone app)" = "PIN (steht in der Handy-App)";
@@ -103,12 +103,12 @@
 "Phone Tailscale address (optional, for other networks)" = "Tailscale-Adresse des Handys (optional, für andere Netzwerke)";
 "Save and connect" = "Speichern und verbinden"; "Security" = "Sicherheit";
 "The link (notifications, messages, files, clipboard) is encrypted with TLS 1.3. Compare this key with the one in the phone app once. The mirror proves itself with a key it got over that link, so the PIN isn't sent in the clear. Mirror video isn't encrypted on the home Wi-Fi to keep it as fast as possible; through the relay or Tailscale, each hop is encrypted." = "Die Verbindung (Mitteilungen, Nachrichten, Dateien, Zwischenablage) ist mit TLS 1.3 verschlüsselt. Vergleiche diesen Schlüssel einmal mit dem in der Handy-App. Das Spiegeln weist sich mit einem Schlüssel aus, der über diese Verbindung kam, daher geht die PIN nie im Klartext übers Netz. Das Spiegel-Video ist im Heim-WLAN für maximale Geschwindigkeit nicht verschlüsselt; über das Relay oder Tailscale ist jede Teilstrecke verschlüsselt.";
-"Forget phone key (after reinstalling PhoneCast on the phone)" = "Handy-Schlüssel vergessen (nach Neuinstallation von PhoneCast auf dem Handy)";
+"Forget phone key (after reinstalling Pockdoor on the phone)" = "Handy-Schlüssel vergessen (nach Neuinstallation von Pockdoor auf dem Handy)";
 "Show banners" = "Banner zeigen"; "Play a sound" = "Ton abspielen";
 "Quiet while the phone is on Do Not Disturb" = "Still, solange das Handy auf „Nicht stören“ steht";
 "From" = "Von"; "to" = "bis"; "Clipboard" = "Zwischenablage";
 "Copy to the phone automatically when I copy on the Mac" = "Automatisch aufs Handy kopieren, wenn ich am Mac kopiere";
-"From the phone: Share → “PhoneCast to Mac”, or the “Clipboard to Mac” Quick Settings tile. Android doesn't let apps read the clipboard in the background." = "Vom Handy: Teilen → „PhoneCast to Mac“ oder die Schnelleinstellung „Clipboard to Mac“. Android lässt Apps die Zwischenablage im Hintergrund nicht lesen.";
+"From the phone: Share → “Pockdoor to Mac”, or the “Clipboard to Mac” Quick Settings tile. Android doesn't let apps read the clipboard in the background." = "Vom Handy: Teilen → „Pockdoor to Mac“ oder die Schnelleinstellung „Clipboard to Mac“. Android lässt Apps die Zwischenablage im Hintergrund nicht lesen.";
 "Lock this Mac when the phone leaves" = "Mac sperren, wenn das Handy weg ist";
 "Lock the Mac when the phone is gone and nobody is using the Mac" = "Mac sperren, wenn das Handy weg ist und niemand den Mac benutzt";
 "After" = "Nach";
@@ -117,8 +117,8 @@
 "Dashboard address, e.g. http://100.x.y.z:8765 (empty = no PC page)" = "Dashboard-Adresse, z. B. http://100.x.y.z:8765 (leer = keine PC-Seite)";
 "Use its Tailscale address: the dashboard only accepts controls from Tailscale devices. The phone gets it too." = "Nimm seine Tailscale-Adresse: Das Dashboard nimmt Befehle nur von Tailscale-Geräten an. Das Handy bekommt sie auch.";
 "Save" = "Speichern"; "Devices to watch" = "Überwachte Geräte"; "One per line: name, then host:port" = "Eins pro Zeile: Name, dann host:port";
-"Open PhoneCast at login" = "PhoneCast beim Anmelden öffnen";
-"Missing ones are allowed in the PhoneCast app on the phone." = "Fehlende erlaubst du in der PhoneCast-App auf dem Handy.";
+"Open Pockdoor at login" = "Pockdoor beim Anmelden öffnen";
+"Missing ones are allowed in the Pockdoor app on the phone." = "Fehlende erlaubst du in der Pockdoor-App auf dem Handy.";
 "Allow…" = "Erlauben…";
 
 /* mirror bar */
@@ -165,17 +165,17 @@
 " (default)" = " (Standard)"; "Quality" = "Qualität"; "Resolution" = "Auflösung"; "Bitrate" = "Bitrate"; "Help" = "Hilfe"; "Keyboard shortcuts" = "Tastenkürzel";
 "Loading apps…" = "Lade Apps…"; "Phone link not connected" = "Handy-Verbindung nicht aktiv";
 "Mouse aiming on — the mouse now turns the camera.\nEsc to stop. To move the aiming area: ⌘E, then ⌃-click." = "Zielen mit der Maus an – die Maus dreht jetzt die Kamera.\nEsc zum Beenden. Zielbereich verschieben: ⌘E, dann ⌃-Klick.";
-"PhoneCast shortcuts" = "PhoneCast-Tastenkürzel"; "Shortcuts (⌘I)" = "Tastenkürzel (⌘I)"; "Sharpness (for the shapes above)" = "Schärfe (für die Formen oben)";
+"Pockdoor shortcuts" = "Pockdoor-Tastenkürzel"; "Shortcuts (⌘I)" = "Tastenkürzel (⌘I)"; "Sharpness (for the shapes above)" = "Schärfe (für die Formen oben)";
 "The phone needs one permission first" = "Das Handy braucht zuerst eine Erlaubnis";
 "Turn on USB debugging once and run:\n\nadb shell pm grant de.finn.phonecast android.permission.WRITE_SECURE_SETTINGS\n\nIt stays granted after you turn USB debugging off again." = "Schalte einmalig USB-Debugging ein und führe aus:\n\nadb shell pm grant de.finn.phonecast android.permission.WRITE_SECURE_SETTINGS\n\nDie Erlaubnis bleibt, auch wenn du USB-Debugging wieder ausschaltest.";
 "The phone couldn't change its screen shape" = "Das Handy konnte seine Bildschirmform nicht ändern";
 "Android refused the change. You can still set it with adb: adb shell wm size" = "Android hat die Änderung abgelehnt. Mit adb geht es trotzdem: adb shell wm size";
 "Connect to your phone" = "Mit deinem Handy verbinden";
-"Open PhoneCast on the phone and tap Start sharing. Phones on this Wi-Fi show up automatically." = "Öffne PhoneCast auf dem Handy und tippe auf Teilen. Handys in diesem WLAN erscheinen automatisch.";
+"Open Pockdoor on the phone and tap Start sharing. Phones on this Wi-Fi show up automatically." = "Öffne Pockdoor auf dem Handy und tippe auf Teilen. Handys in diesem WLAN erscheinen automatisch.";
 "Connect" = "Verbinden"; "Phone:" = "Handy:"; "IP address:" = "IP-Adresse:"; "PIN:" = "PIN:"; "Tailscale address of the phone:" = "Tailscale-Adresse des Handys:";
-"Connecting over the USB cable…\n(If the phone asks to open PhoneCast for this USB device, tap OK / Always.)" = "Verbinde über das USB-Kabel…\n(Fragt das Handy, ob PhoneCast für dieses USB-Gerät geöffnet werden soll, tippe auf OK / Immer.)";
+"Connecting over the USB cable…\n(If the phone asks to open Pockdoor for this USB device, tap OK / Always.)" = "Verbinde über das USB-Kabel…\n(Fragt das Handy, ob Pockdoor für dieses USB-Gerät geöffnet werden soll, tippe auf OK / Immer.)";
 "Wrong PIN" = "Falsche PIN"; "Wrong PIN — check the PIN in the phone app" = "Falsche PIN – prüfe die PIN in der Handy-App"; "Disconnected" = "Getrennt";
-"Open PhoneCast on the phone. It connects by itself on the same Wi-Fi or over the internet." = "Öffne PhoneCast auf dem Handy. Es verbindet sich im selben WLAN oder übers Internet von selbst.";
+"Open Pockdoor on the phone. It connects by itself on the same Wi-Fi or over the internet." = "Öffne Pockdoor auf dem Handy. Es verbindet sich im selben WLAN oder übers Internet von selbst.";
 
 /* v0.3.1: dashboard pages in the PC page */
 "Chat" = "Chat"; "Builder" = "Builder"; "Studio" = "Studio"; "Reload this page" = "Seite neu laden";
@@ -209,7 +209,7 @@
 "Message — interrupts the current turn" = "Nachricht – unterbricht die laufende Antwort";
 "Message — reopens this chat in a managed terminal" = "Nachricht – öffnet den Chat in einem verwalteten Terminal wieder";
 "Claude Code and Codex chats on this Mac. The phone shows the same list in its Agents tab: reply, stop and answer questions from anywhere." = "Claude-Code- und Codex-Chats auf diesem Mac. Das Handy zeigt dieselbe Liste im Tab Agenten: antworten, stoppen und Fragen beantworten, von überall.";
-"Your ~/.zshrc still routes claude/codex through Agent Deck. Switch to PhoneCast: new terminals open in PhoneCast's own managed tmux; sessions already running keep working and stay controllable." = "Deine ~/.zshrc leitet claude/codex noch über Agent Deck. Wechsle zu PhoneCast: neue Terminals öffnen in PhoneCasts eigenem tmux; laufende Sitzungen arbeiten weiter und bleiben steuerbar.";
+"Your ~/.zshrc still routes claude/codex through Agent Deck. Switch to Pockdoor: new terminals open in Pockdoor's own managed tmux; sessions already running keep working and stay controllable." = "Deine ~/.zshrc leitet claude/codex noch über Agent Deck. Wechsle zu Pockdoor: neue Terminals öffnen in Pockdoors eigenem tmux; laufende Sitzungen arbeiten weiter und bleiben steuerbar.";
 "Makes claude and codex in new terminals open in a managed tmux pane, so the phone can reply, stop them and answer their questions. Normal terminal use is unchanged." = "claude und codex öffnen in neuen Terminals in einem verwalteten tmux-Fenster, damit das Handy antworten, sie stoppen und Fragen beantworten kann. Sonst ändert sich am Terminal nichts.";
 "Ask before edits" = "Fragt vor Änderungen";
 "Auto-accept edits" = "Änderungen automatisch";
@@ -217,7 +217,7 @@
 "Bypass permissions" = "Ohne Rückfragen";
 "Other machines" = "Andere Rechner";
 "Save" = "Speichern";
-"SSH targets (user@host) where PhoneCast runs agents in tmux. Needs key login from this Mac and tmux + the agent there." = "SSH-Ziele (user@host), auf denen PhoneCast Agenten in tmux startet. Braucht Schlüssel-Login von diesem Mac sowie tmux und den Agenten dort.";
+"SSH targets (user@host) where Pockdoor runs agents in tmux. Needs key login from this Mac and tmux + the agent there." = "SSH-Ziele (user@host), auf denen Pockdoor Agenten in tmux startet. Braucht Schlüssel-Login von diesem Mac sowie tmux und den Agenten dort.";
 "Open Agents in a browser (iPad, laptop): " = "Agenten im Browser öffnen (iPad, Laptop): ";
 "code " = "Code ";
 "Details" = "Details";
@@ -238,9 +238,9 @@
 "Shown in Maps" = "In Karten gezeigt";
 "Position from %@" = "Position von %@";
 "Couldn't locate the phone" = "Handy konnte nicht gefunden werden";
-"On the phone: PhoneCast → Settings → Allow location (Allow all the time)." = "Auf dem Handy: PhoneCast → Einstellungen → Standort erlauben (Immer zulassen).";
+"On the phone: Pockdoor → Settings → Allow location (Allow all the time)." = "Auf dem Handy: Pockdoor → Einstellungen → Standort erlauben (Immer zulassen).";
 "No browser tab found" = "Kein Browser-Tab gefunden";
-"Open the page in Safari, Chrome, Arc, Brave or Edge. macOS may ask once to let PhoneCast read the tab." = "Öffne die Seite in Safari, Chrome, Arc, Brave oder Edge. macOS fragt einmal, ob PhoneCast den Tab lesen darf.";
+"Open the page in Safari, Chrome, Arc, Brave or Edge. macOS may ask once to let Pockdoor read the tab." = "Öffne die Seite in Safari, Chrome, Arc, Brave oder Edge. macOS fragt einmal, ob Pockdoor den Tab lesen darf.";
 "Couldn't open the tab on the phone" = "Tab konnte auf dem Handy nicht geöffnet werden";
 "Shortcut failed" = "Kurzbefehl fehlgeschlagen";
 "Rotate left" = "Nach links drehen";
@@ -248,8 +248,8 @@
 "Export key map…" = "Tastenbelegung exportieren…";
 "Import key map…" = "Tastenbelegung importieren…";
 "Save this key map to share it or keep a copy. The name of the game goes in the file name." = "Speichere diese Tastenbelegung zum Teilen oder als Kopie. Der Name des Spiels gehört in den Dateinamen.";
-"Pick a PhoneCast key map (.phonecast-keys.json). It replaces the map for this screen layout." = "Wähle eine PhoneCast-Tastenbelegung (.phonecast-keys.json). Sie ersetzt die Belegung für dieses Bildschirmformat.";
-"That file isn't a PhoneCast key map." = "Diese Datei ist keine PhoneCast-Tastenbelegung.";
+"Pick a Pockdoor key map (.phonecast-keys.json). It replaces the map for this screen layout." = "Wähle eine Pockdoor-Tastenbelegung (.phonecast-keys.json). Sie ersetzt die Belegung für dieses Bildschirmformat.";
+"That file isn't a Pockdoor key map." = "Diese Datei ist keine Pockdoor-Tastenbelegung.";
 "Key map imported — check it with ⌘E and drag markers if the game's buttons sit elsewhere" = "Tastenbelegung importiert – prüfe sie mit ⌘E und verschiebe Markierungen, falls die Knöpfe des Spiels woanders liegen";
 "Show mirror (⇧⌘M)" = "Spiegelung zeigen (⇧⌘M)";
 "Mirror phone (⇧⌘M)" = "Handy spiegeln (⇧⌘M)";
@@ -258,7 +258,7 @@
 "Phone in Finder" = "Handy im Finder";
 "Mount the phone's storage as a drive in Finder" = "Den Speicher des Handys als Laufwerk im Finder einbinden";
 "Couldn't open the phone in Finder" = "Handy konnte nicht im Finder geöffnet werden";
-"On the phone: PhoneCast → Settings → Allow browsing phone files." = "Auf dem Handy: PhoneCast → Einstellungen → Durchsuchen der Handy-Dateien erlauben.";
+"On the phone: Pockdoor → Settings → Allow browsing phone files." = "Auf dem Handy: Pockdoor → Einstellungen → Durchsuchen der Handy-Dateien erlauben.";
 "Couldn't mount the phone" = "Handy konnte nicht eingebunden werden";
 /* v0.8: Advanced (USB debugging), macros, MOBA, phone page */
 "Advanced (USB debugging)" = "Erweitert (USB-Debugging)";
@@ -298,7 +298,7 @@
 
 "Away from home" = "Unterwegs";
 "Connect over the internet when the phone isn't on this Wi-Fi" = "Übers Internet verbinden, wenn das Handy nicht in diesem WLAN ist";
-"No Tailscale needed: phone and Mac both connect to the PhoneCast relay (a small Cloudflare server), which passes the data through. Works on school Wi-Fi and mobile data. Pair once at home first. Everything is encrypted end to end, so the relay can't see the picture or the link, and it can't log in. Where both have public IPv6, the Mac connects directly instead. Over the internet the mirror uses a lighter quality (8 Mbit/s, 1600 px); the cable stays the fastest." = "Kein Tailscale nötig: Handy und Mac verbinden sich beide mit dem PhoneCast-Relay (ein kleiner Cloudflare-Server), das die Daten durchreicht. Klappt im Schul-WLAN und mit mobilen Daten. Vorher einmal zu Hause koppeln. Alles ist Ende-zu-Ende verschlüsselt: Das Relay sieht weder das Bild noch die Verbindung und kann sich nicht anmelden. Haben beide öffentliches IPv6, verbindet sich der Mac stattdessen direkt. Übers Internet spiegelt PhoneCast in leichterer Qualität (8 Mbit/s, 1600 px); das Kabel bleibt am schnellsten.";
+"No Tailscale needed: phone and Mac both connect to the Pockdoor relay (a small Cloudflare server), which passes the data through. Works on school Wi-Fi and mobile data. Pair once at home first. Everything is encrypted end to end, so the relay can't see the picture or the link, and it can't log in. Where both have public IPv6, the Mac connects directly instead. Over the internet the mirror uses a lighter quality (8 Mbit/s, 1600 px); the cable stays the fastest." = "Kein Tailscale nötig: Handy und Mac verbinden sich beide mit dem Pockdoor-Relay (ein kleiner Cloudflare-Server), das die Daten durchreicht. Klappt im Schul-WLAN und mit mobilen Daten. Vorher einmal zu Hause koppeln. Alles ist Ende-zu-Ende verschlüsselt: Das Relay sieht weder das Bild noch die Verbindung und kann sich nicht anmelden. Haben beide öffentliches IPv6, verbindet sich der Mac stattdessen direkt. Übers Internet spiegelt Pockdoor in leichterer Qualität (8 Mbit/s, 1600 px); das Kabel bleibt am schnellsten.";
 "Not checked yet" = "Noch nicht geprüft";
 "The relay refused this phone. Run relay/allow.sh (after a new PIN, the phone has a new room)." = "Das Relay lehnt dieses Handy ab. Führe relay/allow.sh aus (nach einer neuen PIN hat das Handy einen neuen Raum).";
 "The phone is online at the relay" = "Das Handy ist am Relay online";
@@ -340,7 +340,7 @@
 "Setup was cancelled." = "Einrichtung abgebrochen.";
 "Can't set it up for this user name." = "Für diesen Benutzernamen nicht einrichtbar.";
 "pmset failed: %@" = "pmset fehlgeschlagen: %@";
-"A MacBook always sleeps when you close the lid, so the phone can't reach it. This switches that off (pmset disablesleep) so PhoneCast, Tailscale and the agents stay reachable from the phone. The first time, macOS asks for your password once to allow exactly that one command. It turns itself off on battery below the limit, when the time is up, when the Mac gets too hot, and when PhoneCast quits or crashes. ☕︎ in the menu bar means it's on. Don't leave it on in a closed bag for long: the Mac can't cool down well there. You can also switch it from the phone's Mac tab." = "Ein MacBook schläft beim Zuklappen immer ein, dann erreicht das Handy ihn nicht. Das hier schaltet das ab (pmset disablesleep), damit PhoneCast, Tailscale und die Agenten vom Handy erreichbar bleiben. Beim ersten Mal fragt macOS einmal nach deinem Passwort, um genau diesen einen Befehl zu erlauben. Es schaltet sich selbst aus: im Akkubetrieb unter der Grenze, wenn die Zeit um ist, wenn der Mac zu heiß wird und wenn PhoneCast beendet wird oder abstürzt. ☕︎ in der Menüleiste heißt: an. Nicht lange zugeklappt in der Tasche lassen, dort kann der Mac sich schlecht kühlen. Du kannst es auch im Mac-Tab auf dem Handy schalten.";
+"A MacBook always sleeps when you close the lid, so the phone can't reach it. This switches that off (pmset disablesleep) so Pockdoor, Tailscale and the agents stay reachable from the phone. The first time, macOS asks for your password once to allow exactly that one command. It turns itself off on battery below the limit, when the time is up, when the Mac gets too hot, and when Pockdoor quits or crashes. ☕︎ in the menu bar means it's on. Don't leave it on in a closed bag for long: the Mac can't cool down well there. You can also switch it from the phone's Mac tab." = "Ein MacBook schläft beim Zuklappen immer ein, dann erreicht das Handy ihn nicht. Das hier schaltet das ab (pmset disablesleep), damit Pockdoor, Tailscale und die Agenten vom Handy erreichbar bleiben. Beim ersten Mal fragt macOS einmal nach deinem Passwort, um genau diesen einen Befehl zu erlauben. Es schaltet sich selbst aus: im Akkubetrieb unter der Grenze, wenn die Zeit um ist, wenn der Mac zu heiß wird und wenn Pockdoor beendet wird oder abstürzt. ☕︎ in der Menüleiste heißt: an. Nicht lange zugeklappt in der Tasche lassen, dort kann der Mac sich schlecht kühlen. Du kannst es auch im Mac-Tab auf dem Handy schalten.";
 
 /* Continue the phone's website on the Mac */
 "Open on Mac" = "Auf dem Mac öffnen";
@@ -357,13 +357,13 @@
 "Left of the Mac" = "Links vom Mac";
 "Right of the Mac" = "Rechts vom Mac";
 "Swap ⌘ and Ctrl (⌘C copies on the PC)" = "⌘ und Strg tauschen (⌘C kopiert auf dem PC)";
-"Push the pointer over the screen edge that faces the PC, and this Mac's keyboard and mouse work the PC; push it back to come home. The PC's keyboard and mouse cross over to the Mac the same way. The clipboard is shared too. The Mac and the PC talk to each other directly on your network (both need PhoneCast and the phone linked once); everything is encrypted with a key only your phone hands out. Needs Accessibility for PhoneCast." = "Schieb den Zeiger über den Bildschirmrand, der zum PC zeigt, dann steuern Tastatur und Maus dieses Macs den PC; schieb ihn zurück, um heimzukommen. Tastatur und Maus des PCs kommen genauso auf den Mac. Die Zwischenablage ist auch geteilt. Mac und PC sprechen direkt in deinem Netz miteinander (beide brauchen PhoneCast und einmal das verbundene Handy); alles ist mit einem Schlüssel verschlüsselt, den nur dein Handy verteilt. Braucht Bedienungshilfen für PhoneCast.";
+"Push the pointer over the screen edge that faces the PC, and this Mac's keyboard and mouse work the PC; push it back to come home. The PC's keyboard and mouse cross over to the Mac the same way. The clipboard is shared too. The Mac and the PC talk to each other directly on your network (both need Pockdoor and the phone linked once); everything is encrypted with a key only your phone hands out. Needs Accessibility for Pockdoor." = "Schieb den Zeiger über den Bildschirmrand, der zum PC zeigt, dann steuern Tastatur und Maus dieses Macs den PC; schieb ihn zurück, um heimzukommen. Tastatur und Maus des PCs kommen genauso auf den Mac. Die Zwischenablage ist auch geteilt. Mac und PC sprechen direkt in deinem Netz miteinander (beide brauchen Pockdoor und einmal das verbundene Handy); alles ist mit einem Schlüssel verschlüsselt, den nur dein Handy verteilt. Braucht Bedienungshilfen für Pockdoor.";
 "Waiting for the PC" = "Warte auf den PC";
 "Connected to %@" = "Verbunden mit %@";
 "Keyboard and mouse are on %@" = "Tastatur und Maus sind auf %@";
 "%@'s keyboard and mouse are on this Mac" = "Tastatur und Maus von %@ sind auf diesem Mac";
 "Shared keyboard & mouse needs Accessibility" = "Gemeinsame Tastatur & Maus braucht Bedienungshilfen";
-"System Settings → Privacy & Security → Accessibility → PhoneCast" = "Systemeinstellungen → Datenschutz & Sicherheit → Bedienungshilfen → PhoneCast";
+"System Settings → Privacy & Security → Accessibility → Pockdoor" = "Systemeinstellungen → Datenschutz & Sicherheit → Bedienungshilfen → Pockdoor";
 "Drag the Mac next to any edge of a PC monitor. The pointer crosses over exactly where they touch, both ways." = "Zieh den Mac an einen beliebigen Rand eines PC-Monitors. Der Zeiger wechselt genau dort hinüber, wo sie sich berühren, in beide Richtungen.";
 "The PC's monitors show up once the PC is connected." = "Die Monitore des PCs erscheinen, sobald der PC verbunden ist.";
 "%@ photos and videos" = "%@ Fotos und Videos";
@@ -404,7 +404,7 @@
 "Show the tour" = "Rundgang zeigen";
 "Skip" = "Überspringen";
 "Show me" = "Zeig's mir";
-"Welcome to PhoneCast" = "Willkommen bei PhoneCast";
+"Welcome to Pockdoor" = "Willkommen bei Pockdoor";
 "Your phone, right on this Mac: its screen, notifications, messages, calls, photos and files. Here's a quick look at the important parts." = "Dein Handy direkt auf diesem Mac: Bildschirm, Mitteilungen, Nachrichten, Anrufe, Fotos und Dateien. Hier ein kurzer Blick auf das Wichtigste.";
 "Your phone" = "Dein Handy";
 "Shows whether the phone is linked, with its battery, temperature and connection. Everything works over Wi-Fi, no cable needed." = "Zeigt, ob das Handy verbunden ist, mit Akku, Temperatur und Verbindung. Alles läuft über WLAN, ohne Kabel.";
@@ -416,7 +416,7 @@
 "All the phone's photos and videos. New ones show up by themselves, and you can drag any photo into a folder or a chat." = "Alle Fotos und Videos des Handys. Neue erscheinen von selbst, und du kannst jedes Foto in einen Ordner oder Chat ziehen.";
 "Browse the phone's storage, download anything, and drop files here to put them on the phone." = "Den Speicher des Handys durchsuchen, alles herunterladen und Dateien hierher ziehen, um sie aufs Handy zu legen.";
 "Open any of the phone's apps from the Mac." = "Jede App des Handys vom Mac aus öffnen.";
-"Everything sent between the phone and the Mac. On the phone: Share → PhoneCast to Mac." = "Alles, was zwischen Handy und Mac geschickt wurde. Auf dem Handy: Teilen → PhoneCast to Mac.";
+"Everything sent between the phone and the Mac. On the phone: Share → Pockdoor to Mac." = "Alles, was zwischen Handy und Mac geschickt wurde. Auf dem Handy: Teilen → Pockdoor to Mac.";
 "The AI agent sessions on this Mac: follow and answer them from the phone or any browser." = "Die KI-Agenten-Sitzungen auf diesem Mac: vom Handy oder jedem Browser aus verfolgen und beantworten.";
 "Notifications, the clipboard, keeping the Mac awake, one keyboard and mouse for this Mac and a Windows PC, and more. The list on the left takes you to each topic." = "Mitteilungen, Zwischenablage, Mac wach halten, eine Tastatur und Maus für diesen Mac und einen Windows-PC und mehr. Die Liste links bringt dich zu jedem Thema.";
 "You're all set" = "Alles bereit";
@@ -431,13 +431,13 @@
 "Connected · %d ms" = "Verbunden · %d ms";
 "One click for Do Not Disturb, ringing the phone, mirroring and the clipboard, and, with a Windows PC linked, which computer your keyboard and mouse drive." = "Ein Klick für Nicht stören, Handy klingeln lassen, Spiegeln und die Zwischenablage, und mit verbundenem Windows-PC, welchen Computer Tastatur und Maus steuern.";
 "Now playing" = "Läuft gerade";
-"A new version of PhoneCast is available" = "Eine neue Version von PhoneCast ist da";
-"PhoneCast %@ is out — you have %@." = "PhoneCast %@ ist erschienen, du hast %@.";
+"A new version of Pockdoor is available" = "Eine neue Version von Pockdoor ist da";
+"Pockdoor %@ is out — you have %@." = "Pockdoor %@ ist erschienen, du hast %@.";
 "Install updates automatically from now on" = "Updates ab jetzt automatisch installieren";
 "Skip this version" = "Diese Version überspringen";
 "Later" = "Später";
 "Install and restart" = "Installieren und neu starten";
-"Takes a few seconds. PhoneCast keeps its pairing and permissions, and the phone and the PC get their own update." = "Dauert ein paar Sekunden. PhoneCast behält Kopplung und Berechtigungen; Handy und PC bekommen ihr eigenes Update.";
+"Takes a few seconds. Pockdoor keeps its pairing and permissions, and the phone and the PC get their own update." = "Dauert ein paar Sekunden. Pockdoor behält Kopplung und Berechtigungen; Handy und PC bekommen ihr eigenes Update.";
 "Set up a phone…" = "Handy einrichten…";
 "Get started" = "Los geht's";
 "It's installed" = "Ist installiert";
@@ -447,26 +447,26 @@
 "Your Android phone on this Mac: its screen, notifications, messages, calls, photos and files. Let's connect it; it takes about two minutes." = "Dein Android-Handy auf diesem Mac: Bildschirm, Mitteilungen, Nachrichten, Anrufe, Fotos und Dateien. Lass es uns verbinden; das dauert etwa zwei Minuten.";
 "Your Android phone (Android 11 or newer)" = "Dein Android-Handy (Android 11 oder neuer)";
 "The phone and this Mac on the same Wi-Fi for the first connection" = "Handy und Mac beim ersten Verbinden im selben WLAN";
-"Get PhoneCast on your phone" = "PhoneCast aufs Handy holen";
+"Get Pockdoor on your phone" = "Pockdoor aufs Handy holen";
 "Scan this code with the phone's camera. It downloads the app; then open the download to install it." = "Scanne diesen Code mit der Kamera des Handys. Er lädt die App herunter; öffne dann den Download, um sie zu installieren.";
 "Android asks once whether your browser may install apps: allow it." = "Android fragt einmal, ob dein Browser Apps installieren darf: erlaube es.";
 "Android blocked it?" = "Android hat es blockiert?";
-"If Google Play Protect says “App blocked to protect your device”: open the Play Store → your profile picture → Play Protect → ⚙︎ → turn off “Scan apps with Play Protect”, install PhoneCast, then turn it back on. Android does this for apps from outside the Play Store that use Accessibility, which PhoneCast needs for mouse and keyboard." = "Wenn Google Play Protect „App zum Schutz deines Geräts blockiert“ meldet: Play Store öffnen → Profilbild → Play Protect → ⚙︎ → „Apps mit Play Protect scannen“ ausschalten, PhoneCast installieren, danach wieder einschalten. Android macht das bei Apps außerhalb des Play Stores, die die Bedienungshilfen nutzen, die PhoneCast für Maus und Tastatur braucht.";
+"If Google Play Protect says “App blocked to protect your device”: open the Play Store → your profile picture → Play Protect → ⚙︎ → turn off “Scan apps with Play Protect”, install Pockdoor, then turn it back on. Android does this for apps from outside the Play Store that use Accessibility, which Pockdoor needs for mouse and keyboard." = "Wenn Google Play Protect „App zum Schutz deines Geräts blockiert“ meldet: Play Store öffnen → Profilbild → Play Protect → ⚙︎ → „Apps mit Play Protect scannen“ ausschalten, Pockdoor installieren, danach wieder einschalten. Android macht das bei Apps außerhalb des Play Stores, die die Bedienungshilfen nutzen, die Pockdoor für Maus und Tastatur braucht.";
 "Copy the download link" = "Download-Link kopieren";
 "Pair your phone" = "Handy koppeln";
-"Open PhoneCast on the phone and tap “Pair a computer” (or Settings → Scan a computer's QR code). Point the phone at this code." = "Öffne PhoneCast auf dem Handy und tippe auf „Computer koppeln“ (oder Einstellungen → QR-Code eines Computers scannen). Halte das Handy auf diesen Code.";
+"Open Pockdoor on the phone and tap “Pair a computer” (or Settings → Scan a computer's QR code). Point the phone at this code." = "Öffne Pockdoor auf dem Handy und tippe auf „Computer koppeln“ (oder Einstellungen → QR-Code eines Computers scannen). Halte das Handy auf diesen Code.";
 "Paired with %@" = "Gekoppelt mit %@";
 "Waiting for the phone…" = "Warte auf das Handy…";
 "Pairing happens once. After that the phone and this Mac find each other by themselves, at home and elsewhere, and everything between them is encrypted." = "Koppeln musst du nur einmal. Danach finden sich Handy und Mac von selbst, zu Hause und unterwegs, und alles zwischen ihnen ist verschlüsselt.";
-"Allow PhoneCast on this Mac" = "PhoneCast auf diesem Mac erlauben";
+"Allow Pockdoor on this Mac" = "Pockdoor auf diesem Mac erlauben";
 "macOS asks for each of these once. Allow what you want to use; you can change it later in Settings." = "macOS fragt jedes davon einmal. Erlaube, was du nutzen willst; du kannst es später in den Einstellungen ändern.";
 "The phone's notifications as Mac notifications." = "Die Mitteilungen des Handys als Mac-Mitteilungen.";
 "Lets the phone, and a linked Windows PC, click and type on this Mac." = "Lässt das Handy und einen verbundenen Windows-PC auf diesem Mac klicken und tippen.";
 "Screen Recording (optional)" = "Bildschirmaufnahme (optional)";
 "Only to see this Mac's screen on the phone." = "Nur, um den Bildschirm dieses Macs auf dem Handy zu sehen.";
-"In System Settings, switch PhoneCast on in the list. If it isn't listed, drag PhoneCast from Applications into it." = "Schalte PhoneCast in den Systemeinstellungen in der Liste ein. Fehlt es dort, zieh PhoneCast aus dem Programme-Ordner hinein.";
-"Allow PhoneCast on the phone" = "PhoneCast auf dem Handy erlauben";
-"On the phone, PhoneCast's Home tab lists what's still missing under “Finish setting up”. Tap each one; the checkmarks here follow." = "Auf dem Handy zeigt PhoneCast im Start-Tab unter „Einrichtung abschließen“, was noch fehlt. Tippe jedes an; die Häkchen hier folgen.";
+"In System Settings, switch Pockdoor on in the list. If it isn't listed, drag Pockdoor from Applications into it." = "Schalte Pockdoor in den Systemeinstellungen in der Liste ein. Fehlt es dort, zieh Pockdoor aus dem Programme-Ordner hinein.";
+"Allow Pockdoor on the phone" = "Pockdoor auf dem Handy erlauben";
+"On the phone, Pockdoor's Home tab lists what's still missing under “Finish setting up”. Tap each one; the checkmarks here follow." = "Auf dem Handy zeigt Pockdoor im Start-Tab unter „Einrichtung abschließen“, was noch fehlt. Tippe jedes an; die Häkchen hier folgen.";
 "Show the phone's notifications here" = "Die Mitteilungen des Handys hier zeigen";
 "Use the mirrored phone with this Mac's mouse and keyboard" = "Das gespiegelte Handy mit Maus und Tastatur des Macs bedienen";
 "Read and write text messages" = "SMS lesen und schreiben";
@@ -474,12 +474,12 @@
 "Names instead of numbers" = "Namen statt Nummern";
 "The phone's photos and videos" = "Fotos und Videos des Handys";
 "Connect the phone first (step 2) to see these." = "Verbinde zuerst das Handy (Schritt 2), um das zu sehen.";
-"PhoneCast keeps running in the menu bar. Want a quick look at what it can do?" = "PhoneCast läuft in der Menüleiste weiter. Kurzer Blick darauf, was es kann?";
+"Pockdoor keeps running in the menu bar. Want a quick look at what it can do?" = "Pockdoor läuft in der Menüleiste weiter. Kurzer Blick darauf, was es kann?";
 "Close" = "Schließen";
-"Takes a few seconds. PhoneCast keeps its pairing and settings; the phone and the PC get their own update." = "Dauert ein paar Sekunden. PhoneCast behält Kopplung und Einstellungen; Handy und PC bekommen ihr eigenes Update.";
-"macOS may ask whether PhoneCast may find devices on your local network: click Allow, or the phone can't be found." = "macOS fragt vielleicht, ob PhoneCast Geräte im lokalen Netzwerk finden darf: klick auf Erlauben, sonst wird das Handy nicht gefunden.";
-"PhoneCast was updated, and macOS treats the new version as a new app. In System Settings → Accessibility, select PhoneCast, remove it with −, then add it again with + (Applications → PhoneCast) and switch it on." = "PhoneCast wurde aktualisiert, und macOS behandelt die neue Version wie eine neue App. Wähle in Systemeinstellungen → Bedienungshilfen PhoneCast aus, entferne es mit −, füge es mit + (Programme → PhoneCast) wieder hinzu und schalte es ein.";
-"Open PhoneCast automatically when I log in" = "PhoneCast beim Anmelden automatisch öffnen";
+"Takes a few seconds. Pockdoor keeps its pairing and settings; the phone and the PC get their own update." = "Dauert ein paar Sekunden. Pockdoor behält Kopplung und Einstellungen; Handy und PC bekommen ihr eigenes Update.";
+"macOS may ask whether Pockdoor may find devices on your local network: click Allow, or the phone can't be found." = "macOS fragt vielleicht, ob Pockdoor Geräte im lokalen Netzwerk finden darf: klick auf Erlauben, sonst wird das Handy nicht gefunden.";
+"Pockdoor was updated, and macOS treats the new version as a new app. In System Settings → Accessibility, select Pockdoor, remove it with −, then add it again with + (Applications → Pockdoor) and switch it on." = "Pockdoor wurde aktualisiert, und macOS behandelt die neue Version wie eine neue App. Wähle in Systemeinstellungen → Bedienungshilfen Pockdoor aus, entferne es mit −, füge es mit + (Programme → Pockdoor) wieder hinzu und schalte es ein.";
+"Open Pockdoor automatically when I log in" = "Pockdoor beim Anmelden automatisch öffnen";
 "this Mac's keyboard types on %@" = "die Tastatur dieses Macs tippt auf %@";
 "The keyboards type where you clicked last" = "Die Tastaturen tippen dort, wo du zuletzt geklickt hast";
 "Click a text field on the PC with the PC's mouse and this Mac's keyboard types there too (and the other way round), like two monitors of one computer. A click on this Mac brings its keyboard back." = "Klick mit der Maus des PCs in ein Textfeld auf dem PC, dann tippt auch die Tastatur dieses Macs dort (und umgekehrt), wie bei zwei Bildschirmen an einem Computer. Ein Klick auf diesem Mac holt seine Tastatur zurück.";
@@ -488,7 +488,7 @@
 "The phone: drag it next to the Mac or a PC monitor" = "Das Handy: zieh es neben den Mac oder einen PC-Bildschirm";
 "The phone (not reachable right now)" = "Das Handy (gerade nicht erreichbar)";
 "The pointer can go onto the phone too" = "Der Zeiger kann auch aufs Handy";
-"Push it into the green phone (drag it where your phone lies) and an arrow appears on the phone: click to tap, drag to swipe, scroll to scroll, right click = back, and type into the selected field. Works from the PC's mouse too, through this Mac. Needs PhoneCast's accessibility switch on the phone." = "Schieb ihn ins grüne Handy (zieh es dorthin, wo dein Handy liegt), dann erscheint ein Pfeil auf dem Handy: Klick tippt, Ziehen wischt, Scrollen scrollt, Rechtsklick = Zurück, und du tippst ins ausgewählte Feld. Geht auch mit der Maus des PCs, über diesen Mac. Braucht den Bedienungshilfen-Schalter von PhoneCast auf dem Handy.";
+"Push it into the green phone (drag it where your phone lies) and an arrow appears on the phone: click to tap, drag to swipe, scroll to scroll, right click = back, and type into the selected field. Works from the PC's mouse too, through this Mac. Needs Pockdoor's accessibility switch on the phone." = "Schieb ihn ins grüne Handy (zieh es dorthin, wo dein Handy liegt), dann erscheint ein Pfeil auf dem Handy: Klick tippt, Ziehen wischt, Scrollen scrollt, Rechtsklick = Zurück, und du tippst ins ausgewählte Feld. Geht auch mit der Maus des PCs, über diesen Mac. Braucht den Bedienungshilfen-Schalter von Pockdoor auf dem Handy.";
 "Could not read the sleep setting." = "Die Ruhezustandseinstellung konnte nicht gelesen werden.";
 "Charging" = "Laden"; "full" = "voll"; "full in %@ (%@)" = "voll in %@ (%@)"; "using %@ more than the charger gives" = "braucht %@ mehr, als das Ladegerät liefert";
 
@@ -545,12 +545,12 @@
 "Pair with %@?" = "Mit %@ koppeln?";
 "The phone approved. Confirm this code matches the one on the phone: %@" = "Das Handy hat zugestimmt. Prüfe, ob dieser Code mit dem auf dem Handy übereinstimmt: %@";
 "Codes match" = "Codes stimmen überein";
-"Couldn't restart PhoneCast" = "PhoneCast konnte nicht neu gestartet werden";
-"The phone was not switched. Quit and reopen PhoneCast, then try again." = "Das Handy wurde nicht gewechselt. Beende PhoneCast, öffne es erneut und versuch es noch einmal.";
+"Couldn't restart Pockdoor" = "Pockdoor konnte nicht neu gestartet werden";
+"The phone was not switched. Quit and reopen Pockdoor, then try again." = "Das Handy wurde nicht gewechselt. Beende Pockdoor, öffne es erneut und versuch es noch einmal.";
 "Switch to %@?" = "Zu %@ wechseln?";
-"PhoneCast restarts and connects to that phone. Photos, notifications and file transfers of the current phone are closed." = "PhoneCast startet neu und verbindet sich mit diesem Handy. Fotos, Mitteilungen und Dateiübertragungen des aktuellen Handys werden geschlossen.";
+"Pockdoor restarts and connects to that phone. Photos, notifications and file transfers of the current phone are closed." = "Pockdoor startet neu und verbindet sich mit diesem Handy. Fotos, Mitteilungen und Dateiübertragungen des aktuellen Handys werden geschlossen.";
 "Add another phone?" = "Weiteres Handy hinzufügen?";
-"PhoneCast restarts with an empty pairing: scan the QR code or enter the PIN in Settings. The current phone stays remembered." = "PhoneCast startet ohne Kopplung neu: Scanne den QR-Code oder gib die PIN in den Einstellungen ein. Das aktuelle Handy bleibt gespeichert.";
+"Pockdoor restarts with an empty pairing: scan the QR code or enter the PIN in Settings. The current phone stays remembered." = "Pockdoor startet ohne Kopplung neu: Scanne den QR-Code oder gib die PIN in den Einstellungen ein. Das aktuelle Handy bleibt gespeichert.";
 "Add" = "Hinzufügen";
 "Rename phone" = "Handy umbenennen";
 "Rename" = "Umbenennen";
@@ -562,7 +562,7 @@
 "Phones" = "Handys";
 "Active" = "Aktiv";
 "Not paired yet" = "Noch nicht gekoppelt";
-"One phone is active at a time. Each keeps its own pairing, notifications and photos, and files from other phones go to Downloads/PhoneCast/<name>. Switching restarts PhoneCast." = "Es ist immer ein Handy aktiv. Jedes behält seine eigene Kopplung, Mitteilungen und Fotos; Dateien anderer Handys landen in Downloads/PhoneCast/<Name>. Beim Wechseln startet PhoneCast neu.";
+"One phone is active at a time. Each keeps its own pairing, notifications and photos, and files from other phones go to Downloads/PhoneCast/<name>. Switching restarts Pockdoor." = "Es ist immer ein Handy aktiv. Jedes behält seine eigene Kopplung, Mitteilungen und Fotos; Dateien anderer Handys landen in Downloads/PhoneCast/<Name>. Beim Wechseln startet Pockdoor neu.";
 "Do Not Disturb" = "Nicht stören";
 
 /* Continue on the phone */

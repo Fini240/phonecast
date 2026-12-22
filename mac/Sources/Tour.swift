@@ -11,7 +11,7 @@ final class Tour: ObservableObject {
     struct Step { let target: String?; let pane: Pane; let title: String; let text: String }
 
     let steps: [Step] = [
-        Step(target: nil, pane: .overview, title: "Welcome to PhoneCast",
+        Step(target: nil, pane: .overview, title: "Welcome to Pockdoor",
              text: "Your phone, right on this Mac: its screen, notifications, messages, calls, photos and files. Here's a quick look at the important parts."),
         Step(target: "phone", pane: .overview, title: "Your phone",
              text: "Shows whether the phone is linked, with its battery, temperature and connection. Everything works over Wi-Fi, no cable needed."),
@@ -34,7 +34,7 @@ final class Tour: ObservableObject {
         Step(target: Pane.apps.rawValue, pane: .apps, title: "Apps",
              text: "Open any of the phone's apps from the Mac."),
         Step(target: Pane.transfers.rawValue, pane: .transfers, title: "Transfers",
-             text: "Everything sent between the phone and the Mac. On the phone: Share → PhoneCast to Mac."),
+             text: "Everything sent between the phone and the Mac. On the phone: Share → Pockdoor to Mac."),
         Step(target: Pane.agents.rawValue, pane: .agents, title: "Agents",
              text: "The AI agent sessions on this Mac: follow and answer them from the phone or any browser."),
         Step(target: Pane.settings.rawValue, pane: .settings, title: "Settings",

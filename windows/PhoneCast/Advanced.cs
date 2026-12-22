@@ -59,7 +59,7 @@ static class Advanced
     /// One line for Settings (slow: runs adb).
     public static string Status()
     {
-        if (Scrcpy == null) return (OperatingSystem.IsWindows() ? tr("scrcpy isn't installed. In a terminal: winget install Genymobile.scrcpy (then restart PhoneCast)") : tr("scrcpy isn't installed. In a terminal: sudo pacman -S scrcpy android-tools (or your distribution's package)"));
+        if (Scrcpy == null) return (OperatingSystem.IsWindows() ? tr("scrcpy isn't installed. In a terminal: winget install Genymobile.scrcpy (then restart Pockdoor)") : tr("scrcpy isn't installed. In a terminal: sudo pacman -S scrcpy android-tools (or your distribution's package)"));
         if (Adb == null) return tr("adb wasn't found (it comes with scrcpy).");
         var d = Pick();
         if (d == null) return tr("No phone with USB debugging found. Turn on USB debugging (or Wireless debugging) and allow this PC on the phone.");

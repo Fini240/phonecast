@@ -38,7 +38,7 @@ sealed unsafe partial class App
             (M.Back, "Back\tCtrl+B"), (M.Home, "Home\tCtrl+H"), (M.Recents, "Recent apps\tCtrl+R"), (M.Notifications, "Notifications\tCtrl+N"), (M.QuickSettings, "Quick settings"), (0, "-"),
             (M.VolUp, "Volume up\tCtrl+Up"), (M.VolDown, "Volume down\tCtrl+Down"), (M.MutePhone, "Mute the phone"),
             (M.Screenshot, "Screenshot on the phone"), (M.LockPhone, "Lock the phone"), (M.PowerMenu, "Power menu"), (0, "-"),
-            (M.OpenMain, "Open the PhoneCast window\tCtrl+Shift+M"), (M.CloseMirror, "Close the mirror"), (M.Quit, "Quit PhoneCast"));
+            (M.OpenMain, "Open the Pockdoor window\tCtrl+Shift+M"), (M.CloseMirror, "Close the mirror"), (M.Quit, "Quit Pockdoor"));
         Sub("&Game",
             (M.EditMap, "Edit key map\tCtrl+E"), (M.Game, "Mouse aiming (game mode)\tCtrl+G"), (M.Typing, "Keys type text (instead of buttons)\tCtrl+T"),
             (M.Markers, "Show key markers in game mode\tCtrl+J"), (0, "-"), (M.SensUp, "Mouse-look faster\tCtrl+="), (M.SensDown, "Mouse-look slower\tCtrl+-"),

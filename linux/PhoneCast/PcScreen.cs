@@ -61,7 +61,7 @@ sealed class PcScreen
     {
         if (!Hypr.Has("gpu-screen-recorder"))
         {
-            Deny(tr("Install GPU Screen Recorder (the package gpu-screen-recorder) so PhoneCast can show this PC's screen."));
+            Deny(tr("Install GPU Screen Recorder (the package gpu-screen-recorder) so Pockdoor can show this PC's screen."));
             return;
         }
         var mon = Pick();

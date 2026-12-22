@@ -30,7 +30,7 @@ static class PhoneDrive
             if (!r.Ok)
             {
                 Banners.Info(tr("Couldn't open the phone in File Explorer"),
-                    r.Permission ? tr("On the phone: PhoneCast → Settings → Allow browsing phone files.") : r.Error);
+                    r.Permission ? tr("On the phone: Pockdoor → Settings → Allow browsing phone files.") : r.Error);
                 return;
             }
             var d = r.Data as JsonObject;

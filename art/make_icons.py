@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Builds every PhoneCast icon from art/src_on.png (screen lit = connected) and
-art/src_off.png (screen dark = not connected). Both come from one GPT Image 2 picture via Higgsfield
-(art/src_higgsfield.png); make_dark_states.py makes the dark-screen copy so they line up exactly.
-Small monochrome glyphs (menu bar, status bar, tiles) are drawn here to match the object."""
+"""Builds every Pockdoor icon: a phone as an open door, light behind it = connected, dark = not connected.
+Sources are art/pockdoor_on.svg and art/pockdoor_off.svg; art/src_on.png and art/src_off.png are those rendered at
+1024 px (after changing an SVG: open it in headless Chrome at 1024x1024 and save the picture over the PNG).
+Small monochrome glyphs (menu bar, status bar, themed Android icon) are drawn here to match.
+Writes art/out/, then copies the files into the apps."""
 import os
 from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -29,36 +30,22 @@ def tile(st, size, inset_frac, radius_frac, shadow=False):
     art.putalpha(mask); img.alpha_composite(art)
     return img
 
-def bleed(st, n, scale=0.62):
-    """Full-bleed square for Android adaptive icons: the tile's own charcoal gradient, with the drawing
-    scaled into the 66dp safe zone and its edges feathered into it."""
-    src = SRC[st]
-    # tile gradient, sampled beside the drawing; the rounded-corner rows are replaced by their neighbours
-    c = src.crop((150, 0, 151, src.height)); top, bot = c.getpixel((0, 140)), c.getpixel((0, 880))
-    for y in range(src.height):
-        if y < 140: c.putpixel((0, y), top)
-        elif y > 880: c.putpixel((0, y), bot)
-    col = c.resize((1, n), Image.LANCZOS).resize((n, n))
-    base = col.copy()
-    k = int(n * scale); art = src.resize((k, k), Image.LANCZOS)
-    feather = Image.new('L', (k, k), 0); e = int(k * 0.09)
-    ImageDraw.Draw(feather).rounded_rectangle([e, e, k - e, k - e], radius=k * 0.2, fill=255)
-    base.paste(art, ((n - k) // 2, (n - k) // 2), feather.filter(ImageFilter.GaussianBlur(e * 0.5)))
+def bleed(st, n, scale):
+    """Full-bleed square for Android adaptive icons: the door scaled into the 66dp safe zone on its own green."""
+    base = Image.new('RGB', (n, n), SRC[st].getpixel((4, 4)))
+    k = int(n * scale); base.paste(SRC[st].resize((k, k), Image.LANCZOS), ((n - k) // 2, (n - k) // 2))
     return base
 
-def glyph(size, lit, pad=0.10):
-    """Monochrome phone-on-a-stand: lit = filled screen, not lit = empty screen. White on transparent."""
-    S = 8; N = size * S
-    m = Image.new('L', (N, N), 0); d = ImageDraw.Draw(m)
-    p = N * pad; w = N - 2 * p
-    pw, ph = w * 0.46, w * 0.74; x0 = (N - pw) / 2; y0 = p
-    t = w * 0.085
-    d.rounded_rectangle([x0, y0, x0 + pw, y0 + ph], radius=pw * 0.22, fill=255)
-    if lit: d.rounded_rectangle([x0 + t, y0 + t, x0 + pw - t, y0 + ph - t], radius=pw * 0.12, fill=0); \
-            d.rounded_rectangle([x0 + t * 1.9, y0 + t * 1.9, x0 + pw - t * 1.9, y0 + ph - t * 1.9], radius=pw * 0.06, fill=255)
-    else: d.rounded_rectangle([x0 + t, y0 + t, x0 + pw - t, y0 + ph - t], radius=pw * 0.12, fill=0)
-    bw, bh = w * 0.66, w * 0.15; by = y0 + ph + w * 0.04
-    d.rounded_rectangle([(N - bw) / 2, by, (N + bw) / 2, by + bh], radius=bh / 2, fill=255)
+def glyph(size, lit, height=0.92):
+    """Monochrome open door: lit = light behind the door (filled), not lit = empty. White on transparent."""
+    N = 1024; m = Image.new('L', (N, N), 0); d = ImageDraw.Draw(m)
+    h = N * height; w = h * 0.66; x0, y0 = (N - w) / 2, (N - h) / 2; x1, y1 = x0 + w, y0 + h; t = N * 0.085
+    d.rounded_rectangle([x0, y0 + t * .5, x1, y1 - t * .5], radius=w * 0.2, fill=255)
+    if not lit: d.rounded_rectangle([x0 + t, y0 + t * 1.5, x1 - t, y1 - t * 1.5], radius=w * 0.1, fill=0)
+    mid = x0 + w * 0.58
+    door = [(x0, y0 + t * .9), (mid, y0), (mid, y1), (x0, y1 - t * .9)]
+    d.polygon(door, fill=255)
+    d.polygon([(x0 + t, y0 + t * 1.7), (mid - t, y0 + t * 1.25), (mid - t, y1 - t * 1.25), (x0 + t, y1 - t * 1.7)], fill=0)
     out = Image.new('RGBA', (size, size), (255, 255, 255, 255)); out.putalpha(m.resize((size, size), Image.LANCZOS))
     return out
 
@@ -76,7 +63,7 @@ for st in SRC:
     os.system(f'iconutil -c icns "{iconset}" -o "{OUT}/mac/AppIcon_{st}.icns"')
 for s, name in ((16, 'MenuGlyph'), (32, 'MenuGlyph@2x')):
     for lit in (True, False):
-        save(glyph(s, lit, pad=0.04), 'mac', f'{name.replace("Glyph", "Glyph" + ("On" if lit else "Off"))}.png')
+        save(glyph(s, lit, 1.0), 'mac', f'{name.replace("Glyph", "Glyph" + ("On" if lit else "Off"))}.png')
 
 # Windows .ico
 os.makedirs(os.path.join(OUT, 'windows'), exist_ok=True)
@@ -89,12 +76,28 @@ dens = {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}
 for d, k in dens.items():
     n = int(108 * k)
     for st in SRC:
-        save(bleed(st, n, 0.62), 'android', f'mipmap-{d}', f'ic_launcher_{st}_bg.png')
+        save(bleed(st, n, 0.66), 'android', f'mipmap-{d}', f'ic_launcher_{st}_bg.png')
         save(tile(st, int(48 * k), 0.04, 0.22), 'android', f'mipmap-{d}', f'ic_launcher_{st}.png')
     save(Image.new('RGBA', (n, n), (0, 0, 0, 0)), 'android', f'mipmap-{d}', 'ic_launcher_fg.png')
-    lines = bleed('off', n, 0.62).convert('L').point(lambda v: max(0, min(255, (v - 70) * 255 // 150)))   # themed icon = the white outlines
-    mono = Image.new('RGBA', (n, n), (255, 255, 255, 255)); mono.putalpha(lines)
+    k2 = int(n * 0.5); mono = Image.new('RGBA', (n, n), (255, 255, 255, 0)); mono.paste(glyph(k2, True), ((n - k2) // 2, (n - k2) // 2))
     save(mono, 'android', f'mipmap-{d}', 'ic_launcher_mono.png')
     save(glyph(int(24 * k), True), 'android', f'drawable-{d}', 'ic_stat_phonecast.png')
     save(glyph(int(24 * k), False), 'android', f'drawable-{d}', 'ic_stat_phonecast_off.png')
+
+# into the apps
+import shutil
+ROOT = os.path.dirname(HERE)
+def put(src, *dst): shutil.copyfile(os.path.join(OUT, src), os.path.join(ROOT, *dst))
+put('mac/AppIcon_on.icns', 'mac/Resources/AppIcon.icns')
+for st, S in (('on', 'On'), ('off', 'Off')):
+    put(f'mac/icon_{st}_1024.png', f'mac/Resources/Dock{S}.png')
+    for x in ('', '@2x'): put(f'mac/MenuGlyph{S}{x}.png', f'mac/Resources/MenuGlyph{S}{x}.png')
+    put(f'windows/phonecast_{st}.ico', f'windows/PhoneCast/phonecast_{st}.ico')
+    tile(st, 256, 0.02, 0.2).save(os.path.join(ROOT, f'linux/PhoneCast/Assets/icon_{st}.png'))
+    glyph(32, st == 'on').save(os.path.join(ROOT, f'linux/PhoneCast/Assets/tray_{st}.png'))
+for d in dens:
+    for f in sorted(os.listdir(os.path.join(OUT, 'android', f'mipmap-{d}'))): put(f'android/mipmap-{d}/{f}', f'android/app/src/main/res/mipmap-{d}/{f}')
+    for f in ('ic_stat_phonecast.png', 'ic_stat_phonecast_off.png'): put(f'android/drawable-{d}/{f}', f'android/app/src/main/res/drawable-{d}/{f}')
+    put(f'android/mipmap-{d}/ic_launcher_on.png', f'android/quest/src/main/res/mipmap-{d}/ic_launcher.png')
+    put(f'android/drawable-{d}/ic_stat_phonecast.png', f'android/quest/src/main/res/drawable-{d}/ic_stat_phonecast.png')
 print('done')

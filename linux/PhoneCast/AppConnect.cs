@@ -122,7 +122,7 @@ sealed unsafe partial class App
             {
                 var old = link; link = null; if (old != null) { old.OnState = null; old.Close(); }
                 stateText = "Connecting…";
-                SetMessage("Connecting over the USB cable…\n(If the phone asks to open PhoneCast for this USB device, tap OK / Always.)");
+                SetMessage("Connecting over the USB cable…\n(If the phone asks to open Pockdoor for this USB device, tap OK / Always.)");
                 UpdateTitle();
             }
             new Thread(() =>
@@ -225,7 +225,7 @@ sealed unsafe partial class App
             {
                 case LinkState.Connecting:
                     stateText = "Connecting…";
-                    SetMessage(viaUSB ? "Cable connected — waiting for the phone.\nOpen PhoneCast on the phone and tap Start sharing." : $"Connecting to {label}…");
+                    SetMessage(viaUSB ? "Cable connected — waiting for the phone.\nOpen Pockdoor on the phone and tap Start sharing." : $"Connecting to {label}…");
                     break;
                 case LinkState.Ready:
                     retryDelay = 2; wifiIndex = 0; linkWasReady = true; lastPong = 0;
@@ -458,7 +458,7 @@ sealed unsafe partial class App
             "Ctrl+K  Connect    Ctrl+Shift+D  Disconnect    Ctrl+I  This list\n\n" +
             "Mouse: click = tap · drag = swipe · wheel / touchpad = scroll\n" +
             "Right-click or Esc = Back · middle-click = Home · side buttons can be mapped",
-            "PhoneCast shortcuts");
+            "Pockdoor shortcuts");
     }
 
     // =====================================================================

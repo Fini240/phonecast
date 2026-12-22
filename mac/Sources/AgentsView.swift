@@ -50,7 +50,7 @@ struct AgentsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(tr(legacy ? "Switch from Agent Deck" : "Terminal integration")).font(.headline)
                 Text(tr(legacy
-                        ? "Your ~/.zshrc still routes claude/codex through Agent Deck. Switch to PhoneCast: new terminals open in PhoneCast's own managed tmux; sessions already running keep working and stay controllable."
+                        ? "Your ~/.zshrc still routes claude/codex through Agent Deck. Switch to Pockdoor: new terminals open in Pockdoor's own managed tmux; sessions already running keep working and stay controllable."
                         : "Makes claude and codex in new terminals open in a managed tmux pane, so the phone can reply, stop them and answer their questions. Normal terminal use is unchanged."))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

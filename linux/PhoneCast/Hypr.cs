@@ -164,11 +164,11 @@ static class Hypr
         if (!Available) return;
         // Lua config (Hyprland 0.57+)
         var r = Request("eval hl.window_rule({ name = \"phonecast-mirror\", match = { class = \"^(phonecast-mirror)$\" }, float = true }) " +
-                        "hl.window_rule({ name = \"phonecast-dialogs\", match = { class = \"^(phonecast)$\", title = \"^(Set up PhoneCast|Reply to .*|Pair this PC.*|Connect to your phone|Update PhoneCast|New message|Export key map|Import key map)$\" }, float = true, center = true })")?.Trim();
+                        "hl.window_rule({ name = \"phonecast-dialogs\", match = { class = \"^(phonecast)$\", title = \"^(Set up Pockdoor|Reply to .*|Pair this PC.*|Connect to your phone|Update Pockdoor|New message|Export key map|Import key map)$\" }, float = true, center = true })")?.Trim();
         if (r == "ok") { App.Log("hyprland rules: lua"); return; }
         // older hyprlang config
         foreach (var form in new[] { "keyword windowrulev2 float, class:^(phonecast-mirror)$", "keyword windowrule float, class:^(phonecast-mirror)$" })
-            if (Request(form)?.Trim() == "ok") { App.Log("hyprland rules: " + form); Request("keyword windowrulev2 float, class:^(phonecast)$, title:^(Set up PhoneCast|Reply to .*|Pair this PC.*|Connect to your phone|Update PhoneCast|New message)$"); return; }
+            if (Request(form)?.Trim() == "ok") { App.Log("hyprland rules: " + form); Request("keyword windowrulev2 float, class:^(phonecast)$, title:^(Set up Pockdoor|Reply to .*|Pair this PC.*|Connect to your phone|Update Pockdoor|New message)$"); return; }
         App.Log("hyprland rules: couldn't add (" + r + ")");
     }
 }

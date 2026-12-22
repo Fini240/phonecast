@@ -63,7 +63,7 @@ static class Single
         if (args.Contains("--send") || files.Length > 0)
         {
             if (files.Length == 0) return;
-            if (!Store.Shared.Connected) { Banners.Info(tr("The phone isn't linked"), tr("Open PhoneCast on the phone; the link connects by itself.")); return; }
+            if (!Store.Shared.Connected) { Banners.Info(tr("The phone isn't linked"), tr("Open Pockdoor on the phone; the link connects by itself.")); return; }
             Store.Shared.Link.SendFiles(files);
             return;
         }
@@ -76,8 +76,9 @@ static class Single
         try
         {
             var dir = Environment.GetFolderPath(Environment.SpecialFolder.SendTo);
-            var lnk = Path.Combine(dir, "PhoneCast (phone).lnk");
+            var lnk = Path.Combine(dir, "Pockdoor (phone).lnk");
             var exe = Environment.ProcessPath;
+            try { File.Delete(Path.Combine(dir, "PhoneCast (phone).lnk")); } catch { }   // the name before 0.23
             if (exe == null || File.Exists(lnk) && Settings.Str("sendToTarget") == exe) return;
             var t = Type.GetTypeFromProgID("WScript.Shell");
             if (t == null) return;
@@ -86,7 +87,7 @@ static class Single
             sc.TargetPath = exe;
             sc.Arguments = "--send";
             sc.IconLocation = Path.Combine(AppContext.BaseDirectory, "phonecast_on.ico");
-            sc.Description = "Send to the phone with PhoneCast";
+            sc.Description = "Send to the phone with Pockdoor";
             sc.Save();
             Settings.Set("sendToTarget", exe);
             App.Log("send to: shortcut installed");

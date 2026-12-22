@@ -377,7 +377,7 @@ sealed class SettingsSection : Section
         (sec, b) = Ui.Card(tr("Security"), Glyph.Lock);
         b.Children.Add(keyLabel);
         b.Children.Add(Note(tr("The link (notifications, messages, files, clipboard) is encrypted with TLS 1.3 and only accepts this phone's key. The mirror's video isn't encrypted to keep it fast; away from home, Tailscale encrypts it.")));
-        b.Children.Add(Ui.Button(tr("Forget phone key (after reinstalling PhoneCast on the phone)"), () => { S.Link.ForgetPhoneKey(); Fill(); }));
+        b.Children.Add(Ui.Button(tr("Forget phone key (after reinstalling Pockdoor on the phone)"), () => { S.Link.ForgetPhoneKey(); Fill(); }));
 
         (notif, b) = Ui.Card(tr("Notifications"), Glyph.Bell);
         b.Children.Add(Note(tr("They come up as desktop notifications (your notification daemon), with Reply, Open on phone and Clear.")));
@@ -393,7 +393,7 @@ sealed class SettingsSection : Section
 
         (clip, b) = Ui.Card(tr("Clipboard"), Glyph.Doc);
         b.Children.Add(Ui.Check(tr("Copy to the phone automatically when I copy on this PC"), S.AutoClipboard, on => S.AutoClipboard = on));
-        b.Children.Add(Note(tr("Text and pictures. From the phone: copying lands here by itself, or Share → “PhoneCast to Mac”. Ctrl+Shift+C in the mirror sends the clipboard by hand.")));
+        b.Children.Add(Note(tr("Text and pictures. From the phone: copying lands here by itself, or Share → “Pockdoor to Mac”. Ctrl+Shift+C in the mirror sends the clipboard by hand.")));
 
         (control, b) = Ui.Card(tr("Control this PC from the phone"), Glyph.Keyboard);
         b.Children.Add(Ui.Check(tr("Let the phone see and control this PC"), S.AllowControl, on => S.AllowControl = on));
@@ -412,7 +412,7 @@ sealed class SettingsSection : Section
             Ui.Button(tr("1 hour"), () => KeepAwake.Shared.Enable(60)), Ui.Button(tr("2 hours"), () => KeepAwake.Shared.Enable(120)),
             Ui.Button(tr("8 hours"), () => KeepAwake.Shared.Enable(480)), Ui.Button(tr("Until I turn it off"), () => KeepAwake.Shared.Enable(0)),
             Ui.Button(tr("Off"), () => KeepAwake.Shared.Disable(null))));
-        b.Children.Add(Note(tr("While on, this PC doesn't go to sleep (a systemd inhibitor: also blocks idle suspend scripts that call systemctl suspend), and closing a laptop's lid does nothing, so the phone can still reach it. Turns itself off on battery at {0} % and when PhoneCast quits. Also in the tray and on the phone's PC tab.", KeepAwake.Shared.MinBattery)));
+        b.Children.Add(Note(tr("While on, this PC doesn't go to sleep (a systemd inhibitor: also blocks idle suspend scripts that call systemctl suspend), and closing a laptop's lid does nothing, so the phone can still reach it. Turns itself off on battery at {0} % and when Pockdoor quits. Also in the tray and on the phone's PC tab.", KeepAwake.Shared.MinBattery)));
 
         (web, b) = Ui.Card(tr("Phone in a browser"), Glyph.Globe);
         b.Children.Add(Ui.Check(tr("Show the phone's notifications and messages on other devices in my network"), Settings.Bool("phoneWeb"), on => { Settings.Set("phoneWeb", on); PhoneWeb.Apply(); Fill(); }));
@@ -432,7 +432,7 @@ sealed class SettingsSection : Section
         b.Children.Add(Ui.Row(Ui.Label(tr("Wireless debugging:")), pairAddr, pairCode, Ui.Button(tr("Pair"), () => { var a = pairAddr.Text; var c = pairCode.Text; Task.Run(() => { var r = Advanced.Pair(a, c); Ui.Post(() => { advResult.Text = r; RefreshAdvanced(); }); }); })));
         b.Children.Add(Ui.Row(Ui.Label(tr("then connect to:")), connAddr, Ui.Button(tr("Connect"), () => { var a = connAddr.Text; Task.Run(() => { var r = Advanced.Connect(a); Ui.Post(() => { advResult.Text = r; RefreshAdvanced(); }); }); })));
         b.Children.Add(advResult);
-        b.Children.Add(Note(tr("Phone apps in their own windows (right-click an app in Apps), the phone's camera as a window for calls or OBS, its microphone, and a really dark phone screen while mirroring. Needs USB debugging on the phone and scrcpy on this PC (sudo pacman -S scrcpy android-tools). Nothing else in PhoneCast needs it.")));
+        b.Children.Add(Note(tr("Phone apps in their own windows (right-click an app in Apps), the phone's camera as a window for calls or OBS, its microphone, and a really dark phone screen while mirroring. Needs USB debugging on the phone and scrcpy on this PC (sudo pacman -S scrcpy android-tools). Nothing else in Pockdoor needs it.")));
 
         (files, b) = Ui.Card(tr("Files"), Glyph.Folder);
         b.Children.Add(Note(tr("The phone's storage opens in your file manager (GVfs/WebDAV) with Files → Open in Files, or the tray. Files dropped on this window go to the phone.")));
@@ -464,17 +464,17 @@ sealed class SettingsSection : Section
         b.Children.Add(Ui.Row(Ui.Button(tr("Save"), () => S.DevicesConfig = (devBox.Text ?? "").Replace("\r\n", "\n").Trim()), Note(tr("One per line: name, then host:port (for example “NAS 192.168.1.10:445”)."))));
 
         (pc, b) = Ui.Card(tr("This PC"), Glyph.Pc);
-        b.Children.Add(Ui.Check(tr("Start PhoneCast when I log in"), Autostart.Enabled, on => Autostart.Enabled = on));
+        b.Children.Add(Ui.Check(tr("Start Pockdoor when I log in"), Autostart.Enabled, on => Autostart.Enabled = on));
         b.Children.Add(Ui.Row(
             Ui.Button(tr("Check for updates"), () => Updater.Check(quiet: false)),
             Ui.Button(tr("Open log folder"), () => Ui.Shell(Settings.LogDir)),
             Ui.Button(tr("Show the tour"), () => Tour.Start()),
             Ui.Button(tr("Set up a phone…"), () => SetupForm.ShowIt())));
-        b.Children.Add(Note(tr("PhoneCast {0} for Linux · language follows the system (English or German).", App.Version)));
+        b.Children.Add(Note(tr("Pockdoor {0} for Linux · language follows the system (English or German).", App.Version)));
 
         (phone, b) = Ui.Card(tr("Phone"), Glyph.Phone);
         b.Children.Add(perms);
-        b.Children.Add(Note(tr("Missing ones are allowed in the PhoneCast app on the phone (Phone features on the computer).")));
+        b.Children.Add(Note(tr("Missing ones are allowed in the Pockdoor app on the phone (Phone features on the computer).")));
 
         foreach (var c in new[] { pair, sec, notif, clip, control, desk, awake, files, scripts, agentsCard, web, lockCard, dev, adv, pc, phone })
         {
@@ -651,7 +651,7 @@ static class Autostart
                 if (value)
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(File));
-                    System.IO.File.WriteAllText(File, $"[Desktop Entry]\nType=Application\nName=PhoneCast\nComment=Your phone on this PC\nExec=\"{Exe}\" --tray\nIcon=phonecast\nTerminal=false\nX-GNOME-Autostart-enabled=true\n");
+                    System.IO.File.WriteAllText(File, $"[Desktop Entry]\nType=Application\nName=Pockdoor\nComment=Your phone on this PC\nExec=\"{Exe}\" --tray\nIcon=phonecast\nTerminal=false\nX-GNOME-Autostart-enabled=true\n");
                 }
                 else if (System.IO.File.Exists(File)) System.IO.File.Delete(File);
             }

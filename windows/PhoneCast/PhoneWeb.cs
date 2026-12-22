@@ -147,7 +147,7 @@ static class PhoneWeb
             var done = new TaskCompletionSource<JsonObject>();
             Ui.Post(() => S.Link.Request(method, prm, r => done.TrySetResult(r.Ok
                 ? new JsonObject { ["ok"] = true, ["data"] = r.Data?.DeepClone() }
-                : new JsonObject { ["ok"] = false, ["message"] = r.Permission ? "Allow this in the PhoneCast app on the phone." : r.Error })));
+                : new JsonObject { ["ok"] = false, ["message"] = r.Permission ? "Allow this in the Pockdoor app on the phone." : r.Error })));
             return done.Task.Wait(35000) ? done.Task.Result : new JsonObject { ["ok"] = false, ["message"] = "The phone didn't answer." };
         }
         switch (m)

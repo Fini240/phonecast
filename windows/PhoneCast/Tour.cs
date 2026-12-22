@@ -17,7 +17,7 @@ static class Tour
 
     static readonly Step[] Steps =
     {
-        new(null, "overview", "Welcome to PhoneCast", "Your phone, right on this PC: its screen, notifications, messages, calls, photos and files. Here's a quick look at the important parts."),
+        new(null, "overview", "Welcome to Pockdoor", "Your phone, right on this PC: its screen, notifications, messages, calls, photos and files. Here's a quick look at the important parts."),
         new("phone", "overview", "Your phone", "Shows whether the phone is linked, with its battery and connection. Everything works over Wi-Fi, no cable needed."),
         new("overview", "overview", "Overview", "Phone and PC at a glance, with quick actions: send files or the clipboard, find the phone, or continue the phone's web page here."),
         new("mirror", "mirror", "Mirror", "See the phone's screen in a window and use it with your mouse and keyboard, games included."),
@@ -27,7 +27,7 @@ static class Tour
         new("photos", "photos", "Photos", "All the phone's photos and videos, to look at or save on this PC."),
         new("files", "files", "Files", "Browse the phone's storage, download anything, and drop files on this window to put them on the phone."),
         new("apps", "apps", "Apps", "Open any of the phone's apps from the PC."),
-        new("transfers", "transfers", "Transfers", "Everything sent between the phone and the PC. On the phone: Share → PhoneCast."),
+        new("transfers", "transfers", "Transfers", "Everything sent between the phone and the PC. On the phone: Share → Pockdoor."),
         new("settings", "settings", "Settings", "Notifications, the clipboard, keeping this PC awake, one keyboard and mouse for this PC and a Mac, and more."),
         new(null, "overview", "You're all set", "Replay this tour any time: Settings → This PC → Show the tour, or the tray icon."),
     };

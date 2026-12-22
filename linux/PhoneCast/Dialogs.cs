@@ -43,7 +43,7 @@ static class Dialogs
     public static Task<bool> Ask(string title, string text, string ok, string cancel = null) =>
         Ask(title, new SelectableTextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = Ui.Body, MaxWidth = 520, Foreground = Ui.B(Ui.Text) }, ok, cancel);
 
-    public static Task<bool> Confirm(string text, string ok) => Ask("PhoneCast", text, ok, tr("Cancel"));
+    public static Task<bool> Confirm(string text, string ok) => Ask("Pockdoor", text, ok, tr("Cancel"));
 
     /// From another thread (the mirror's): shows the question on the UI thread and waits for the answer.
     /// On the UI thread it can't wait: shows it and returns false.
@@ -77,7 +77,7 @@ static class Dialogs
         var png = new PngByteQRCode(data).GetGraphic(8, new byte[] { 0, 0, 0 }, new byte[] { 255, 255, 255 }, true);
         using var ms = new MemoryStream(png);
         var body = Ui.Column(
-            Ui.Label(tr("On the phone: open PhoneCast → Settings → Scan computer's QR code, and point the camera at this code. Then click Done. No PIN needed afterwards, and both sides check each other."), Ui.Body, null, 400),
+            Ui.Label(tr("On the phone: open Pockdoor → Settings → Scan computer's QR code, and point the camera at this code. Then click Done. No PIN needed afterwards, and both sides check each other."), Ui.Body, null, 400),
             new Border { Background = Brushes.White, Padding = new Thickness(10), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 12), HorizontalAlignment = HorizontalAlignment.Center,
                 Child = new Image { Source = new Avalonia.Media.Imaging.Bitmap(ms), Width = 320, Height = 320 } },
             Ui.Label(tr("Keep this code private: it works like a password for this PC."), Ui.Small, Ui.Sub, 400));
@@ -99,9 +99,9 @@ static class Dialogs
         var host = Box(tr("e.g. 192.168.1.57 (shown in the phone app)"), Settings.Str("host"));
         var pin = Box(tr("6-digit PIN from the phone app (not needed after QR pairing)"), Settings.Str("pin"));
         var tail = Box(tr("optional, e.g. 100.64.0.10 — used when Wi-Fi can't reach it"), Settings.Str("tailnetHost"));
-        var relay = Ui.Check(tr("Connect over the internet when the phone isn't on this Wi-Fi (PhoneCast relay, no Tailscale needed, end-to-end encrypted; link once on the same Wi-Fi first)"), Settings.Bool("relayOn", true), _ => { });
+        var relay = Ui.Check(tr("Connect over the internet when the phone isn't on this Wi-Fi (Pockdoor relay, no Tailscale needed, end-to-end encrypted; link once on the same Wi-Fi first)"), Settings.Bool("relayOn", true), _ => { });
         var body = Ui.Column(
-            Ui.Label(tr("Open PhoneCast on the phone and tap Start sharing. Phones on this Wi-Fi show up automatically; a phone plugged in by USB cable is used first. Easier and safer than the PIN: Pair with QR code."), Ui.Body, null, 400),
+            Ui.Label(tr("Open Pockdoor on the phone and tap Start sharing. Phones on this Wi-Fi show up automatically; a phone plugged in by USB cable is used first. Easier and safer than the PIN: Pair with QR code."), Ui.Body, null, 400),
             Ui.Label(tr("Phone:")), phone, Ui.Label(tr("IP address:")), host, Ui.Label(tr("PIN:")), pin, Ui.Label(tr("Tailscale address of the phone:")), tail, relay);
         if (!await Ask(tr("Connect to your phone"), body, tr("Connect"), tr("Cancel"))) return null;
         var svc = phone.SelectedIndex >= 0 && phone.SelectedIndex < found.Count ? found[phone.SelectedIndex] : null;

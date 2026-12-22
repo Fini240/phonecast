@@ -79,7 +79,7 @@ sealed unsafe partial class App : IPhoneLink
             {
                 Log($"link: refused ({why})");
                 if (why == "qr") hubQrRejected = true;
-                if (why == "key") Banners.Info(tr("A different phone answered"), tr("PhoneCast didn't link: its key isn't the one paired with this PC."));
+                if (why == "key") Banners.Info(tr("A different phone answered"), tr("Pockdoor didn't link: its key isn't the one paired with this PC."));
                 hubRetryAt = Now + (why == "locked" ? 60 : 10);
             }
         });
@@ -190,7 +190,7 @@ sealed unsafe partial class App : IPhoneLink
             case HubLink.ScreenStart:
                 {
                     int longSide = p.Length >= 2 ? p[0] << 8 | p[1] : 1920, mbps = p.Length >= 3 ? p[2] : 16;
-                    if (!Settings.Bool("allowControl", true)) { hub?.Send(HubLink.ScreenDenied, Encoding.UTF8.GetBytes(tr("This PC doesn't allow control from the phone (PhoneCast → Settings on the PC)."))); break; }
+                    if (!Settings.Bool("allowControl", true)) { hub?.Send(HubLink.ScreenDenied, Encoding.UTF8.GetBytes(tr("This PC doesn't allow control from the phone (Pockdoor → Settings on the PC)."))); break; }
                     screen ??= new PcScreen((ty, data) => hub?.Send(ty, data), (ty, data, max) => hub?.SendVideo(ty, data, max) ?? false);
                     screen.Start(longSide, mbps);
                     break;
@@ -252,7 +252,7 @@ sealed unsafe partial class App : IPhoneLink
         Request("phone.locate", new JsonObject(), r =>
         {
             if (!r.Ok) { Banners.Info(tr("Couldn't locate the phone"), r.Permission
-                ? tr("On the phone: PhoneCast → Settings → Allow location (Allow all the time).") : r.Error); return; }
+                ? tr("On the phone: Pockdoor → Settings → Allow location (Allow all the time).") : r.Error); return; }
             var d = r.Data as JsonObject;
             double lat = (double?)d?["lat"] ?? 0, lon = (double?)d?["lon"] ?? 0;
             var inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -268,7 +268,7 @@ sealed unsafe partial class App : IPhoneLink
     void ExportMap()
     {
         if (mode == Mode.Game) SetMode(Mode.Normal);
-        using var d = new SaveFileDialog { FileName = $"Key map {KeyMap.Layout}.phonecast-keys.json", Filter = "PhoneCast key map|*.json" };
+        using var d = new SaveFileDialog { FileName = $"Key map {KeyMap.Layout}.phonecast-keys.json", Filter = "Pockdoor key map|*.json" };
         if (d.ShowDialog() != DialogResult.OK) return;
         var game = Path.GetFileNameWithoutExtension(Path.GetFileNameWithoutExtension(d.FileName));
         File.WriteAllText(d.FileName, map.Export(game));
@@ -277,10 +277,10 @@ sealed unsafe partial class App : IPhoneLink
     void ImportMap()
     {
         if (mode == Mode.Game) SetMode(Mode.Normal);
-        using var d = new OpenFileDialog { Filter = "PhoneCast key map|*.json" };
+        using var d = new OpenFileDialog { Filter = "Pockdoor key map|*.json" };
         if (d.ShowDialog() != DialogResult.OK) return;
         var m = KeyMap.Import(File.ReadAllText(d.FileName));
-        if (m == null) { MessageBox.Show(tr("That file isn't a PhoneCast key map."), "PhoneCast"); return; }
+        if (m == null) { MessageBox.Show(tr("That file isn't a Pockdoor key map."), "Pockdoor"); return; }
         m.sens = map.sens;   // keep your own mouse speed
         map = m; map.Save(); overlayDirty = true;
     }
@@ -294,7 +294,7 @@ sealed unsafe partial class App : IPhoneLink
         p["req"] = req;
         Request(m, p, r =>
         {
-            if (!r.Ok) { Files.Unwant(req); Banners.Info(tr("Couldn't get it from the phone"), r.Permission ? tr("Allow this in the PhoneCast app on the phone.") : r.Error); }
+            if (!r.Ok) { Files.Unwant(req); Banners.Info(tr("Couldn't get it from the phone"), r.Permission ? tr("Allow this in the Pockdoor app on the phone.") : r.Error); }
         });
     }
 
@@ -321,7 +321,7 @@ sealed unsafe partial class App : IPhoneLink
         {
             // regular files for the default folder only (no clips, temp files or custom phone paths): offer to send when the phone is back
             if (!clip && !deleteAfter && string.IsNullOrEmpty(dir) && QueueOffline(paths)) return;
-            Banners.Info(tr("The phone isn't linked"), tr("Open PhoneCast on the phone; the link connects by itself."));
+            Banners.Info(tr("The phone isn't linked"), tr("Open Pockdoor on the phone; the link connects by itself."));
             if (deleteAfter) foreach (var x in paths) Files.DeleteTemp(x);
             return;
         }
@@ -345,7 +345,7 @@ sealed unsafe partial class App : IPhoneLink
             + (rejected > 0 ? "\n" + tr("{0} other item(s) can't be queued (folders, links, too big or too many).", rejected) : "");
         Ui.Post(() =>
         {
-            if (MessageBox.Show(text, "PhoneCast", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (MessageBox.Show(text, "Pockdoor", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             int kept = outbox.Add(key, items);
             if (kept > 0) Banners.Info(tr("Waiting for the phone"), tr("{0} file(s) will be sent when it reconnects.", kept));
         });

@@ -100,7 +100,7 @@ sealed unsafe class Recorder
         byte[] cfg; int vw, vh;
         lock (gate) { cfg = config; vw = w; vh = h; }
         if (cfg.Length == 0 || vw == 0) return false;
-        path = Path.Combine(Folder, $"PhoneCast {DateTime.Now:yyyy-MM-dd 'at' HH.mm.ss}.mp4");
+        path = Path.Combine(Folder, $"Pockdoor {DateTime.Now:yyyy-MM-dd 'at' HH.mm.ss}.mp4");
         AVFormatContext* f = null;
         if (ffmpeg.avformat_alloc_output_context2(&f, null, "mp4", path) < 0 || f == null) throw new Exception("no mp4 muxer");
         fmt = f;

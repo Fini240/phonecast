@@ -1007,7 +1007,7 @@ class HubService : Service() {
         val text = transfer ?: if (connected) tr("Connected to {0}", macName ?: "Mac") else tr("Waiting for the Mac")
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(if (connected) R.drawable.ic_stat_phonecast else R.drawable.ic_stat_phonecast_off)
-            .setContentTitle(tr("PhoneCast link"))
+            .setContentTitle(tr("Pockdoor link"))
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)

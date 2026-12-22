@@ -247,7 +247,7 @@ sealed class NotificationsSection : Section
         if (S.Notifs.Count == 0)
         {
             host.Controls.Add(S.Connected
-                ? new Placeholder(Glyph.Bell, tr("No notifications"), tr("New notifications from the phone show up here and as banners. Allow notification access in the PhoneCast app on the phone."))
+                ? new Placeholder(Glyph.Bell, tr("No notifications"), tr("New notifications from the phone show up here and as banners. Allow notification access in the Pockdoor app on the phone."))
                 : StateFor("notifications", "notifications", "notification access"));
             return;
         }

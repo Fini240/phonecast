@@ -12,8 +12,8 @@ android {
         applicationId = "de.finn.phonecast.quest"
         minSdk = 29
         targetSdk = 34
-        versionCode = 77   // kept equal to the phone app's, so in-app updates install
-        versionName = "0.22.0"
+        versionCode = 78   // kept equal to the phone app's, so in-app updates install
+        versionName = "0.23.0"
     }
     buildTypes {
         release {

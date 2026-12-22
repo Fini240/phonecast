@@ -355,29 +355,29 @@ let tries=0;const t=setInterval(()=>{
 async function loginPage(req, env, u) {
   const nonce = randHex(16);
   const l = u.searchParams.get("l") || "";
-  const gone = (t, m) => pageResponse(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>PhoneCast</title><style nonce="${nonce}">${CSS}</style><body><main><h1>${esc(t)}</h1><p>${esc(m)}</p></main>`, nonce, 404);
+  const gone = (t, m) => pageResponse(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Pockdoor</title><style nonce="${nonce}">${CSS}</style><body><main><h1>${esc(t)}</h1><p>${esc(m)}</p></main>`, nonce, 404);
   if (!env.GOOGLE_CLIENT_ID) return gone("Not available", "Sign-in is not set up on this relay.");
-  if (!HEX64.test(l)) return gone("Link expired", "Start the sign-in again from the PhoneCast app.");
+  if (!HEX64.test(l)) return gone("Link expired", "Start the sign-in again from the Pockdoor app.");
   const r = await callDO(env, "L:" + l, { op: "info" });
-  if (!r.ok) return gone("Link expired", "Start the sign-in again from the PhoneCast app.");
+  if (!r.ok) return gone("Link expired", "Start the sign-in again from the Pockdoor app.");
   const { name, kind, code, nonce: gnonce, state } = r.data;
-  if (state !== "pending" && state !== "verified") return gone("Link already used", "Start the sign-in again from the PhoneCast app.");
+  if (state !== "pending" && state !== "verified") return gone("Link already used", "Start the sign-in again from the Pockdoor app.");
   const html = `<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><meta name=robots content=noindex>
-<title>PhoneCast sign-in</title><style nonce="${nonce}">${CSS}</style>
+<title>Pockdoor sign-in</title><style nonce="${nonce}">${CSS}</style>
 <body><main id=app data-l="${esc(l)}" data-cid="${esc(env.GOOGLE_CLIENT_ID)}" data-nonce="${esc(gnonce)}">
-<div data-step=signin><h1>Sign in to PhoneCast</h1>
+<div data-step=signin><h1>Sign in to Pockdoor</h1>
 <p>Signing in <span class=dev>${esc(name)}</span> (${esc(KIND_LABEL[kind] || "device")}).</p>
-<p>Make sure this code is shown in the PhoneCast app:</p><div class=code>${esc(code)}</div>
+<p>Make sure this code is shown in the Pockdoor app:</p><div class=code>${esc(code)}</div>
 <div id=gbtn></div><p id=signin-msg class=bad></p>
-<small>If you didn't just start this in PhoneCast, close this page.</small></div>
+<small>If you didn't just start this in Pockdoor, close this page.</small></div>
 <div data-step=wait hidden><h1>One moment…</h1></div>
 <div data-step=confirm hidden><h1>Is this your device?</h1>
 <p>Google account: <span class=dev id=who></span></p>
-<p>Device: <span class=dev>${esc(name)}</span></p><p>Does the PhoneCast app show this code?</p><div class=code>${esc(code)}</div>
+<p>Device: <span class=dev>${esc(name)}</span></p><p>Does the Pockdoor app show this code?</p><div class=code>${esc(code)}</div>
 <div class=row><button id=no type=button>No, cancel</button><button id=yes type=button class=pri>Yes, sign in</button></div></div>
-<div data-step=done hidden><h1 class=ok>You're signed in</h1><p>Go back to the PhoneCast app. You can close this page.</p></div>
+<div data-step=done hidden><h1 class=ok>You're signed in</h1><p>Go back to the Pockdoor app. You can close this page.</p></div>
 <div data-step=cancelled hidden><h1>Cancelled</h1><p>Nothing was signed in. You can close this page.</p></div>
-<div data-step=error hidden><h1 class=bad>That didn't work</h1><p id=error-msg></p><p>Start the sign-in again from the PhoneCast app.</p></div>
+<div data-step=error hidden><h1 class=bad>That didn't work</h1><p id=error-msg></p><p>Start the sign-in again from the Pockdoor app.</p></div>
 </main>
 <script nonce="${nonce}" src="https://accounts.google.com/gsi/client" async></script>
 <script nonce="${nonce}">${JS}</script>`;
