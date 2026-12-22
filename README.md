@@ -16,6 +16,11 @@ Connects an Android phone and a Mac, similar to LinkMyDroid or Phone Link:
 - **Find my phone**: rings the phone at full volume, even on silent, or shows where it is in Maps.
 - **Browser tab to the phone**: the page open in Safari, Chrome, Arc, Brave or Edge opens on the phone (menu bar,
   Overview, or from the phone's Mac tab).
+- **Continue on the phone** (Mac, off by default): lock the Mac and the web page you had open waits on the phone as a
+  notification; unlock and it's gone. Turn it on in the Mac app under Settings → Battery alerts & routines. Chrome,
+  Brave, Edge and Arc skip private windows; Safari doesn't tell other apps which windows are private.
+- **Login codes on the Mac**: a code texted to the phone shows up on the Mac, and a click on it copies it. Android 17
+  hides some codes meant for one website or app from other apps for three hours; those don't show up.
 - **Mac Shortcuts on the phone**: your Shortcuts from the Mac's Shortcuts app as buttons on the phone's Mac tab.
 - **Stay awake with lid closed**: keeps a MacBook reachable from the phone with the lid shut (`pmset disablesleep`, one password prompt to allow just that command). Turns itself off on low battery, after the chosen time, when the Mac gets too hot, and if Pockdoor quits or crashes. Switch it from the menu bar, Settings or the phone's Mac tab; ☕︎ in the menu bar while it's on.
 - **Continue the phone's website on the Mac**: the Overview shows which website the phone's browser has open (Chrome, Samsung Internet, Firefox, Edge, Brave…), with **Open on Mac** (⇧⌘O) and a menu bar item. Read from the address bar by the Mouse & keyboard Accessibility service; only the address, only to the paired Mac. When the address bar shows only the domain (Samsung Internet), Pockdoor takes the full address from the link you tapped to get there, or from a link on the previous page whose text matches the new page title. Pages opened from another app (no tap in the browser) fall back to the domain.

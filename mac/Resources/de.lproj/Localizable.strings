@@ -567,7 +567,7 @@
 
 /* Continue on the phone */
 "Continue on the phone when I lock the Mac" = "Am Handy weitermachen, wenn ich den Mac sperre";
-"The web page you had open waits on the phone as a notification and goes away when you unlock. Private windows in Chrome, Brave, Edge and Arc are left out. Safari doesn't tell PhoneCast which windows are private." = "Die offene Webseite wartet als Mitteilung auf dem Handy und verschwindet beim Entsperren. Private Fenster in Chrome, Brave, Edge und Arc werden ausgelassen. Safari verrät PhoneCast nicht, welche Fenster privat sind.";
+"The web page you had open waits on the phone as a notification and goes away when you unlock. Private windows in Chrome, Brave, Edge and Arc are left out. Safari doesn't tell Pockdoor which windows are private." = "Die offene Webseite wartet als Mitteilung auf dem Handy und verschwindet beim Entsperren. Private Fenster in Chrome, Brave, Edge und Arc werden ausgelassen. Safari verrät Pockdoor nicht, welche Fenster privat sind.";
 /* Login codes from texts */
 "Login code" = "Anmeldecode";
 "Copy code" = "Code kopieren";

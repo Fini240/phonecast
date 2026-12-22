@@ -238,7 +238,7 @@ class HubService : Service() {
         nm.createNotificationChannel(NotificationChannel(CHANNEL_HANDOFF, tr("Continue from the Mac"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(true); vibrationPattern = longArrayOf(0, 60) })
         listOf("handoff", "handoffLive").forEach { nm.deleteNotificationChannel(it) }   // a channel can't be changed afterwards
         Dimmer.restoreLeftover(this)
-        UpdatePrompt.startBackground(this)   // "PhoneCast X is available" as a notification, every 6 hours
+        UpdatePrompt.startBackground(this)   // "Pockdoor X is available" as a notification, every 6 hours
     }
 
     /** A link from the Mac when no activity may be started from here: a heads-up to tap. */

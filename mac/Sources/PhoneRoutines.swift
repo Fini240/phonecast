@@ -126,7 +126,7 @@ struct PhoneRoutinesSection: View {
     var body: some View {
         Section("Battery alerts & routines") {
             Toggle("Continue on the phone when I lock the Mac", isOn: $handoff.on)
-            Text("The web page you had open waits on the phone as a notification and goes away when you unlock. Private windows in Chrome, Brave, Edge and Arc are left out. Safari doesn't tell PhoneCast which windows are private.")
+            Text("The web page you had open waits on the phone as a notification and goes away when you unlock. Private windows in Chrome, Brave, Edge and Arc are left out. Safari doesn't tell Pockdoor which windows are private.")
                 .font(.caption).foregroundStyle(.tertiary)
             Toggle("Alert when the phone battery gets low", isOn: $r.lowOn)
             if r.lowOn {
