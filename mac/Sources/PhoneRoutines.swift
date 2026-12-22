@@ -123,11 +123,13 @@ final class PhoneRoutines: ObservableObject {
 struct PhoneRoutinesSection: View {
     @ObservedObject private var r = PhoneRoutines.shared
     @ObservedObject private var handoff = Handoff.shared
+    @AppStorage("loginCodes") private var loginCodes = true
     var body: some View {
         Section("Battery alerts & routines") {
             Toggle("Continue on the phone when I lock the Mac", isOn: $handoff.on)
-            Text("The web page you had open waits on the phone as a notification and goes away when you unlock. Private windows in Chrome, Brave, Edge and Arc are left out. Safari doesn't tell Pockdoor which windows are private.")
+            Text("The web page you had open in Chrome, Brave, Edge or Arc waits on the phone as a notification and goes away when you unlock. Private windows are left out. Safari isn't supported, because it doesn't tell Pockdoor which windows are private.")
                 .font(.caption).foregroundStyle(.tertiary)
+            Toggle("Show login codes from texts", isOn: $loginCodes)
             Toggle("Alert when the phone battery gets low", isOn: $r.lowOn)
             if r.lowOn {
                 Picker("Low at", selection: $r.lowAt) { ForEach([10, 15, 20, 25, 30], id: \.self) { Text("\($0) %").tag($0) } }

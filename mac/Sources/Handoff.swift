@@ -48,13 +48,12 @@ final class Handoff: ObservableObject {
     private var bag = Set<AnyCancellable>()
 
     // By bundle id, not by name: "Google Chrome" can also mean another copy, like the one browser tests use.
-    // Chromium browsers tell a private window apart ("mode"); Arc has its own property. Safari doesn't say.
+    // Chromium browsers tell a private window apart ("mode"); Arc has its own property. Safari doesn't, so it is left out: a private page must never reach the phone.
     private static let scripts: [String: String] = {
         func chromium(_ id: String) -> String { """
             tell application id "\(id)" to return (URL of active tab of front window) & linefeed & (mode of front window) & linefeed & (title of active tab of front window)
             """ }
         return [
-            "com.apple.Safari": "tell application id \"com.apple.Safari\" to return (URL of front document) & linefeed & \"normal\" & linefeed & (name of front document)",
             "com.google.Chrome": chromium("com.google.Chrome"),
             "com.brave.Browser": chromium("com.brave.Browser"),
             "com.microsoft.edgemac": chromium("com.microsoft.edgemac"),
@@ -118,8 +117,11 @@ final class Handoff: ObservableObject {
         waiting = nil
         guard offered else { return }
         guard Hub.shared.connected else { return }   // flush() takes it away as soon as the phone is back
-        offered = false
-        Hub.shared.request("handoff.clear") { _ in }
+        Hub.shared.request("handoff.clear") { [weak self] r in
+            // connection lost on the way: stays "offered", so flush() clears it when the phone is back
+            if case .failure = r, !Hub.shared.connected { return }
+            if self?.away == false { self?.offered = false }
+        }
     }
 
     private func flush() {
@@ -130,8 +132,9 @@ final class Handoff: ObservableObject {
         offered = true
         log.notice("offered")
         Hub.shared.request("handoff.offer", ["url": w.page.url, "title": w.page.title]) { [weak self] r in
-            // an older phone app doesn't know the request; nothing to bother anyone with
-            if case .failure(let e) = r { self?.offered = false; self?.log.notice("the phone refused: \(e.message, privacy: .public)") }
+            // An older phone app doesn't know the request; nothing to bother anyone with. It stays "offered": the phone
+            // may have shown it and only the answer got lost, and clearing nothing does no harm.
+            if case .failure(let e) = r { self?.log.notice("the phone refused: \(e.message, privacy: .public)") }
         }
     }
 
@@ -151,7 +154,9 @@ final class Handoff: ObservableObject {
     }
 
     private static func permission(_ id: String, ask: Bool) -> Bool {
-        guard let d = NSAppleEventDescriptor(bundleIdentifier: id).aeDesc else { return false }
-        return AEDeterminePermissionToAutomateTarget(d, typeWildCard, typeWildCard, ask) == noErr
+        let target = NSAppleEventDescriptor(bundleIdentifier: id)
+        return withExtendedLifetime(target) {   // aeDesc points into it
+            target.aeDesc.map { AEDeterminePermissionToAutomateTarget($0, typeWildCard, typeWildCard, ask) == noErr } ?? false
+        }
     }
 }

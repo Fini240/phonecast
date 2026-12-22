@@ -346,6 +346,8 @@ class HubService : Service() {
 
     fun send(type: Int, payload: ByteArray = ByteArray(0)) { clients.forEach { it.control(type, payload) } }
     fun sendJson(type: Int, o: JSONObject) = send(type, o.toString().toByteArray())
+    /** A login code: only to Macs, the only ones that show it. */
+    fun sendCode(o: JSONObject) = clients.filter { it.os == "mac" }.forEach { it.control(HubProto.EVENT, o.toString().toByteArray()) }
     /** An agents request to the computer that hosts them ([Agents.host]). */
     /** This phone's own address on the connection [to] came in on (for servers the computer should reach). */
     fun localAddressFor(to: Any?): String? = (to as? Client)?.socket?.let { WebDav.localAddressFor(it) }

@@ -109,14 +109,14 @@ class SmsCodeObserver(private val hub: HubService) {
                     if (System.currentTimeMillis() - rows.getLong(1) !in -10_000L..120_000L) continue
                     val (code, from) = SmsCodes.extract(rows.getString(2) ?: continue, rows.getString(3).orEmpty()) ?: continue
                     if (!stopped && hub.connected && Prefs.smsCodes(hub)) {
-                        hub.sendJson(HubProto.EVENT, org.json.JSONObject().put("e", "code")
+                        hub.sendCode(org.json.JSONObject().put("e", "code")
                             .put("code", code).put("from", from).put("id", id))
                     }
                 }
             }
         } catch (_: Exception) {
             // Access can change between the permission check and any cursor read. Never log SMS data.
-            worker.postDelayed(scan, 5000)
+            worker.postDelayed(scan, 30_000)
         }
     }
 }

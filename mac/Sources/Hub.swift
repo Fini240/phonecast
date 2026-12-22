@@ -630,7 +630,8 @@ final class Hub: NSObject, NSMenuDelegate {
             guard let o = json(p) else { return }
             switch o["e"] as? String {
             case "code":
-                guard let code = o["code"] as? String, NativeNotify.validCode(code),
+                guard UserDefaults.standard.object(forKey: "loginCodes") as? Bool ?? true,
+                      let code = o["code"] as? String, NativeNotify.validCode(code),
                       let from = o["from"] as? String, from.count <= 40,
                       from.rangeOfCharacter(from: .controlCharacters) == nil,
                       store.allowsNotification(store.phoneStatus["smsPackage"] as? String ?? "sms") else { return }
