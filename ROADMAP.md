@@ -1,4 +1,4 @@
-# PhoneCast — after the core is reliable
+# Pockdoor — after the core is reliable
 
 ## Verified on one Fold7 and Mac, December 16, 2026
 
