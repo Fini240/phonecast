@@ -306,10 +306,14 @@ object PhoneAgentPolicy {
     private val harmlessWhole = setOf("back", "zuruck", "navigate up", "nach oben", "search", "suche", "suchen", "menu", "more options", "weitere optionen", "home", "startseite", "close", "schliessen")
     private val price = Regex("""([€$£¥]|\b(eur|usd|chf|gbp)\b)\s*\d|\d\s*([€$£¥]|\b(eur|usd|chf|gbp|euro)\b)""")
 
+    /** Keys of a calculator. Not "+": that adds and follows elsewhere. */
+    private val calculator = setOf("×", "÷", "=", "−", "%")
+
     /** Says or hints at sending, buying, deleting, calling and the like (or can't be read by these rules at all). */
     fun riskyLabel(s: String): Boolean {
         if (s.isBlank()) return false
         val shown = strip(s)
+        if (shown.trim() in calculator) return false
         if (shown.none { it.isLetterOrDigit() }) return true                                    // "➤", "👍", "✓"
         if (shown.any { it.isLetter() && Character.UnicodeScript.of(it.code) != Character.UnicodeScript.LATIN && Character.UnicodeScript.of(it.code) != Character.UnicodeScript.COMMON }) return true
         val w = words(s); val p = w.joinToString(" ")

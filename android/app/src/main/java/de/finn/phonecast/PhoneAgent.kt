@@ -139,7 +139,7 @@ object PhoneAgent {
                 .setSmallIcon(R.drawable.ic_tab_agents)
                 .setContentTitle(title).setContentText(body)
                 .setStyle(Notification.BigTextStyle().bigText(body))
-                .setCategory(Notification.CATEGORY_REMINDER)
+                .setCategory(Notification.CATEGORY_REMINDER).setGroup(CHANNEL_ASK)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setLocalOnly(true)                              // not on a watch or another device
                 .setDeleteIntent(answer(false))
@@ -168,7 +168,14 @@ object PhoneAgent {
             .setSmallIcon(R.drawable.ic_tab_agents)
             .setContentTitle(tr("{0} is using this phone", agent))
             .setContentText(tr("From {0}. Stop ends it at once.", computer))
-            .setOngoing(true).setLocalOnly(true).setOnlyAlertOnce(true)
+            .setOngoing(true).setLocalOnly(true).setOnlyAlertOnce(true).setGroup(CHANNEL_LIVE)
+            // a "live update" (Android 16): stays apart from the other notifications, so Stop is always in sight
+            .apply {
+                extras.putBoolean("android.requestPromotedOngoing", true)
+                if (Build.VERSION.SDK_INT >= 36) try {
+                    Notification.Builder::class.java.getMethod("setShortCriticalText", String::class.java).invoke(this, tr("Agent"))
+                } catch (_: Exception) {}
+            }
             .setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true).setWhen(System.currentTimeMillis() + gate.left())
             .setDeleteIntent(stop)                               // newer Androids let you swipe it away: that stops it too
             .addAction(Notification.Action.Builder(null, tr("Stop"), stop).build())

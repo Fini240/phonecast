@@ -499,6 +499,11 @@ class PhoneAgentPolicyTest {
         clock += AgentGate.ANSWER_MS; assertFalse(g.open(b))
     }
 
+    @Test fun calculatorKeysDontAsk() {
+        for (k in listOf("×", "÷", "=", "−", "%", "Multiplication")) assertFalse(k, P.riskyLabel(k))
+        for (k in listOf("+", "➤", "✓", "✕", "= ➤", ">")) assertTrue(k, P.riskyLabel(k))
+    }
+
     @Test fun oneActionAtATime() {
         g.exclusive { refused("busy") { g.exclusive { } } }
         try { g.exclusive { throw IllegalStateException() } } catch (_: IllegalStateException) {}
