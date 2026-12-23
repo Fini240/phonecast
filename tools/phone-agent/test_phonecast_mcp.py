@@ -176,7 +176,19 @@ class WithApp(Base):
             p.stdout.close()
         self.addCleanup(end)
         self.assertTrue(wait(lambda: out))
+        self.proc = p
         return out
+
+    def test_switched_off_hangs_up_and_takes_the_socket_away(self):
+        out = self.app()
+        _, _, call = self.raw()
+        self.assertTrue(call("start", {"reason": "r", "agent": "a"})["ok"])
+        self.proc.stdin.write("off\n"); self.proc.stdin.flush()
+        self.assertTrue(wait(lambda: any(l.startswith("agent.stop") for l in out)))   # the phone session ends too
+        self.assertFalse(os.path.exists(self.path))
+        self.proc.stdin.write("on\n"); self.proc.stdin.flush()
+        self.assertTrue(wait(lambda: "on\n" in out))
+        self.assertTrue(self.raw()[2]("start", {"reason": "r", "agent": "a"})["ok"])
 
     def raw(self):
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

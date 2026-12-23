@@ -22,6 +22,7 @@ class CastTile : TileService() {
             qsTile?.apply { state = Tile.STATE_INACTIVE; updateTile() }
             return
         }
+        AutoAllow.requested()
         val i = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(MainActivity.EXTRA_RESUME, true)

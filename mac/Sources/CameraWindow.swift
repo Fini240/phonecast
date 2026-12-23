@@ -35,6 +35,7 @@ final class CameraReceiver {
         }
         decode.async {
             defer { self.slots.signal() }
+            self.sink.onImage = { Webcam.shared.show($0, turns: turns) }
             self.sink.frame(Data(p.dropFirst(13)))
         }
     }
@@ -42,7 +43,7 @@ final class CameraReceiver {
     func ended() {
         done?()
         done = nil
-        decode.async { self.sink.reset(); self.sink.layer.flushAndRemoveImage() }
+        decode.async { self.sink.reset(); self.sink.layer.flushAndRemoveImage(); Webcam.shared.stop() }
     }
 }
 

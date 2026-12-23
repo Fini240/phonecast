@@ -82,7 +82,7 @@ class Bridge:
             s.settimeout(TIMEOUT)
             s.connect(self.path)
         except OSError:
-            raise PhoneError("Pockdoor isn't running on this Mac, or it is too old for this.") from None
+            raise PhoneError("Pockdoor isn't running on this Mac, or 'AI agents on the phone' is off in its Settings. Ask the user to turn it on.") from None
         self.sock, self.buf = s, b""
 
     def _gone(self):

@@ -49,11 +49,31 @@ final class PhoneAgentBridge {
     private let idle: Double
     private var idleTimer: DispatchSourceTimer?
 
+    /// The switch in Settings ("AI agents on the phone"), off by default: without it there is no socket at all.
+    static weak var app: PhoneAgentBridge?
+    static var enabled: Bool {
+        get { UserDefaults.standard.bool(forKey: "phoneAgent") }
+        set { UserDefaults.standard.set(newValue, forKey: "phoneAgent"); if newValue { app?.start() } else { app?.close() } }
+    }
+
+    /// Hangs up on every agent (which ends its session on the phone) and takes the socket away.
+    func close() {
+        q.sync {
+            guard source != nil else { return }
+            idleTimer?.cancel(); idleTimer = nil
+            source?.cancel(); source = nil
+            Darwin.close(listenFd); listenFd = -1
+            unlink(path)
+            conns.values.forEach { shutdown($0.fd, SHUT_RDWR) }
+        }
+    }
+
     init(path: String, idle: Double = 30, forward: @escaping Forward) { self.path = path; self.idle = idle; self.forward = forward }
 
     /// False (with a line in the log) when the socket can't be made safely.
     @discardableResult
     func start() -> Bool {
+        if q.sync(execute: { source != nil }) { return true }
         let dir = (path as NSString).deletingLastPathComponent
         mkdir(dir, 0o700)
         var st = stat()
@@ -75,7 +95,7 @@ final class PhoneAgentBridge {
             guard st.st_mode & S_IFMT == S_IFSOCK, st.st_uid == getuid() else { NSLog("phone agent: something else is at the socket's path"); return false }
             let probe = socket(AF_UNIX, SOCK_STREAM, 0)
             let alive = with { connect(probe, $0, $1) } == 0
-            close(probe)
+            Darwin.close(probe)
             if alive { NSLog("phone agent: another PhoneCast already serves the socket"); return false }
             unlink(path)
         }
@@ -84,7 +104,7 @@ final class PhoneAgentBridge {
         _ = fcntl(fd, F_SETFD, FD_CLOEXEC)
         // between bind and chmod the 0700 folder keeps everybody else out
         guard with({ bind(fd, $0, $1) }) == 0, chmod(path, 0o600) == 0, listen(fd, 4) == 0 else {
-            NSLog("phone agent: socket failed (\(errno))"); close(fd); return false
+            NSLog("phone agent: socket failed (\(errno))"); Darwin.close(fd); return false
         }
         _ = fcntl(fd, F_SETFL, O_NONBLOCK)
         listenFd = fd
@@ -107,7 +127,7 @@ final class PhoneAgentBridge {
         let fd = Darwin.accept(listenFd, nil, nil)
         guard fd >= 0 else { return }
         var uid = uid_t.max, gid = gid_t.max
-        guard getpeereid(fd, &uid, &gid) == 0, uid == getuid(), conns.count < Self.maxConnections else { close(fd); return }
+        guard getpeereid(fd, &uid, &gid) == 0, uid == getuid(), conns.count < Self.maxConnections else { Darwin.close(fd); return }
         var one: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))   // a client that went away must not end the app
         var wait = timeval(tv_sec: 5, tv_usec: 0)
@@ -139,7 +159,7 @@ final class PhoneAgentBridge {
             conns.removeValue(forKey: ObjectIdentifier(c))
             // the agent is gone: so is its session, and any open question on the phone
             if owner === c { owner = nil; end(gen) }
-            c.write.lock(); c.open = false; close(c.fd); c.write.unlock()
+            c.write.lock(); c.open = false; Darwin.close(c.fd); c.write.unlock()
         }
     }
 

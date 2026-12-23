@@ -21,6 +21,7 @@
     <!-- a Hermes dashboard speaks plain HTTP (over Tailscale / the home LAN) -->
     <key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict>
     <key>NSAppleEventsUsageDescription</key><string>Pockdoor reads the address of your browser's open tab to open it on the phone.</string>
+    <key>NSCameraUsageDescription</key><string>Pockdoor shows the phone's camera to your video call apps through OBS Virtual Camera. It doesn't record this Mac's camera.</string>
     <key>NSMicrophoneUsageDescription</key><string>Voice chat with the PC dashboard's assistant.</string>
     <key>NSLocalNetworkUsageDescription</key><string>Pockdoor finds your phone on the local network and receives its screen.</string>
     <!-- phonecast://send?f=<path>… and phonecast://link?u=<url>, used by the Share extension -->

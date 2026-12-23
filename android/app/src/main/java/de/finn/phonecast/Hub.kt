@@ -665,7 +665,7 @@ class HubService : Service() {
                 clients.forEach { if (it !== c) it.control(HubProto.CLIP, p) }
             }
             HubProto.NOTIF_ACTION -> NotifListener.instance?.action(JSONObject(String(p)))
-            HubProto.CAST_REQUEST -> requestCast()
+            HubProto.CAST_REQUEST -> requestCast(c)
             HubProto.POINTER -> InputService.instance?.pointerPacket(p)
             HubProto.REQ -> features.handle(JSONObject(String(p)), c)
             HubProto.AGENT_RESP, HubProto.AGENT_EVENT -> Agents.packet(this, c, type, p, c.name)
@@ -756,9 +756,10 @@ class HubService : Service() {
     }
 
     /** The Mac's "Cast phone": open the share prompt (an accessibility service may start activities). */
-    private fun requestCast() {
+    private fun requestCast(c: Client) {
         if (PhoneAgent.asking) return   // nothing comes to the front while an agent's question is open
         if (CaptureService.instance != null) { send(HubProto.CAST_READY); return }
+        if (c.pairedName != null) AutoAllow.requested()   // a computer that only knows the PIN always asks
         val open = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(MainActivity.EXTRA_RESUME, true)

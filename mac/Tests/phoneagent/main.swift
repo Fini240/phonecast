@@ -30,4 +30,4 @@ let bridge = PhoneAgentBridge(path: CommandLine.arguments[1], idle: idle) { m, p
 }
 guard bridge.start() else { print("refused"); exit(1) }
 print("ready")
-while readLine() != nil {}
+while let l = readLine() { if l == "off" { bridge.close(); print("off") } else if l == "on" { print(bridge.start() ? "on" : "refused") } }

@@ -110,6 +110,12 @@ object Prefs {
     fun autoClip(c: Context): Boolean = p(c).getBoolean("autoClip", true)
     fun setAutoClip(c: Context, v: Boolean) = p(c).edit().putBoolean("autoClip", v).apply()
 
+    /** Paired computers get the screen / the camera without a tap on the phone (AutoAllow.kt, CameraService.kt). */
+    fun autoScreen(c: Context): Boolean = p(c).getBoolean("autoScreen", false)
+    fun setAutoScreen(c: Context, v: Boolean) = p(c).edit().putBoolean("autoScreen", v).apply()
+    fun autoCamera(c: Context): Boolean = p(c).getBoolean("autoCamera", false)
+    fun setAutoCamera(c: Context, v: Boolean) = p(c).edit().putBoolean("autoCamera", v).apply()
+
     /** Hermes dashboard address ("" = learn it from the Mac; no PC tab without one). */
     fun dashboard(c: Context): String = p(c).getString("dashboard", "") ?: ""
     fun setDashboard(c: Context, v: String) = p(c).edit().putString("dashboard", v).apply()

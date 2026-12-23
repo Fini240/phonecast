@@ -68,15 +68,31 @@ internal object CameraShare {
                     CHANNEL_ASK, tr("Computers asking for the camera"), NotificationManager.IMPORTANCE_HIGH))
                 check(ctx.visibleChannel(CHANNEL) && ctx.visibleChannel(CHANNEL_ASK))
                 val open = Intent(ctx, CameraConsentActivity::class.java).putExtra(TOKEN, c.token)
-                val tap = PendingIntent.getActivity(ctx, REQUEST, open,
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT)
-                ctx.notifications().notify(REQUEST, Notification.Builder(ctx, CHANNEL_ASK)
-                    .setSmallIcon(android.R.drawable.ic_menu_camera).setContentTitle(c.title)
-                    .setContentText(tr("Tap to choose.")).setGroup(CHANNEL_ASK)   // never folded into the other notifications
-                    .setContentIntent(tap).setAutoCancel(true).setTimeoutAfter(60_000).build())
                 main.postDelayed({ if (call === c && session.state is CameraState.Pending) end(ctx, c) }, 60_000)
+                if (withoutAsking(ctx) && InputService.instance?.let { svc ->
+                        // Android only lets an app that is in front start the camera, so the see-through screen opens for a moment
+                        try { svc.startActivity(Intent(open).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)); true }
+                        catch (_: Exception) { false }
+                    } == true) {
+                    main.postDelayed({ if (pending(open) === c && c.consent == null) try { ask(ctx, c, open) } catch (_: Exception) { end(ctx, c) } }, 1_500)
+                    return@post
+                }
+                ask(ctx, c, open)
             } catch (_: Exception) { end(ctx, c) }
         }
+    }
+
+    /** "Use the camera without asking" (Settings, off by default); a locked phone always asks. */
+    fun withoutAsking(ctx: Context) = Prefs.autoCamera(ctx) && !AutoAllow.locked(ctx) && !PhoneAgent.asking &&
+        ctx.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    private fun ask(ctx: Context, c: CameraCall, open: Intent) {
+        val tap = PendingIntent.getActivity(ctx, REQUEST, open,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT)
+        ctx.notifications().notify(REQUEST, Notification.Builder(ctx, CHANNEL_ASK)
+            .setSmallIcon(android.R.drawable.ic_menu_camera).setContentTitle(c.title)
+            .setContentText(tr("Tap to choose.")).setGroup(CHANNEL_ASK)   // never folded into the other notifications
+            .setContentIntent(tap).setAutoCancel(true).setTimeoutAfter(60_000).build())
     }
 
     fun find(i: Intent?) = call?.takeIf { it.peer.isOpen && it.token == i?.getStringExtra(TOKEN) }
@@ -106,6 +122,7 @@ class CameraConsentActivity : Activity() {
         super.onCreate(savedInstanceState)
         val c = CameraShare.pending(intent) ?: return finish()
         c.consent = this
+        if (CameraShare.withoutAsking(this)) return start()
         dialog = AlertDialog.Builder(this).setTitle(c.title)
             .setPositiveButton(tr("Start camera")) { _, _ ->
                 if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) start()

@@ -139,7 +139,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
         try? AgentShell.writeScript()
         AgentHub.shared.start()
         AgentWeb.shared.start()
-        phoneAgent.start()
+        PhoneAgentBridge.app = phoneAgent
+        if PhoneAgentBridge.enabled { phoneAgent.start() }
         UpdateCheck.shared.start()
         AutoLock.shared.start()
         Handoff.shared.start()
@@ -964,7 +965,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
         }
     }
 
-    func applicationWillTerminate(_ n: Notification) { link?.close(); UsbBridge.shared.stop(); Advanced.stopAll(); LidAwake.shared.stopOnQuit(); Desk.shared.stopOnQuit(); AwdlGuard.shared.stopOnQuit() }
+    func applicationWillTerminate(_ n: Notification) { link?.close(); Webcam.shared.stopOnQuit(); if PhoneAgentBridge.enabled { phoneAgent.close() }; UsbBridge.shared.stop(); Advanced.stopAll(); LidAwake.shared.stopOnQuit(); Desk.shared.stopOnQuit(); AwdlGuard.shared.stopOnQuit() }
 
     private func connect(_ ep: NWEndpoint, label: String, pin: String) {
         link?.onState = nil; link?.onPacket = nil

@@ -706,7 +706,7 @@ class MainActivity : Activity() {
 
     private fun castParts() {
         val status = u.Status(16f)
-        val startBtn = u.primary("") { toggleCast() }
+        val startBtn = u.primary("") { AutoAllow.requested(); toggleCast() }
         castStatus = status; castBtn = startBtn
         val res = u.Segmented("Resolution (long side)", listOf("1280" to 1280, "1920" to 1920, "2560" to 2560, "Native" to 0),
             { Prefs.maxSize(this) }, { v -> Prefs.setMaxSize(this, v); CaptureService.instance?.restartVideo() }) { tr("{0} px, set by the computer", it) }
@@ -777,6 +777,21 @@ class MainActivity : Activity() {
         val clip = u.SwitchRow("Sync clipboard", { Prefs.autoClip(this) }) { on -> Prefs.setAutoClip(this, on); tick() }
         val relay = u.SwitchRow("Reachable away from home", { Prefs.relay(this) }) { on -> Prefs.setRelay(this, on); Relay.restart(this); tick() }
         val shots = u.SwitchRow("Send new screenshots", { Prefs.autoShots(this) }) { on -> Prefs.setAutoShots(this, on); tick() }
+        val autoScreen = u.SwitchRow("Show the screen without asking", { Prefs.autoScreen(this) }) { on -> Prefs.setAutoScreen(this, on); tick() }
+        val autoCamera = u.SwitchRow("Use the camera without asking", { Prefs.autoCamera(this) }) { on ->
+            Prefs.setAutoCamera(this, on)
+            if (on && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_CAMERA)
+            tick()
+        }
+        updaters += {
+            val a11y = InputService.instance == null
+            autoScreen.refresh(if (Prefs.autoScreen(this) && a11y) "Needs Mouse & keyboard (Permissions above)" else "“Mirror phone” on the computer starts right away")
+            autoCamera.refresh(when {
+                Prefs.autoCamera(this) && a11y -> "Needs Mouse & keyboard (Permissions above)"
+                Prefs.autoCamera(this) && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED -> "Needs the camera permission"
+                else -> "“Phone camera” on the Mac starts right away"
+            })
+        }
         val dashView = u.label("", 14f, secondary = true)
         // install straight from here: same download + Android installer as the Home card
         val updInstall = u.primary("Install update") {
@@ -889,6 +904,8 @@ class MainActivity : Activity() {
                             .setNegativeButton(tr("Cancel"), null).show()
                     })),
             permCard,
+            u.card(u.title("Allow without asking"), autoScreen.view, autoCamera.view,
+                u.hint("Only for computers paired by QR code, and only while the phone is unlocked. Programs running on such a computer can then start the screen or camera too. Android always shows when one is on. AI agents still ask every time.")),
             u.card(u.title("Sync"), clip.view, shots.view, relay.view),
             u.card(u.details("PC dashboard (optional)", dashView,
                 u.tonal("Set the dashboard address…") { askDashboard() })),
@@ -1072,6 +1089,7 @@ class MainActivity : Activity() {
         val req = if (android.os.Build.VERSION.SDK_INT >= 34)
             mpm.createScreenCaptureIntent(android.media.projection.MediaProjectionConfig.createConfigForDefaultDisplay())
         else mpm.createScreenCaptureIntent()
+        AutoAllow.arm(this)
         @Suppress("DEPRECATION")
         startActivityForResult(req, REQ_CAPTURE)
     }
@@ -1094,6 +1112,7 @@ class MainActivity : Activity() {
             return
         }
         if (requestCode != REQ_CAPTURE) return
+        AutoAllow.disarm()
         if (resultCode != RESULT_OK || data == null) { toast("Screen sharing was not allowed"); return }
         startForegroundService(Intent(this, CaptureService::class.java)
             .putExtra(CaptureService.EXTRA_CODE, resultCode).putExtra(CaptureService.EXTRA_DATA, data))
@@ -1116,6 +1135,7 @@ class MainActivity : Activity() {
         private const val REQ_CAPTURE = 2
         private const val REQ_FILES = 3
         private const val REQ_FEATURES = 4
+        private const val REQ_CAMERA = 5
         const val EXTRA_RESUME = "resume"
     }
 }

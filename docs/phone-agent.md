@@ -4,7 +4,7 @@ Claude Code, Codex or any other MCP client on the Mac can read and operate the p
 
 ## Set up
 
-Pockdoor on the phone needs "Mouse & keyboard" and notifications turned on. On the Mac, with Pockdoor running, register the server once, from the Pockdoor repo:
+Pockdoor on the phone needs "Mouse & keyboard" and notifications turned on. On the Mac, turn on **Settings → AI agents on the phone** in Pockdoor (off by default; while it is off, the socket doesn't exist). Then register the server once, from the Pockdoor repo:
 
     claude mcp add --scope user phonecast -- python3 "$PWD/tools/phone-agent/phonecast_mcp.py"
 
@@ -31,13 +31,14 @@ Neither typed text nor screen contents are logged. The question on the phone sho
 
 ## The Mac side
 
-The app serves `~/.phonecast/phone-agent.sock` (folder 0700, socket 0600, same user only), never a network port. It passes on eight fixed operations and refuses everything else, with size and rate limits and one session at a time.
+With the switch in Settings on, the app serves `~/.phonecast/phone-agent.sock` (folder 0700, socket 0600, same user only), never a network port. It passes on eight fixed operations and refuses everything else, with size and rate limits and one session at a time.
 
 ## Limits
 
 **These rules limit an agent that uses this tool. They do not contain a program that runs as you on the Mac.** Such a program can use Pockdoor's pairing or the Agents web page (port 27190, sign-in code in `~/.phonecast/agents/web-code`) directly. That way it can control the phone, send text messages, answer notifications and open apps without a session, without a question and without these rules. Stop doesn't end that either. Only give agents that run without permission prompts access to a Mac account you would trust with the phone.
 
 - The phone ignores input from Pockdoor while it asks. It can't tell whether another accessibility app or USB debugging presses Allow.
+- With "Show the screen without asking" or "Use the camera without asking" on (phone settings, off by default), a program on the Mac can also start the mirror or the camera without a tap. An agent's phone session still asks every time.
 - A press that is already on its way to an app when you tap Stop still arrives.
 - Any program running as you can open the socket. The name of the agent in the question is what the program says about itself.
 - The rules recognise words. A button that sends something but is called something harmless is pressed without a question, and languages other than English and German are only partly covered.

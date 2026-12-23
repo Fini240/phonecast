@@ -16,6 +16,8 @@ final class VideoSink {
     private(set) var frames = 0
     private(set) var decodeMs = 0.0
     var onNeedKeyframe: (() -> Void)?
+    /// Every decoded picture (the phone camera as a webcam).
+    var onImage: ((CVPixelBuffer) -> Void)?
     private var waitingForKey = true
 
     private let recordable: Bool
@@ -91,6 +93,7 @@ final class VideoSink {
     }
 
     private func show(_ image: CVImageBuffer) {
+        onImage?(image)
         var fmt: CMVideoFormatDescription?
         guard CMVideoFormatDescriptionCreateForImageBuffer(allocator: kCFAllocatorDefault, imageBuffer: image, formatDescriptionOut: &fmt) == noErr, let fmt else { return }
         var timing = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: .zero, decodeTimeStamp: .invalid)

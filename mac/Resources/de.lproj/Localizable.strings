@@ -574,3 +574,20 @@
 "Copy code" = "Code kopieren";
 "Click to copy" = "Zum Kopieren klicken";
 "Tap the request on your phone to start its camera." = "Tippe auf die Anfrage auf deinem Handy, um seine Kamera zu starten.";
+
+/* Phone camera as a webcam */
+"Webcam" = "Webcam";
+"Phone camera in video calls" = "Handykamera in Videoanrufen";
+"Use the phone camera as a webcam" = "Handykamera als Webcam nutzen";
+"Start “Phone camera” in the Overview, then choose “OBS Virtual Camera” as the camera in Discord, WhatsApp or another app. OBS itself can stay closed. Only the picture comes from the phone, not the sound." = "Starte in der Übersicht „Handykamera“ und wähle dann in Discord, WhatsApp oder einer anderen App „OBS Virtual Camera“ als Kamera. OBS selbst kann geschlossen bleiben. Vom Handy kommt nur das Bild, nicht der Ton.";
+"One step is missing: in OBS, click “Start Virtual Camera” once and allow “OBS Virtual Camera” in System Settings → General → Login Items & Extensions → Camera Extensions. After that OBS can stay closed." = "Ein Schritt fehlt noch: Klicke in OBS einmal auf „Virtuelle Kamera starten“ und erlaube „OBS Virtual Camera“ unter Systemeinstellungen → Allgemein → Anmeldeobjekte & Erweiterungen → Kameraerweiterungen. Danach kann OBS geschlossen bleiben.";
+"macOS needs a camera extension for this. The free app OBS Studio brings one: install it, start its virtual camera once and allow it. After that OBS can stay closed." = "macOS braucht dafür eine Kameraerweiterung. Das kostenlose OBS Studio bringt eine mit: installieren, einmal die virtuelle Kamera starten und erlauben. Danach kann OBS geschlossen bleiben.";
+"Open OBS" = "OBS öffnen";
+"Get OBS Studio" = "OBS Studio holen";
+
+/* AI agents on the phone */
+"AI agents" = "KI-Agenten";
+"AI agents on the phone" = "KI-Agenten am Handy";
+"Let AI agents on this Mac ask to use the phone" = "KI-Agenten auf diesem Mac dürfen fragen, ob sie das Handy benutzen können";
+"The phone asks you each time, and Stop on the phone ends it at once. Sending, buying and deleting ask again; banking, password and settings apps stay closed to it. This only limits agents that use Pockdoor's tool: another program on this Mac could still use the phone through the mirror." = "Das Handy fragt jedes Mal, und „Stopp“ am Handy beendet es sofort. Senden, Kaufen und Löschen fragen noch einmal nach; Banking-, Passwort- und Einstellungs-Apps bleiben gesperrt. Das begrenzt nur Agenten, die Pockdoors Werkzeug benutzen: Ein anderes Programm auf diesem Mac könnte das Handy trotzdem über die Spiegelung bedienen.";
+"Open System Settings" = "Systemeinstellungen öffnen";
