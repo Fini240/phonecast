@@ -180,6 +180,8 @@ class InputService : AccessibilityService() {
         if (PhoneAgent.asking && !Fingers.letsGo(type, p)) return
         main.post {
             if (PhoneAgent.asking && !Fingers.letsGo(type, p)) return@post   // queued just before
+            // Neither the mirror nor the Hub pointer may confirm camera access.
+            if (CameraShare.consentVisible) return@post
             try {
                 when (type) {
                     Proto.TOUCH -> if (p.size >= 6) touch(p)
@@ -243,6 +245,10 @@ class InputService : AccessibilityService() {
     }
 
     private fun flush() {
+        if (CameraShare.consentVisible) {
+            fingers.clear(); ending.clear(); dirty = false
+            return
+        }
         if (!dirty || (fingers.isEmpty() && ending.isEmpty())) { dirty = false; return }
         dirty = false
 

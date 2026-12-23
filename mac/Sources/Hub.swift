@@ -19,6 +19,7 @@ enum HT {
     static let screenCursor: UInt8 = 57, screenCursorImg: UInt8 = 58   // to a viewer that draws the pointer itself (a headset)
     // a Meta Quest's view, through the phone (HeadsetWindow.swift)
     static let viewStart: UInt8 = 90, viewStop: UInt8 = 91, viewFormat: UInt8 = 92, viewConfig: UInt8 = 93
+    static let cameraStart: UInt8 = 96, cameraStop: UInt8 = 97, cameraFrame: UInt8 = 98, cameraKey: UInt8 = 99
     static let viewFrame: UInt8 = 94, viewKey: UInt8 = 95
     static let input: UInt8 = 60, macAction: UInt8 = 61, pointer: UInt8 = 62   // pointer: mac->phone, the pointer on the phone (Desk.swift)
     static let req: UInt8 = 70, resp: UInt8 = 71, event: UInt8 = 72
@@ -31,6 +32,7 @@ final class HubLink {
     let queue = DispatchQueue(label: "phonecast.hub", qos: .userInteractive)
     private var closed = false
     var onPacket: ((UInt8, Data) -> Void)?   // called on `queue`
+    var camera: CameraReceiver?   // confined to this authenticated link's queue
     var onReady: (() -> Void)?
     var onClose: ((String) -> Void)?
     private(set) var videoInFlight = 0
@@ -116,6 +118,7 @@ final class HubLink {
         if closed { return }
         closed = true
         conn.cancel()
+        camera?.ended(); camera = nil
         onClose?(why)
     }
 
@@ -570,6 +573,7 @@ final class Hub: NSObject, NSMenuDelegate {
         case HT.input: screen.input(p)       // straight from the network queue: lowest delay
         case HT.macAction: let a = String(decoding: p, as: UTF8.self); DispatchQueue.main.async { MacActions.run(a) }
         case HT.screenKey: screen.forceKeyframe()
+        case HT.cameraFrame, HT.cameraStop: l.camera?.packet(t, p)
         case HT.viewFrame, HT.viewConfig, HT.viewFormat, HT.viewStop: HeadsetWindow.shared.packet(t, p)   // decoded right on the network queue
         case HT.agentReq:
             guard let o = (try? JSONSerialization.jsonObject(with: p)) as? [String: Any] else { return }

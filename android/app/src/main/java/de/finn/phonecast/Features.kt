@@ -43,6 +43,9 @@ class Features(private val ctx: Context, private val hub: HubService) {
         /** Clearing up after a Stop, which itself has taken effect by then. */
         private val stopPool = java.util.concurrent.ThreadPoolExecutor(1, 1, 30, java.util.concurrent.TimeUnit.SECONDS,
             java.util.concurrent.ArrayBlockingQueue(4)) { r -> Thread(r, "feat-agent-stop") }.apply { allowCoreThreadTimeOut(true) }
+        /** The page from the locked Mac: one after the other, so that a quick unlock never overtakes the lock before it. */
+        private val handoffLine = java.util.concurrent.ThreadPoolExecutor(1, 1, 30, java.util.concurrent.TimeUnit.SECONDS,
+            java.util.concurrent.LinkedBlockingQueue()) { r -> Thread(r, "feat-handoff") }.apply { allowCoreThreadTimeOut(true) }
     }
 
     private fun has(p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
@@ -78,6 +81,7 @@ class Features(private val ctx: Context, private val hub: HubService) {
             try { stopPool.execute(rest) } catch (_: java.util.concurrent.RejectedExecutionException) { hub.sendJsonTo(origin, HubProto.RESP, stopAnswer(id, true)) }
             return
         }
+        if (m.startsWith("handoff.")) { handoffLine.execute(run); return }
         if (!m.startsWith("agent.")) { Thread(run, "feat-$id").start(); return }
         try { agentPool.execute(run) } catch (_: java.util.concurrent.RejectedExecutionException) {
             hub.sendJsonTo(origin, HubProto.RESP, JSONObject().put("id", id).put("ok", false).put("error", "busy").put("message", "Too many requests. Slow down."))

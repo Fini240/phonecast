@@ -583,7 +583,7 @@ class HubService : Service() {
             if (relay.startsWith("wss://") && relay.length < 200 && relay != Prefs.relayUrl(this)) {
                 Prefs.setRelayUrl(this, relay); Relay.restart(this)
             }
-            val cl = Client(s, hello.optString("name", qr?.name ?: "Mac"), hello.optString("os", "mac"), hello.optBoolean("fileAck"), qr?.id)
+            val cl = Client(s, hello.optString("name", qr?.name ?: "Mac"), hello.optString("os", "mac"), hello.optBoolean("fileAck"), qr?.id, qr?.name)
             c = cl
             // the same computer reconnecting replaces its old connection; other computers stay
             clients.filter { it.name == cl.name && it.os == cl.os }.forEach { clients.remove(it); it.close() }
@@ -646,6 +646,13 @@ class HubService : Service() {
 
     private fun dispatch(c: Client, type: Int, p: ByteArray, files: HashMap<Int, Incoming>) {
         when (type) {
+            CameraWire.START, CameraWire.STOP, CameraWire.KEY -> {
+                if (p.size == 8 && c.isOpen && c in clients) {
+                    if (c.pairedName != null && c.os == "mac")
+                        CameraShare.receive(applicationContext, c, type, p)
+                    else if (type == CameraWire.START) c.cameraStop(p)
+                }
+            }
             HubProto.PING -> c.control(HubProto.PONG, p)
             HubProto.PONG -> {}
             HubProto.STATUS -> c.status = try { JSONObject(String(p)) } catch (_: Exception) { null }
@@ -1037,12 +1044,20 @@ class HubService : Service() {
      * before bulk packets (file chunks), so a big transfer never delays a notification.
      */
     /** One linked computer; [os] "mac", "windows" or "quest" (a Meta Quest headset, from its HELLO). */
-    private class Client(val socket: Socket, val name: String, val os: String, val fileAck: Boolean = false, val qrId: String? = null) {
+    private class Client(val socket: Socket, val name: String, val os: String, val fileAck: Boolean = false, val qrId: String? = null,
+                         override val pairedName: String? = null) : CameraPeer {
+        @Volatile override var cameraQueue: CameraQueue? = null
+        override fun cameraStop(id: ByteArray) = control(CameraWire.STOP, id)
+        override fun cameraFrame(queue: CameraQueue, key: Boolean, payload: () -> ByteArray): Boolean =
+            queue.offer(key, !open || cameraQueue !== queue || backlog() > 6 || bulkQ.isNotEmpty()) {
+                frame(CameraWire.FRAME, payload())
+            }
+
         /** What it last said about itself (STATUS). */
         @Volatile var status: JSONObject? = null
         /** Files this phone is sending it, by id (for FILE_STOP / FILE_RESULT). */
         val outgoing = java.util.concurrent.ConcurrentHashMap<Int, FileXfer.Outgoing>()
-        val isOpen get() = open
+        override val isOpen get() = open
         private val out = BufferedOutputStream(socket.getOutputStream(), 256 * 1024)
         private val ctrl = LinkedBlockingQueue<ByteArray>()
         private val bulkQ = ArrayBlockingQueue<ByteArray>(6)
@@ -1066,7 +1081,9 @@ class HubService : Service() {
         private fun writeLoop() {
             try {
                 while (open) {
-                    var f = ctrl.poll() ?: bulkQ.poll() ?: ctrl.poll(20, TimeUnit.MILLISECONDS)
+                    // One camera packet at most per flush. Always service messages/files first.
+                    var f = ctrl.poll() ?: bulkQ.poll() ?: cameraQueue?.poll()
+                        ?: ctrl.poll(20, TimeUnit.MILLISECONDS)
                     while (f != null) {
                         out.write(f)
                         f = ctrl.poll() ?: if (ctrl.isEmpty()) bulkQ.poll() else null
@@ -1081,6 +1098,8 @@ class HubService : Service() {
         fun close() {
             if (!open) return
             open = false
+            cameraQueue?.close()
+            CameraShare.lost(this)
             try { socket.close() } catch (_: Exception) {}
         }
     }
