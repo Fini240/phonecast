@@ -35,7 +35,12 @@ import java.io.File
  */
 class Features(private val ctx: Context, private val hub: HubService) {
 
-    companion object { private const val TAG = "PhoneCastFeat" }
+    companion object {
+        private const val TAG = "PhoneCastFeat"
+        /** The page from the locked Mac: one after the other, so that a quick unlock never overtakes the lock before it. */
+        private val handoffLine = java.util.concurrent.ThreadPoolExecutor(1, 1, 30, java.util.concurrent.TimeUnit.SECONDS,
+            java.util.concurrent.LinkedBlockingQueue()) { r -> Thread(r, "feat-handoff") }.apply { allowCoreThreadTimeOut(true) }
+    }
 
     private fun has(p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
@@ -44,7 +49,7 @@ class Features(private val ctx: Context, private val hub: HubService) {
     fun handle(req: JSONObject, origin: Any? = null) {
         val id = req.optInt("id")
         val p = req.optJSONObject("p") ?: JSONObject()
-        Thread({
+        val run = Runnable {
             hub.origin.set(origin)
             val out = JSONObject().put("id", id)
             try {
@@ -56,7 +61,8 @@ class Features(private val ctx: Context, private val hub: HubService) {
                 out.put("ok", false).put("error", "failed").put("message", e.message ?: e.toString())
             }
             hub.sendJsonTo(origin, HubProto.RESP, out)
-        }, "feat-$id").start()
+        }
+        if (req.optString("m").startsWith("handoff.")) handoffLine.execute(run) else Thread(run, "feat-$id").start()
     }
 
     private fun call(m: String, p: JSONObject): Any = when (m) {
