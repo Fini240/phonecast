@@ -26,7 +26,7 @@ static class Program
         catch (Exception e)
         {
             App.Log("CRASH: " + e);
-            MessageBox.Show(e.Message, "PhoneCast crashed");
+            MessageBox.Show(e.Message, "Pockdoor crashed");
         }
     }
 }

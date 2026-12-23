@@ -22,7 +22,7 @@ final class HeadsetWindow: NSObject, NSWindowDelegate {
     func open() {
         show()
         Hub.shared.link?.send(HT.viewStart)
-        message(tr("Asking the headset…\nPut it on and tap the PhoneCast notification there (or press “Show my view on the Mac” in PhoneCast)."))
+        message(tr("Asking the headset…\nPut it on and tap the Pockdoor notification there (or press “Show my view on the Mac” in Pockdoor)."))
     }
 
     func close() { window?.close() }

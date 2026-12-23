@@ -29,7 +29,7 @@ static class Tray
     {
         on ??= Load("tray_on.png"); off ??= Load("tray_off.png");
         menu = new NativeMenu();
-        icon = new TrayIcon { Icon = off, ToolTipText = "PhoneCast", Menu = menu, IsVisible = true };
+        icon = new TrayIcon { Icon = off, ToolTipText = "Pockdoor", Menu = menu, IsVisible = true };
         icon.Clicked += (_, _) => MainForm.Open();
         TrayIcon.SetIcons(Ui.AvApp, new TrayIcons { icon });
         menu.Opening += (_, _) => Build();
@@ -50,7 +50,7 @@ static class Tray
         if (icon == null) return;
         var s = Store.Shared;
         icon.Icon = s.Connected ? on : off;
-        var t = s.Connected ? tr("PhoneCast — linked with {0}", s.PhoneName) : tr("PhoneCast — phone not linked");
+        var t = s.Connected ? tr("Pockdoor — linked with {0}", s.PhoneName) : tr("Pockdoor — phone not linked");
         if (KeepAwake.Shared.On) t = "☕ " + t;
         if (s.Media != null) t += $"\n♪ {(string)s.Media["title"]}";
         icon.ToolTipText = t;
@@ -82,7 +82,7 @@ static class Tray
         var m = menu.Items;
         m.Clear();
         m.Add(Item(s.Connected ? tr("Linked with {0}", s.PhoneName) + (s.PhoneSummary != "" ? " · " + s.PhoneSummary : "") : tr("Phone not linked"), null, false));
-        m.Add(Item(tr("Open PhoneCast"), () => MainForm.Open()));
+        m.Add(Item(tr("Open Pockdoor"), () => MainForm.Open()));
         m.Add(Item(tr("Set up a phone…"), () => SetupForm.ShowIt()));
         m.Add(Item(tr("Show the tour"), () => Tour.Start()));
         m.Add(Item(tr("Mirror"), () => s.Link.Mirror(), s.Connected || s.Link?.MirrorConnected == true));
@@ -128,7 +128,7 @@ static class Tray
         m.Add(StayAwakeMenu());
         m.Add(Check(tr("Mute banners"), s.MuteAll, () => s.MuteAll = !s.MuteAll));
         m.Add(new NativeMenuItemSeparator());
-        m.Add(Item(tr("Quit PhoneCast"), () => s.Link.Quit()));
+        m.Add(Item(tr("Quit Pockdoor"), () => s.Link.Quit()));
     }
 
     static NativeMenuItem StayAwakeMenu()

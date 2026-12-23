@@ -16,7 +16,7 @@ class PairActivity : Activity() {
         val text = intent?.dataString ?: run { finish(); return }
         val q = Pairing.parse(text)
         if (q == null || q["id"].isNullOrEmpty() || q["k"].isNullOrEmpty()) {
-            Toast.makeText(this, "That's not a PhoneCast pairing code", Toast.LENGTH_LONG).show(); finish(); return
+            Toast.makeText(this, "That's not a Pockdoor pairing code", Toast.LENGTH_LONG).show(); finish(); return
         }
         val name = q["n"]?.takeIf { it.isNotBlank() } ?: "a computer"
         AlertDialog.Builder(this)

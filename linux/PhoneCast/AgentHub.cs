@@ -476,7 +476,7 @@ sealed class AgentHub
         var s = latest.FirstOrDefault(x => x.Id == sid) ?? throw new AgentFail("Chat not found.");
         if (s.Managed) return s.Id;
         if (s.IsSubagent || s.NativeId == null || s.Cwd == null) throw new AgentFail("This chat can't be continued from here.");
-        if (s.Live) throw new AgentFail("This chat is open in a terminal PhoneCast doesn't manage. Close it there (or turn on the terminal integration in PhoneCast → Agents) to reply from here.");
+        if (s.Live) throw new AgentFail("This chat is open in a terminal Pockdoor doesn't manage. Close it there (or turn on the terminal integration in Pockdoor → Agents) to reply from here.");
         return Tmux.Start(s.Agent, s.Cwd, null, null, s.NativeId);
     }
 
@@ -998,7 +998,7 @@ static class AgentModels
         var models = new List<JsonObject>();
         int page = 0;
         Converse(bin, new[] { "app-server" },
-            new[] { new JsonObject { ["id"] = 1, ["method"] = "initialize", ["params"] = new JsonObject { ["clientInfo"] = new JsonObject { ["name"] = "phonecast", ["title"] = "PhoneCast", ["version"] = "1" } } } },
+            new[] { new JsonObject { ["id"] = 1, ["method"] = "initialize", ["params"] = new JsonObject { ["clientInfo"] = new JsonObject { ["name"] = "phonecast", ["title"] = "Pockdoor", ["version"] = "1" } } } },
             (m, send) =>
             {
                 if (m["method"] != null && m["id"] != null) { send(new JsonObject { ["id"] = m["id"].DeepClone(), ["error"] = new JsonObject { ["code"] = -32601, ["message"] = "unsupported" } }); return null; }

@@ -30,8 +30,8 @@ static class Program
         catch (Exception e)
         {
             App.Log("CRASH: " + e);
-            Console.Error.WriteLine("PhoneCast crashed: " + e);
-            Hypr.Run("notify-send", $"-a PhoneCast \"PhoneCast crashed\" \"{e.Message.Replace("\"", "'")}\"");
+            Console.Error.WriteLine("Pockdoor crashed: " + e);
+            Hypr.Run("notify-send", $"-a Pockdoor \"Pockdoor crashed\" \"{e.Message.Replace("\"", "'")}\"");
         }
     }
 }
@@ -54,7 +54,7 @@ static class DesktopEntry
             var icon = Path.Combine(icons, "phonecast.png");
             if (File.Exists(src) && (!File.Exists(icon) || new FileInfo(icon).Length != new FileInfo(src).Length)) File.Copy(src, icon, true);
             var desktop = Path.Combine(apps, "phonecast.desktop");
-            var text = "[Desktop Entry]\nType=Application\nName=PhoneCast\nGenericName=Phone on this PC\n" +
+            var text = "[Desktop Entry]\nType=Application\nName=Pockdoor\nGenericName=Phone on this PC\n" +
                        "Comment=Your Android phone on this PC: screen, notifications, messages, calls, files\n" +
                        $"Exec=\"{exe}\" %F\nIcon=phonecast\nTerminal=false\nCategories=Utility;Network;\nStartupWMClass=phonecast\n" +
                        "Keywords=phone;android;mirror;sms;notifications;\n";

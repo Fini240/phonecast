@@ -40,14 +40,14 @@ object Updates {
                 val tag = loc.substringAfterLast("/releases/tag/").substringBefore('?')
                 p.edit().putLong("checked", now).apply()
                 val v = tag.trimStart('v', 'V')
-                if (newer(v, current(a))) tag to "PhoneCast $v is out" else null to "Up to date (${current(a)})"
+                if (newer(v, current(a))) tag to "Pockdoor $v is out" else null to "Up to date (${current(a)})"
             } catch (e: Exception) { null to "Couldn't check for updates: ${e.message}" }
             busy = false
             main.post {
                 if (a.isFinishing) return@post
                 val tag = result.first
                 if (tag != null) AlertDialog.Builder(a).setTitle(result.second)
-                    .setMessage("Download and install the new PhoneCast for Quest? Your pairing stays.")
+                    .setMessage("Download and install the new Pockdoor for Quest? Your pairing stays.")
                     .setPositiveButton("Install") { _, _ -> install(a, "https://github.com/Fini240/phonecast/releases/download/$tag/$ASSET") }
                     .setNegativeButton("Later", null).show()
                 else if (manual) Phone.note(result.second)

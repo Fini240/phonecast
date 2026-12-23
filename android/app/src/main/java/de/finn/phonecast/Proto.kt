@@ -76,6 +76,8 @@ object Prefs {
 
     private fun p(c: Context) = c.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 
+    fun smsCodes(c: Context) = p(c).getBoolean("smsCodes", true)
+
     fun pin(c: Context): String {
         val existing = p(c).getString("pin", null)
         if (existing != null) return existing

@@ -46,6 +46,15 @@ final class Banners {
         }
     }
 
+    func loginCode(_ code: String, title: String, action: String, key: String, expires: Date) {
+        if Store.shared.notifSound { NSSound(named: "Tink")?.play() }
+        present(key: key, sticky: false) { close in
+            SimpleBanner(symbol: "key", title: title, text: code, buttons: [
+                (action, { if Date() < expires { Hub.copyCode(code) } })
+            ], close: close)
+        }
+    }
+
     func clipboard(_ text: String, from phone: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let link = URL(string: t).flatMap { $0.scheme?.hasPrefix("http") == true ? $0 : nil }

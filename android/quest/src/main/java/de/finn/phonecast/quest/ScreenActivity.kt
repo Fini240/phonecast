@@ -109,7 +109,7 @@ class ScreenActivity : Activity(), SurfaceHolder.Callback {
     private var started = false
     private fun begin() {
         if (!Phone.connected) { show("Connecting to the phone…"); return }
-        if (!Phone.hasComputer(os)) { show(if (pc) "The PC isn't linked with the phone.\nOpen PhoneCast on the PC." else "The Mac isn't linked with the phone.\nOpen PhoneCast on the Mac."); return }
+        if (!Phone.hasComputer(os)) { show(if (pc) "The PC isn't linked with the phone.\nOpen Pockdoor on the PC." else "The Mac isn't linked with the phone.\nOpen Pockdoor on the Mac."); return }
         started = true
         show("Asking the ${if (pc) "PC" else "Mac"} for its screen…")
         waitFirst = true

@@ -9,7 +9,7 @@ struct SidebarBrand: View {
     var body: some View {
         VStack(spacing: 6) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 46, height: 46)
-            Text(verbatim: "PhoneCast").font(.system(size: 17, weight: .semibold))
+            Text(verbatim: "Pockdoor").font(.system(size: 17, weight: .semibold))
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 2).padding(.bottom, 4)

@@ -52,7 +52,7 @@
     </queries>
 
     <application
-        android:label="PhoneCast"
+        android:label="Pockdoor"
         android:icon="@mipmap/ic_launcher_on"
         android:theme="@android:style/Theme.DeviceDefault"
         android:allowBackup="false"
@@ -162,7 +162,7 @@
         <activity
             android:name=".ShareActivity"
             android:exported="true"
-            android:label="Send with PhoneCast"
+            android:label="Send with Pockdoor"
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
@@ -186,7 +186,7 @@
         <service
             android:name=".NotifListener"
             android:exported="true"
-            android:label="PhoneCast notifications on the Mac"
+            android:label="Pockdoor notifications on the Mac"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -239,7 +239,7 @@
         <service
             android:name=".InputService"
             android:exported="true"
-            android:label="PhoneCast mouse &amp; keyboard"
+            android:label="Pockdoor mouse &amp; keyboard"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

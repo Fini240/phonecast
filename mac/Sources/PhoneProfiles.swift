@@ -257,8 +257,8 @@ final class PhoneProfiles: ObservableObject {
         do { try t.run() } catch {
             d.removeObject(forKey: Self.pendingKey)
             let a = NSAlert(); a.alertStyle = .warning
-            a.messageText = tr("Couldn't restart PhoneCast")
-            a.informativeText = tr("The phone was not switched. Quit and reopen PhoneCast, then try again.")
+            a.messageText = tr("Couldn't restart Pockdoor")
+            a.informativeText = tr("The phone was not switched. Quit and reopen Pockdoor, then try again.")
             a.runModal()
             return false
         }
@@ -277,7 +277,7 @@ final class PhoneProfiles: ObservableObject {
         guard let p = profiles.first(where: { $0.id == id }), id != activeId else { return }
         let a = NSAlert()
         a.messageText = tr("Switch to %@?", p.name)
-        a.informativeText = tr("PhoneCast restarts and connects to that phone. Photos, notifications and file transfers of the current phone are closed.")
+        a.informativeText = tr("Pockdoor restarts and connects to that phone. Photos, notifications and file transfers of the current phone are closed.")
         a.addButton(withTitle: tr("Switch")); a.addButton(withTitle: tr("Cancel"))
         if a.runModal() == .alertFirstButtonReturn { switchTo(id) }
     }
@@ -285,7 +285,7 @@ final class PhoneProfiles: ObservableObject {
     func confirmAdd() {
         let a = NSAlert()
         a.messageText = tr("Add another phone?")
-        a.informativeText = tr("PhoneCast restarts with an empty pairing: scan the QR code or enter the PIN in Settings. The current phone stays remembered.")
+        a.informativeText = tr("Pockdoor restarts with an empty pairing: scan the QR code or enter the PIN in Settings. The current phone stays remembered.")
         a.addButton(withTitle: tr("Add")); a.addButton(withTitle: tr("Cancel"))
         if a.runModal() == .alertFirstButtonReturn { addPhone() }
     }
@@ -358,7 +358,7 @@ struct PhonesSection: View {
                 Button("Add another phone…") { profiles.confirmAdd() }
                 Spacer()
             }
-            Text("One phone is active at a time. Each keeps its own pairing, notifications and photos, and files from other phones go to Downloads/PhoneCast/<name>. Switching restarts PhoneCast.")
+            Text("One phone is active at a time. Each keeps its own pairing, notifications and photos, and files from other phones go to Downloads/PhoneCast/<name>. Switching restarts Pockdoor.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onReceive(store.$phoneName) { profiles.adoptName($0) }

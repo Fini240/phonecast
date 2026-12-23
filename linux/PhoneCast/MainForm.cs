@@ -52,7 +52,7 @@ sealed class MainForm : Window
 
     MainForm()
     {
-        Title = "PhoneCast";
+        Title = "Pockdoor";
         Width = Settings.Int("mainW", 1060); Height = Settings.Int("mainH", 720);
         MinWidth = 760; MinHeight = 500;
         Background = Ui.B(Ui.Bg);
@@ -153,15 +153,15 @@ sealed class MainForm : Window
     {
         bool busy = Store.Shared.Transfers.Any(t => t.State == Store.TState.Running);
         if (!busy && extra == null) return true;
-        var text = (busy ? tr("A transfer is still running. PhoneCast restarts to switch phones and it would stop.") + " " : "") + extra;
-        return await Dialogs.Ask("PhoneCast", text.Trim(), tr("Continue"), tr("Cancel"));
+        var text = (busy ? tr("A transfer is still running. Pockdoor restarts to switch phones and it would stop.") + " " : "") + extra;
+        return await Dialogs.Ask("Pockdoor", text.Trim(), tr("Continue"), tr("Cancel"));
     }
 
     async void SwitchPhone(string id) { if (id != PhoneProfiles.ActiveId && await OkToRestart()) PhoneProfiles.Switch(id); }
 
     async void AddPhone()
     {
-        if (await OkToRestart(tr("PhoneCast restarts and shows the pairing code (or PIN) for the new phone. The phones you already added stay saved."))) PhoneProfiles.AddAndSwitch();
+        if (await OkToRestart(tr("Pockdoor restarts and shows the pairing code (or PIN) for the new phone. The phones you already added stay saved."))) PhoneProfiles.AddAndSwitch();
     }
 
     async void RenamePhone(string id, string current)
@@ -174,9 +174,9 @@ sealed class MainForm : Window
     {
         bool isActive = id == PhoneProfiles.ActiveId;
         var text = isActive
-            ? tr("Forget {0}? Its pairing and key maps are removed and PhoneCast restarts. Files already received stay in Downloads.", name)
+            ? tr("Forget {0}? Its pairing and key maps are removed and Pockdoor restarts. Files already received stay in Downloads.", name)
             : tr("Forget {0}? Its pairing and key maps are removed. Files already received stay in Downloads.", name);
-        if (await Dialogs.Ask("PhoneCast", text, tr("Forget"), tr("Cancel"))) PhoneProfiles.Forget(id);
+        if (await Dialogs.Ask("Pockdoor", text, tr("Forget"), tr("Cancel"))) PhoneProfiles.Forget(id);
     }
 
     void OnChanged(string what)
@@ -188,7 +188,7 @@ sealed class MainForm : Window
     void UpdateHeader()
     {
         var s = Store.Shared;
-        phoneName.Text = s.Connected ? s.PhoneName : tr("PhoneCast");
+        phoneName.Text = s.Connected ? s.PhoneName : tr("Pockdoor");
         phoneState.Text = s.Connected
             ? string.Join(" · ", new[] { tr("Connected"), s.PhoneSummary }.Where(x => !string.IsNullOrEmpty(x)))
             : (Settings.Bool("qrPaired") || Settings.Str("pin") != null ? tr("Looking for the phone…") : tr("Not paired yet"));
@@ -206,7 +206,7 @@ sealed class MainForm : Window
             ((Border)tb.Parent).IsVisible = n > 0;
         }
         Tray.Update();
-        Title = s.Connected ? $"PhoneCast — {s.PhoneName}" : "PhoneCast";
+        Title = s.Connected ? $"Pockdoor — {s.PhoneName}" : "Pockdoor";
     }
 
     public void ShowSection(string key)
@@ -250,7 +250,7 @@ sealed class MainForm : Window
             if (!toldTray)
             {
                 toldTray = true; Settings.Set("toldTray", true);
-                Banners.Info(tr("PhoneCast keeps running"), tr("Notifications, calls and the clipboard still come to this PC. Open PhoneCast again from the tray icon."));
+                Banners.Info(tr("Pockdoor keeps running"), tr("Notifications, calls and the clipboard still come to this PC. Open Pockdoor again from the tray icon."));
             }
             return;
         }
@@ -313,13 +313,13 @@ abstract class Section : DockPanel
     {
         if (!S.Connected)
             return Ui.Placeholder(Glyph.Disconnected, tr("Phone not connected"),
-                tr("Open PhoneCast on the phone. It connects by itself over Wi-Fi, Tailscale or the USB cable."),
+                tr("Open Pockdoor on the phone. It connects by itself over Wi-Fi, Tailscale or the USB cable."),
                 Settings.Bool("qrPaired") || Settings.Str("pin") != null ? null : tr("Pair with QR code"), () => S.Link.ShowPairing());
         if (S.Errors.TryGetValue(section, out var err))
         {
             if (err == "permission")
                 return Ui.Placeholder(Glyph.Lock, tr("Allow {0} on the phone", tr(what)),
-                    tr("Open PhoneCast on the phone → Phone features on the computer, and allow {0}.", tr(perm)), tr("Try again"), () => Shown());
+                    tr("Open Pockdoor on the phone → Phone features on the computer, and allow {0}.", tr(perm)), tr("Try again"), () => Shown());
             return Ui.Placeholder(Glyph.Warning, tr("Couldn't load {0}", tr(what)), err, tr("Try again"), () => Shown());
         }
         return null;

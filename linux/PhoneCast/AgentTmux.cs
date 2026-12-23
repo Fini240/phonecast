@@ -15,7 +15,7 @@ sealed class AgentTmux
     public static readonly string Conf = Path.Combine(Home, "tmux.conf");
 
     // the same file the Mac writes on remote hosts, so both see the same server settings
-    public const string TmuxConf = "# PhoneCast private tmux server (only managed Claude Code / Codex sessions)\n" +
+    public const string TmuxConf = "# Pockdoor private tmux server (only managed Claude Code / Codex sessions)\n" +
         "set -g status off\nset -s escape-time 10\nset -g history-limit 20000\nset -g focus-events on\nset -g window-size latest\n" +
         "set -g aggressive-resize on\nset -g remain-on-exit off\nset -g destroy-unattached off\nset -g exit-empty on\nset -g set-titles on\n" +
         "set -g set-titles-string \"#{session_name}\"\nset -g mouse on\n\n";
@@ -477,7 +477,7 @@ function __pc_agent --argument-names agent
 end
 function claude --wraps claude; __pc_agent claude $argv; end
 function codex --wraps codex; __pc_agent codex $argv; end
-function pa --description 'PhoneCast: attach a managed agent terminal, or pa notify "title" "body"'
+function pa --description 'Pockdoor: attach a managed agent terminal, or pa notify "title" "body"'
     set -l d $HOME/.phonecast/agents
     if test "$argv[1]" = notify
         mkdir -p $d/notify
@@ -486,7 +486,7 @@ function pa --description 'PhoneCast: attach a managed agent terminal, or pa not
     end
     set -l t tmux -S $d/tmux.sock -f $d/tmux.conf
     set -l s ($t list-sessions -F '#{session_name}' 2>/dev/null)
-    test (count $s) -eq 0; and begin; echo "No PhoneCast agent terminals."; return 1; end
+    test (count $s) -eq 0; and begin; echo "No Pockdoor agent terminals."; return 1; end
     if test (count $s) -eq 1; env -u TMUX $t attach-session -t $s[1]; return; end
     for i in (seq (count $s)); echo "$i) $s[$i]"; end
     read -P 'Attach which? ' n; and env -u TMUX $t attach-session -t $s[$n]
@@ -533,7 +533,7 @@ codex() { __pc_agent codex "$@"; }
         {
             var backup = Bashrc + ".pre-phonecast-agents";
             if (File.Exists(Bashrc) && !File.Exists(backup)) File.Copy(Bashrc, backup);
-            rc += (rc == "" || rc.EndsWith('\n') ? "" : "\n") + $"\n{Begin}\n# Added by PhoneCast (Agents). Remove in PhoneCast → Settings, or delete this block.\n[[ $- == *i* && -r \"$HOME/.phonecast/agents/shell.bash\" ]] && source \"$HOME/.phonecast/agents/shell.bash\"\n{End}\n";
+            rc += (rc == "" || rc.EndsWith('\n') ? "" : "\n") + $"\n{Begin}\n# Added by Pockdoor (Agents). Remove in Pockdoor → Settings, or delete this block.\n[[ $- == *i* && -r \"$HOME/.phonecast/agents/shell.bash\" ]] && source \"$HOME/.phonecast/agents/shell.bash\"\n{End}\n";
             File.WriteAllText(Bashrc, rc);
         }
     }

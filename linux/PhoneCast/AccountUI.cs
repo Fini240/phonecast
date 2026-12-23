@@ -30,7 +30,7 @@ sealed class AccountUI : Window
 
     AccountUI()
     {
-        Title = "PhoneCast account";
+        Title = "Pockdoor account";
         SizeToContent = SizeToContent.WidthAndHeight; CanResize = false;
         Background = Ui.B(Ui.CardBg);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -97,7 +97,7 @@ sealed class AccountUI : Window
 
     async void ConfirmRevoke(AccountClient.Device d)
     {
-        if (await Dialogs.Ask("PhoneCast", AccountClient.RevokeWarning(d.Name), tr("Sign out device"), tr("Cancel")))
+        if (await Dialogs.Ask("Pockdoor", AccountClient.RevokeWarning(d.Name), tr("Sign out device"), tr("Cancel")))
             Change(() => AccountClient.RevokeAsync(d.Id), string.Format(tr("{0} was signed out of the account."), d.Name));
     }
 
@@ -144,7 +144,7 @@ sealed class AccountUI : Window
     {
         if (closed) return;
         root.Children.Clear();
-        root.Children.Add(Ui.Label(tr("PhoneCast account"), Ui.H1));
+        root.Children.Add(Ui.Label(tr("Pockdoor account"), Ui.H1));
         root.Children.Add(Ui.Button(tr("Send a file by guest link…"), () => {
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://phonecast-relay.fini240.workers.dev/share") { UseShellExecute = true }); }
             catch { }
@@ -192,7 +192,7 @@ sealed class AccountUI : Window
                             Ui.Button(tr("Cancel"), () => { editId = null; Build(); })));
                     }
                 }
-                if (!last.Devices.Any(d => d.Kind == "android")) root.Children.Add(Ui.Label(tr("No phone yet: sign in to the same account in the PhoneCast app."), Ui.Small, Ui.Sub, 480));
+                if (!last.Devices.Any(d => d.Kind == "android")) root.Children.Add(Ui.Label(tr("No phone yet: sign in to the same account in the Pockdoor app."), Ui.Small, Ui.Sub, 480));
                 int fresh = AccountClient.NewEvents(last);
                 root.Children.Add(Ui.Row(Ui.Button((showActivity ? "▾ " : "▸ ") + tr("Activity") + (!showActivity && fresh > 0 ? " (" + fresh + tr(" new") + ")" : ""), ToggleActivity)));
                 if (showActivity)
@@ -207,7 +207,7 @@ sealed class AccountUI : Window
             }
             root.Children.Add(Ui.Row(Ui.Button(tr("Refresh"), () => _ = Refresh()), Ui.Button(tr("Sign out"), async () =>
             {
-                if (await Dialogs.Ask("PhoneCast", tr("Sign out of the account on this computer? Phones you already paired stay paired until you remove them."), tr("Sign out"), tr("Cancel")))
+                if (await Dialogs.Ask("Pockdoor", tr("Sign out of the account on this computer? Phones you already paired stay paired until you remove them."), tr("Sign out"), tr("Cancel")))
                     await AccountClient.SignOutAsync();
             })));
         }

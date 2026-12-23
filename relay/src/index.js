@@ -26,7 +26,7 @@ export default {
     if (u.pathname === "/share" || u.pathname.startsWith("/share/")) return guest(req, env);
     if (u.pathname.startsWith("/account/")) return account(req, env);
     const m = u.pathname.match(/^\/v1\/([0-9a-f]{64})\/(phone|mac|accept|addrs)$/);
-    if (!m) return new Response("PhoneCast relay\n", { status: u.pathname === "/" ? 200 : 404 });
+    if (!m) return new Response("Pockdoor relay\n", { status: u.pathname === "/" ? 200 : 404 });
     const allowed = (env.ALLOWED || "").split(",").map((s) => s.trim()).filter(Boolean);
     if (allowed.length && !allowed.includes(m[1])) return new Response("this relay doesn't serve this phone\n", { status: 403 });
     if (m[2] !== "addrs" && req.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("websocket only\n", { status: 426 });

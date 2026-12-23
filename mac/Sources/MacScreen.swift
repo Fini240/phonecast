@@ -29,7 +29,7 @@ final class MacScreen: NSObject, SCStreamOutput, SCStreamDelegate {
         guard CGPreflightScreenCaptureAccess() else {
             CGRequestScreenCaptureAccess()
             deny("The Mac needs permission first: on the Mac, open System Settings → Privacy & Security → " +
-                 "Screen & System Audio Recording, turn on PhoneCast, then reopen PhoneCast on the Mac.")
+                 "Screen & System Audio Recording, turn on Pockdoor, then reopen Pockdoor on the Mac.")
             return
         }
         if !AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary) {

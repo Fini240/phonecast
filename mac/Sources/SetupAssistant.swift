@@ -134,7 +134,7 @@ private struct SetupView: View {
     private var welcome: some View {
         VStack(spacing: 14) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96).padding(.top, 30)
-            Text("Welcome to PhoneCast").font(.system(size: 26, weight: .bold))
+            Text("Welcome to Pockdoor").font(.system(size: 26, weight: .bold))
             Text("Your Android phone on this Mac: its screen, notifications, messages, calls, photos and files. Let's connect it; it takes about two minutes.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 440)
             VStack(alignment: .leading, spacing: 8) {
@@ -148,13 +148,13 @@ private struct SetupView: View {
 
     private var getApp: some View {
         VStack(alignment: .leading, spacing: 18) {
-            header(1, "Get PhoneCast on your phone", "Scan this code with the phone's camera. It downloads the app; then open the download to install it.")
+            header(1, "Get Pockdoor on your phone", "Scan this code with the phone's camera. It downloads the app; then open the download to install it.")
             HStack(alignment: .top, spacing: 22) {
                 qrBox(SetupAssistant.qr(SetupAssistant.apkURL, size: 380))
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Android asks once whether your browser may install apps: allow it.").font(.callout)
                     DisclosureGroup(isExpanded: $help) {
-                        Text("If Google Play Protect says “App blocked to protect your device”: open the Play Store → your profile picture → Play Protect → ⚙︎ → turn off “Scan apps with Play Protect”, install PhoneCast, then turn it back on. Android does this for apps from outside the Play Store that use Accessibility, which PhoneCast needs for mouse and keyboard.")
+                        Text("If Google Play Protect says “App blocked to protect your device”: open the Play Store → your profile picture → Play Protect → ⚙︎ → turn off “Scan apps with Play Protect”, install Pockdoor, then turn it back on. Android does this for apps from outside the Play Store that use Accessibility, which Pockdoor needs for mouse and keyboard.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                     } label: { Text("Android blocked it?").font(.callout) }
                     Button("Copy the download link") {
@@ -168,7 +168,7 @@ private struct SetupView: View {
 
     private var pair: some View {
         VStack(alignment: .leading, spacing: 18) {
-            header(2, "Pair your phone", "Open PhoneCast on the phone and tap “Pair a computer” (or Settings → Scan a computer's QR code). Point the phone at this code.")
+            header(2, "Pair your phone", "Open Pockdoor on the phone and tap “Pair a computer” (or Settings → Scan a computer's QR code). Point the phone at this code.")
             HStack(alignment: .top, spacing: 22) {
                 qrBox(Pairing.qrImage(size: 380))
                 VStack(alignment: .leading, spacing: 10) {
@@ -179,7 +179,7 @@ private struct SetupView: View {
                     }
                     Text("Pairing happens once. After that the phone and this Mac find each other by themselves, at home and elsewhere, and everything between them is encrypted.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Label("macOS may ask whether PhoneCast may find devices on your local network: click Allow, or the phone can't be found.", systemImage: "network")
+                    Label("macOS may ask whether Pockdoor may find devices on your local network: click Allow, or the phone can't be found.", systemImage: "network")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -188,9 +188,9 @@ private struct SetupView: View {
 
     private var macPerms: some View {
         VStack(alignment: .leading, spacing: 16) {
-            header(3, "Allow PhoneCast on this Mac", "macOS asks for each of these once. Allow what you want to use; you can change it later in Settings.")
+            header(3, "Allow Pockdoor on this Mac", "macOS asks for each of these once. Allow what you want to use; you can change it later in Settings.")
             if SetupAssistant.shared.afterUpdate && !axOK {
-                Label("PhoneCast was updated, and macOS treats the new version as a new app. In System Settings → Accessibility, select PhoneCast, remove it with −, then add it again with + (Applications → PhoneCast) and switch it on.", systemImage: "exclamationmark.triangle.fill")
+                Label("Pockdoor was updated, and macOS treats the new version as a new app. In System Settings → Accessibility, select Pockdoor, remove it with −, then add it again with + (Applications → Pockdoor) and switch it on.", systemImage: "exclamationmark.triangle.fill")
                     .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
             VStack(spacing: 0) {
@@ -216,14 +216,14 @@ private struct SetupView: View {
             }
             .padding(.horizontal, 14).padding(.vertical, 4)
             .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
-            Text("In System Settings, switch PhoneCast on in the list. If it isn't listed, drag PhoneCast from Applications into it.")
+            Text("In System Settings, switch Pockdoor on in the list. If it isn't listed, drag Pockdoor from Applications into it.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
 
     private var phonePerms: some View {
         VStack(alignment: .leading, spacing: 16) {
-            header(4, "Allow PhoneCast on the phone", "On the phone, PhoneCast's Home tab lists what's still missing under “Finish setting up”. Tap each one; the checkmarks here follow.")
+            header(4, "Allow Pockdoor on the phone", "On the phone, Pockdoor's Home tab lists what's still missing under “Finish setting up”. Tap each one; the checkmarks here follow.")
             VStack(spacing: 0) {
                 let rows: [(String, String, String)] = [
                     ("notifications", "Notifications", "Show the phone's notifications here"),
@@ -248,9 +248,9 @@ private struct SetupView: View {
         VStack(spacing: 14) {
             Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(.green).padding(.top, 40)
             Text("You're all set").font(.system(size: 26, weight: .bold))
-            Text("PhoneCast keeps running in the menu bar. Want a quick look at what it can do?")
+            Text("Pockdoor keeps running in the menu bar. Want a quick look at what it can do?")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 420)
-            Toggle("Open PhoneCast automatically when I log in", isOn: Binding(get: { login }, set: { Hub.loginEnabled = $0; login = Hub.loginEnabled }))
+            Toggle("Open Pockdoor automatically when I log in", isOn: Binding(get: { login }, set: { Hub.loginEnabled = $0; login = Hub.loginEnabled }))
                 .toggleStyle(.switch).padding(.top, 4)
             Button("Close") { close() }.buttonStyle(.plain).foregroundStyle(.secondary).padding(.top, 6)
         }

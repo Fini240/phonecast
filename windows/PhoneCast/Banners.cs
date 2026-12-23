@@ -66,7 +66,7 @@ static class Banners
     }
     static void InfoOwn(string title, string text, Action click) => OnUi(() =>
     {
-        var b = new BannerForm(null, null, "PhoneCast", title, text ?? "", sticky: false, glyph: Glyph.Phone, life: 5);
+        var b = new BannerForm(null, null, "Pockdoor", title, text ?? "", sticky: false, glyph: Glyph.Phone, life: 5);
         if (click != null) b.BodyClick = () => { click(); b.Close(); };
         Present(b, sound: false);
     });

@@ -98,8 +98,8 @@ class MacViewActivity : Activity(), SurfaceHolder.Callback {
         super.onStart()
         val hub = HubService.instance
         if (hub == null || !hub.has(os)) {
-            msg.text = tr(if (os == "windows") "Not connected to the PC.\nOpen PhoneCast on the PC first (it connects by itself)."
-                else "Not connected to the Mac.\nOpen PhoneCast on the Mac first (it connects by itself).")
+            msg.text = tr(if (os == "windows") "Not connected to the PC.\nOpen Pockdoor on the PC first (it connects by itself)."
+                else "Not connected to the Mac.\nOpen Pockdoor on the Mac first (it connects by itself).")
             return
         }
         if (trackpad) return

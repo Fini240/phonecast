@@ -20,7 +20,7 @@ static class Tray
     public static void Start()
     {
         on = Load("phonecast_on.ico"); off = Load("phonecast_off.ico");
-        icon = new NotifyIcon { Icon = off, Text = "PhoneCast", Visible = true, ContextMenuStrip = new ContextMenuStrip() };
+        icon = new NotifyIcon { Icon = off, Text = "Pockdoor", Visible = true, ContextMenuStrip = new ContextMenuStrip() };
         icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) MainForm.Open(); };
         icon.ContextMenuStrip.Opening += (_, _) => Build(icon.ContextMenuStrip);
         Update();
@@ -33,7 +33,7 @@ static class Tray
         if (icon == null) return;
         var s = Store.Shared;
         icon.Icon = s.Connected ? on : off;
-        var t = s.Connected ? tr("PhoneCast — linked with {0}", s.PhoneName) : tr("PhoneCast — phone not linked");
+        var t = s.Connected ? tr("Pockdoor — linked with {0}", s.PhoneName) : tr("Pockdoor — phone not linked");
         if (KeepAwake.Shared.On) t = "☕ " + t;
         if (s.Media != null) t += $"\n♪ {(string)s.Media["title"]}";
         icon.Text = t.Length > 127 ? t[..127] : t;
@@ -45,7 +45,7 @@ static class Tray
         var s = Store.Shared;
         m.Items.Clear();
         m.Items.Add(new ToolStripMenuItem(s.Connected ? tr("Linked with {0}", s.PhoneName) + (s.PhoneSummary != "" ? " · " + s.PhoneSummary : "") : tr("Phone not linked")) { Enabled = false });
-        m.Items.Add(tr("Open PhoneCast"), null, (_, _) => MainForm.Open());
+        m.Items.Add(tr("Open Pockdoor"), null, (_, _) => MainForm.Open());
         m.Items.Add(tr("Set up a phone…"), null, (_, _) => SetupForm.ShowIt());
         m.Items.Add(tr("Show the tour"), null, (_, _) => Tour.Start());
         m.Items.Add(tr("Mirror"), null, (_, _) => s.Link.Mirror()).Enabled = s.Connected || s.Link.MirrorConnected;
@@ -94,7 +94,7 @@ static class Tray
         mute.Click += (_, _) => s.MuteAll = !s.MuteAll;
         m.Items.Add(mute);
         m.Items.Add(new ToolStripSeparator());
-        m.Items.Add(tr("Quit PhoneCast"), null, (_, _) => s.Link.Quit());
+        m.Items.Add(tr("Quit Pockdoor"), null, (_, _) => s.Link.Quit());
     }
 
     /// "Stay awake" (KeepAwake): 1 h, 2 h, 8 h, until turned off, off.

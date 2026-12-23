@@ -431,7 +431,7 @@ enum CodexDaemon {
         defer { ws.close() }
         var out: [String: Thread] = [:]
         do {
-            _ = try ws.call(1, "initialize", ["clientInfo": ["name": "phonecast-status", "title": "PhoneCast", "version": "1"],
+            _ = try ws.call(1, "initialize", ["clientInfo": ["name": "phonecast-status", "title": "Pockdoor", "version": "1"],
                                                "capabilities": ["optOutNotificationMethods": [String]()]])
             ws.send(["method": "initialized"])
             var ids: [String] = []
@@ -687,7 +687,7 @@ enum AgentModels {
     static func codex(_ bin: String) throws -> [[String: Any]] {
         var models: [[String: Any]] = []
         var page = 0
-        _ = try converse(bin, ["app-server"], first: [["id": 1, "method": "initialize", "params": ["clientInfo": ["name": "phonecast", "title": "PhoneCast", "version": "1"]]]]) { m, send in
+        _ = try converse(bin, ["app-server"], first: [["id": 1, "method": "initialize", "params": ["clientInfo": ["name": "phonecast", "title": "Pockdoor", "version": "1"]]]]) { m, send in
             if m["method"] != nil, let id = m["id"] { send(["id": id, "error": ["code": -32601, "message": "unsupported"]]); return nil }
             guard let id = m["id"] as? Int else { return nil }
             if let e = m["error"] { throw UnixWS.Err(s: "\(e)") }

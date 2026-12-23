@@ -50,7 +50,7 @@ class Features(private val ctx: Context, private val hub: HubService) {
             try {
                 out.put("data", call(req.optString("m"), p)).put("ok", true)
             } catch (e: SecurityException) {
-                out.put("ok", false).put("error", "permission").put("message", "Allow this in the PhoneCast app on the phone (Features).")
+                out.put("ok", false).put("error", "permission").put("message", "Allow this in the Pockdoor app on the phone (Features).")
             } catch (e: Exception) {
                 Log.w(TAG, "request ${req.optString("m")}", e)
                 out.put("ok", false).put("error", "failed").put("message", e.message ?: e.toString())
@@ -88,6 +88,8 @@ class Features(private val ctx: Context, private val hub: HubService) {
         }
         "webdav.stop" -> { WebDav.stop(); true }
         "url.open" -> openUrl(p.getString("url"))
+        "handoff.offer" -> { hub.offerPage(p.getString("url"), p.optString("title")); true }
+        "handoff.clear" -> { hub.withdrawPage(); true }
         "web.url" -> WebNow.fullUrl(InputService.instance) ?: JSONObject.NULL
         "dnd.set" -> {
             // the notification listener may switch Do Not Disturb without any extra permission
@@ -396,7 +398,7 @@ class Features(private val ctx: Context, private val hub: HubService) {
     private fun deletePath(rel: String): Boolean {
         if (!Environment.isExternalStorageManager()) throw SecurityException("files")
         val f = File(storagePath(rel))
-        require(f.path != root && f.parentFile?.path != root) { "PhoneCast doesn't delete the storage or its top-level folders" }
+        require(f.path != root && f.parentFile?.path != root) { "Pockdoor doesn't delete the storage or its top-level folders" }
         return f.deleteRecursively()
     }
 
