@@ -426,7 +426,8 @@ class PhoneAgentPolicyTest {
         assertNotNull("cleaning up fails after a yes", g.put({ g.askStart(mac) }, { a -> assertTrue(g.asking); g.answer(a.nonce, true) }, { assertFalse(g.asking); boom() }))
         assertFalse(g.asking); g.end()
         g.askStart(mac); clock += AgentGate.ANSWER_MS; assertFalse("nobody waits for it", g.asking)
-        g.askStart(mac)                                   // and it isn't in the way
+        refused("denied") { g.askStart(mac) }             // it counts as a no
+        clock += AgentGate.COOLDOWN_MS; g.askStart(mac)   // and then it isn't in the way
     }
 
     @Test fun computerCantMoveTheScreenDuringAQuestion() {
