@@ -200,8 +200,8 @@ class InputService : AccessibilityService() {
         return m.widthPixels to m.heightPixels
     }
 
-    /** Before an agent's question shows (not on the main thread): lifts every finger a computer holds. False when Android hasn't confirmed that all is over; then there must be no question. */
-    fun drainRemote(): Boolean = Fingers.drain({ main.post(it) }, { touches.lift { true }; schedule() }, { touches.quiet && !inFlight })
+    /** Before an agent's question shows (not on the main thread): lifts every finger a computer holds. False when Android hasn't confirmed that all is over; then there must be no question. [open]: the question is still wanted; once it was stopped, the fingers belong to the computer again and stay down. */
+    fun drainRemote(open: () -> Boolean): Boolean = Fingers.drain({ main.post(it) }, { if (open()) { touches.lift { true }; schedule() } }, { !open() || (touches.quiet && !inFlight) }, { touches.quiet && !inFlight })
 
     private fun touch(p: ByteArray) {
         val b = ByteBuffer.wrap(p)

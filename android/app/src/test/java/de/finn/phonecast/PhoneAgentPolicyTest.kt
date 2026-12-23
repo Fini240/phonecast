@@ -481,6 +481,23 @@ class PhoneAgentPolicyTest {
         g.askStart(pc, 1); assertTrue(g.end(pc, 1))                           // each computer counts for itself
     }
 
+    @Test fun anIgnoredQuestionCountsBeforeTheNextOne() {
+        val a = g.askStart(mac); clock += AgentGate.ANSWER_MS                 // its waiter hasn't woken up yet
+        refused("denied") { g.askStart(pc) }
+        assertFalse(g.await(a, 0))
+        clock += AgentGate.COOLDOWN_MS; begin()
+        val t = g.need(mac)
+        repeat(AgentGate.MAX_DENIED) { g.askAction(mac, t); clock += AgentGate.ANSWER_MS }
+        refused("session") { g.askAction(mac, t) }                            // the third ignored one ended the session
+    }
+
+    @Test fun aStoppedQuestionIsNoLongerOpen() {
+        val a = g.askStart(mac); assertTrue(g.open(a))
+        g.end(mac); assertFalse(g.open(a))
+        val b = g.askStart(mac); assertTrue(g.open(b)); assertFalse(g.open(a))
+        clock += AgentGate.ANSWER_MS; assertFalse(g.open(b))
+    }
+
     @Test fun oneActionAtATime() {
         g.exclusive { refused("busy") { g.exclusive { } } }
         try { g.exclusive { throw IllegalStateException() } } catch (_: IllegalStateException) {}

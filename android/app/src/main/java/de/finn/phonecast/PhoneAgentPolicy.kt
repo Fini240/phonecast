@@ -527,9 +527,16 @@ class AgentGate(private val now: () -> Long) {
     /** A question is open. Input from a computer is dropped as long as this is true (InputService). Over at its deadline in any case. */
     val asking: Boolean get() = ask?.let { now() < it.until } ?: false
 
+    /** [a] is still waiting for its answer (not answered, stopped or run out). */
+    @Synchronized fun open(a: Ask): Boolean = ask === a && now() < a.until
+
+    /** A question whose time is up is a no, even when the one waiting for it hasn't woken up yet: nobody may ask again before that counts. */
+    private fun expire() { ask?.let { if (now() >= it.until) settle(it, false) } }
+
     /** [gen]: the computer's number for this start ([end]). */
     @Synchronized fun askStart(who: Any, gen: Long = Long.MAX_VALUE): Ask {
         if (gen <= (stopped[who] ?: Long.MIN_VALUE)) throw AgentRefused("session", "The session was stopped.")
+        expire()
         if (running()) throw AgentRefused("busy", "A phone session is already running.")
         if (acting) throw AgentRefused("busy", "One action at a time. Wait for the last one.")
         if (asking) throw AgentRefused("busy", "The phone is already asking. Wait for the answer.")
@@ -539,6 +546,7 @@ class AgentGate(private val now: () -> Long) {
 
     /** [t]: the session the action began in. */
     @Synchronized fun askAction(who: Any, t: Long): Ask {
+        expire()
         same(who, t)
         if (asking) throw AgentRefused("busy", "The phone is already asking. Wait for the answer.")
         return newAsk(who, false, gen)

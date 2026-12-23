@@ -133,7 +133,8 @@ object PhoneAgent {
             fun button(label: String, yes: Boolean) = Notification.Action.Builder(null, tr(label), answer(yes))
                 .apply { if (yes && Build.VERSION.SDK_INT >= 31) setAuthenticationRequired(true) }.build()
             // nothing new gets in any more; what a computer began before is over before the question shows
-            if (!service().drainRemote()) refuse("busy", "The phone is being touched from a computer. Try again in a moment.")
+            if (!service().drainRemote { gate.open(ask) }) refuse("busy", "The phone is being touched from a computer. Try again in a moment.")
+            if (!gate.open(ask)) return@put                      // stopped meanwhile
             nm.notify(TAG_ASK + ask.nonce, 1, Notification.Builder(hub, CHANNEL_ASK)
                 .setSmallIcon(R.drawable.ic_tab_agents)
                 .setContentTitle(title).setContentText(body)
