@@ -22,6 +22,17 @@ Connects an Android phone and a Mac, similar to LinkMyDroid or Phone Link:
 - **Login codes on the Mac**: a code texted to the phone shows up on the Mac, and a click on it copies it. Android 17
   hides some codes meant for one website or app from other apps for three hours; those don't show up. Can be turned off
   in the same settings.
+- **Phone camera on the Mac**: Overview → Phone camera shows the phone's camera (back or front) in a window, without USB
+  debugging. The phone asks first; Stop and Switch camera are in its notification.
+- **Phone camera as a webcam**: while that window is open, the picture is also the camera "OBS Virtual Camera" in video
+  call apps. macOS needs the camera extension of the free [OBS Studio](https://obsproject.com) for it: install OBS, click
+  Start Virtual Camera once and allow it in System Settings → General → Login Items & Extensions → Camera Extensions.
+  After that OBS can stay closed. Picture only, no sound.
+- **Allow without asking** (phone → Settings, both off by default): mirroring and the phone camera start without a tap on
+  the phone. Only for computers paired by QR code and only while the phone is unlocked; needs Mouse & keyboard.
+- **AI agents can use the phone** (Mac → Settings → AI agents on the phone, off by default): Claude Code, Codex or another
+  MCP client can read and tap on the phone after you allow it there, every time. Set-up, rules and limits:
+  [docs/phone-agent.md](docs/phone-agent.md).
 - **Mac Shortcuts on the phone**: your Shortcuts from the Mac's Shortcuts app as buttons on the phone's Mac tab.
 - **Stay awake with lid closed**: keeps a MacBook reachable from the phone with the lid shut (`pmset disablesleep`, one password prompt to allow just that command). Turns itself off on low battery, after the chosen time, when the Mac gets too hot, and if Pockdoor quits or crashes. Switch it from the menu bar, Settings or the phone's Mac tab; ☕︎ in the menu bar while it's on.
 - **Continue the phone's website on the Mac**: the Overview shows which website the phone's browser has open (Chrome, Samsung Internet, Firefox, Edge, Brave…), with **Open on Mac** (⇧⌘O) and a menu bar item. Read from the address bar by the Mouse & keyboard Accessibility service; only the address, only to the paired Mac. When the address bar shows only the domain (Samsung Internet), Pockdoor takes the full address from the link you tapped to get there, or from a link on the previous page whose text matches the new page title. Pages opened from another app (no tap in the browser) fall back to the domain.
