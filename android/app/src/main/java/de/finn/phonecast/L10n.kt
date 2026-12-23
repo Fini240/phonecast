@@ -558,4 +558,5 @@ private val DE = mapOf(
     "A button without a label" to "Ein Knopf ohne Beschriftung",
     "A button without a label ({0})" to "Ein Knopf ohne Beschriftung ({0})",
     "Enter sends or opens what is in the field." to "Enter sendet oder öffnet, was im Feld steht.",
+    "Deny" to "Ablehnen",
 )
