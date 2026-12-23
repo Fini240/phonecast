@@ -38,6 +38,8 @@ class CaptureService : Service(), StreamServer.Listener {
             private set
         /** Sharing ended because the phone locked: offer to share again after the next unlock. */
         @Volatile var stoppedByLock = false
+        /** …and a computer was watching at that moment: only then may the unlock skip Android's question (AutoAllow). */
+        @Volatile var watchedAtLock = false
     }
 
     private val thread = HandlerThread("pc-display").apply { start() }
@@ -105,6 +107,7 @@ class CaptureService : Service(), StreamServer.Listener {
                 val km = getSystemService(android.app.KeyguardManager::class.java)
                 val locked = !pm.isInteractive || km.isKeyguardLocked
                 stopReason = if (locked) Proto.STOP_LOCKED else Proto.STOP_USER
+                watchedAtLock = locked && clientAddress != null
                 stoppedByLock = locked
                 handler.post { stopSelf() }
             }

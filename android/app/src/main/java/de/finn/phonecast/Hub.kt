@@ -82,6 +82,7 @@ object HubProto {
     const val CAST_READY = 40    // phone->mac: sharing started, connect the viewer now
     const val CAST_STOPPED = 41  // phone->mac
     const val CAST_REQUEST = 42  // mac->phone: please start sharing
+    const val CAST_FORGET = 43   // mac->phone: the mirror window was closed, don't carry on after an unlock
 
     const val SCREEN_START = 50  // phone->mac: u16 long side, u8 Mbit/s
     const val SCREEN_STOP = 51   // phone->mac
@@ -666,6 +667,7 @@ class HubService : Service() {
             }
             HubProto.NOTIF_ACTION -> NotifListener.instance?.action(JSONObject(String(p)))
             HubProto.CAST_REQUEST -> requestCast(c)
+            HubProto.CAST_FORGET -> CaptureService.stoppedByLock = false
             HubProto.POINTER -> InputService.instance?.pointerPacket(p)
             HubProto.REQ -> features.handle(JSONObject(String(p)), c)
             HubProto.AGENT_RESP, HubProto.AGENT_EVENT -> Agents.packet(this, c, type, p, c.name)

@@ -82,7 +82,7 @@ class InputService : AccessibilityService() {
         override fun onReceive(c: android.content.Context, i: android.content.Intent) {
             if (!CaptureService.stoppedByLock || CaptureService.instance != null) return
             CaptureService.stoppedByLock = false
-            AutoAllow.requested()
+            if (CaptureService.watchedAtLock) AutoAllow.requested()
             try {
                 startActivity(android.content.Intent(c, MainActivity::class.java)
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)

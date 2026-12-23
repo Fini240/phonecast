@@ -13,7 +13,7 @@ enum HT {
     static let fileBegin: UInt8 = 20, fileData: UInt8 = 21, fileEnd: UInt8 = 22, fileCancel: UInt8 = 23
     static let fileStop: UInt8 = 24, fileResult: UInt8 = 25   // receiver -> sender, only with "fileAck" (Transfer.swift)
     static let clip: UInt8 = 30
-    static let castReady: UInt8 = 40, castStopped: UInt8 = 41, castRequest: UInt8 = 42
+    static let castReady: UInt8 = 40, castStopped: UInt8 = 41, castRequest: UInt8 = 42, castForget: UInt8 = 43
     static let screenStart: UInt8 = 50, screenStop: UInt8 = 51, screenFormat: UInt8 = 52, screenConfig: UInt8 = 53
     static let screenFrame: UInt8 = 54, screenKey: UInt8 = 55, screenDenied: UInt8 = 56
     static let screenCursor: UInt8 = 57, screenCursorImg: UInt8 = 58   // to a viewer that draws the pointer itself (a headset)

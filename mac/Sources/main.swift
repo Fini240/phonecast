@@ -198,7 +198,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
     }
     func windowWillClose(_ n: Notification) {
         // stop the phone's video while nobody watches (saves its battery); the hub stays connected
-        if (n.object as? NSWindow) === window { disconnect(nil) }
+        // …and doesn't start sharing again by itself after the next unlock
+        if (n.object as? NSWindow) === window { disconnect(nil); Hub.shared.link?.send(HT.castForget) }
     }
 
     func showWindow() {

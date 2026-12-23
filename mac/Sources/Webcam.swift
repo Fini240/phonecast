@@ -148,7 +148,7 @@ struct WebcamSection: View {
                 switch state {
                 case .ready:
                     Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                    Text("Start “Phone camera” in the Overview, then choose “OBS Virtual Camera” as the camera in Discord, WhatsApp or another app. OBS itself can stay closed. Only the picture comes from the phone, not the sound.")
+                    Text("Start “Phone camera” in the Overview, then choose “OBS Virtual Camera” as the camera in Discord, WhatsApp or another app. OBS itself can stay closed. Keep the camera window open during the call; Esc closes it. Only the picture comes from the phone, not the sound.")
                         .font(.caption).foregroundStyle(.secondary)
                 case .notApproved:
                     Text("One step is missing: in OBS, click “Start Virtual Camera” once and allow “OBS Virtual Camera” in System Settings → General → Login Items & Extensions → Camera Extensions. After that OBS can stay closed.")
