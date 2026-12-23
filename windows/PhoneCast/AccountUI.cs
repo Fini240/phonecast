@@ -28,7 +28,7 @@ sealed class AccountUI : Form
 
     AccountUI()
     {
-        Text = "PhoneCast account";
+        Text = "Pockdoor account";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -103,7 +103,7 @@ sealed class AccountUI : Form
         bool ok;
         try
         {
-            ok = MessageBox.Show(this, string.Format(tr("{0} answered. Does it show the code {1}? Only continue if the codes match exactly."), a.Phone.Name, a.Code), "PhoneCast",
+            ok = MessageBox.Show(this, string.Format(tr("{0} answered. Does it show the code {1}? Only continue if the codes match exactly."), a.Phone.Name, a.Code), "Pockdoor",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
         }
         finally { asking = false; }
@@ -142,7 +142,7 @@ sealed class AccountUI : Form
         if (IsDisposed) return;
         SuspendLayout();
         root.Controls.Clear();
-        root.Controls.Add(Ui.Label(tr("PhoneCast account"), Ui.H1));
+        root.Controls.Add(Ui.Label(tr("Pockdoor account"), Ui.H1));
         root.Controls.Add(Ui.Button(tr("Send a file by guest link…"), () => {
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://phonecast-relay.fini240.workers.dev/share") { UseShellExecute = true }); }
             catch { }
@@ -178,7 +178,7 @@ sealed class AccountUI : Form
                     if (editId != d.Id) row.Controls.Add(Ui.Button(tr("Edit"), () => StartEdit(d)));
                     if (!self) row.Controls.Add(Ui.Button(tr("Sign out device"), () =>
                     {
-                        if (MessageBox.Show(this, AccountClient.RevokeWarning(d.Name), "PhoneCast", MessageBoxButtons.OKCancel) == DialogResult.OK)
+                        if (MessageBox.Show(this, AccountClient.RevokeWarning(d.Name), "Pockdoor", MessageBoxButtons.OKCancel) == DialogResult.OK)
                             Change(() => AccountClient.RevokeAsync(d.Id), string.Format(tr("{0} was signed out of the account."), d.Name));
                     }));
                     root.Controls.Add(row);
@@ -194,7 +194,7 @@ sealed class AccountUI : Form
                             Ui.Button(tr("Cancel"), () => { editId = null; Build(); })));
                     }
                 }
-                if (!last.Devices.Any(d => d.Kind == "android")) root.Controls.Add(Ui.Label(tr("No phone yet: sign in to the same account in the PhoneCast app."), Ui.Small, Ui.Sub, 420));
+                if (!last.Devices.Any(d => d.Kind == "android")) root.Controls.Add(Ui.Label(tr("No phone yet: sign in to the same account in the Pockdoor app."), Ui.Small, Ui.Sub, 420));
                 int fresh = AccountClient.NewEvents(last);
                 root.Controls.Add(Ui.Row(Ui.Button((showActivity ? "▾ " : "▸ ") + tr("Activity") + (!showActivity && fresh > 0 ? " (" + fresh + tr(" new") + ")" : ""), ToggleActivity)));
                 if (showActivity)
@@ -209,7 +209,7 @@ sealed class AccountUI : Form
             }
             root.Controls.Add(Ui.Row(Ui.Button(tr("Refresh"), () => _ = Refresh()), Ui.Button(tr("Sign out"), async () =>
             {
-                if (MessageBox.Show(this, tr("Sign out of the account on this computer? Phones you already paired stay paired until you remove them."), "PhoneCast", MessageBoxButtons.OKCancel) == DialogResult.OK)
+                if (MessageBox.Show(this, tr("Sign out of the account on this computer? Phones you already paired stay paired until you remove them."), "Pockdoor", MessageBoxButtons.OKCancel) == DialogResult.OK)
                     await AccountClient.SignOutAsync();
             })));
         }

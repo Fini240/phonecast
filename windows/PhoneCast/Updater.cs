@@ -76,7 +76,7 @@ static class Updater
             if (r is not { } l) return;
             if (!Newer(l.version, Current))
             {
-                if (!quiet) MessageBox.Show(owner, tr("PhoneCast {0} is the newest version.", Current), "PhoneCast", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if (!quiet) MessageBox.Show(owner, tr("Pockdoor {0} is the newest version.", Current), "Pockdoor", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             // the pop-up once per version and run (a skipped version only comes back when asked by hand)
@@ -89,7 +89,7 @@ static class Updater
         catch (Exception e)
         {
             App.Log("update: " + e.Message);
-            if (!quiet) MessageBox.Show(owner, tr("Couldn't check for updates:\n{0}", e.Message), "PhoneCast", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (!quiet) MessageBox.Show(owner, tr("Couldn't check for updates:\n{0}", e.Message), "Pockdoor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -140,7 +140,7 @@ sealed class UpdateForm : Form
 {
     public UpdateForm(string version, string notes, string zip, string page)
     {
-        Text = tr("Update PhoneCast");
+        Text = tr("Update Pockdoor");
         AutoScaleMode = AutoScaleMode.Dpi; Font = Ui.Body;
         BackColor = Ui.Bg; ForeColor = Ui.Text;
         FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false;
@@ -152,8 +152,8 @@ sealed class UpdateForm : Form
 
         var icon = new PictureBox { Image = Icon?.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, Size = new System.Drawing.Size(D(56), D(56)), Location = new System.Drawing.Point(D(22), D(22)) };
         int x = D(96), w = ClientSize.Width - x - D(22);
-        var title = new Label { Text = tr("A new version of PhoneCast is available"), Font = new System.Drawing.Font("Segoe UI Semibold", 13f), AutoSize = true, Location = new System.Drawing.Point(x, D(20)), MaximumSize = new System.Drawing.Size(w, 0) };
-        var sub = new Label { Text = tr("PhoneCast {0} is out — you have {1}.", version, Updater.Current), ForeColor = Ui.Sub, AutoSize = true, Location = new System.Drawing.Point(x, D(52)) };
+        var title = new Label { Text = tr("A new version of Pockdoor is available"), Font = new System.Drawing.Font("Segoe UI Semibold", 13f), AutoSize = true, Location = new System.Drawing.Point(x, D(20)), MaximumSize = new System.Drawing.Size(w, 0) };
+        var sub = new Label { Text = tr("Pockdoor {0} is out — you have {1}.", version, Updater.Current), ForeColor = Ui.Sub, AutoSize = true, Location = new System.Drawing.Point(x, D(52)) };
         Controls.AddRange(new Control[] { icon, title, sub });
         int y = D(84);
         if (notes.Length > 0)
@@ -182,7 +182,7 @@ sealed class UpdateForm : Form
         row.Controls.AddRange(new Control[] { install, later });
         row.Location = new System.Drawing.Point(ClientSize.Width - D(22) - row.PreferredSize.Width, y + D(34));
         skip.Location = new System.Drawing.Point(x, y + D(34) + D(3));
-        var note = new Label { Text = tr("Takes a few seconds. PhoneCast keeps its pairing and settings; the Mac and the phone get their own update."),
+        var note = new Label { Text = tr("Takes a few seconds. Pockdoor keeps its pairing and settings; the Mac and the phone get their own update."),
             ForeColor = Ui.Sub, Font = Ui.Small, AutoSize = true, MaximumSize = new System.Drawing.Size(w, 0), Location = new System.Drawing.Point(x, y + D(80)) };
         Controls.AddRange(new Control[] { autoBox, skip, row, bar, status, note });
         ClientSize = new System.Drawing.Size(ClientSize.Width, note.Bottom + D(20));
@@ -195,13 +195,13 @@ sealed class UpdateForm : Form
             if (zip == null) { Ui.Shell(page); Close(); return; }
             skip.Visible = row.Visible = autoBox.Visible = false;
             bar.Visible = status.Visible = true;
-            status.Text = tr("Downloading PhoneCast {0}…", version);
+            status.Text = tr("Downloading Pockdoor {0}…", version);
             try
             {
                 await Updater.Install(zip, pct => Ui.Post(() =>
                 {
-                    if (pct >= 0) { bar.Value = Math.Clamp(pct, 0, 100); status.Text = tr("Downloading PhoneCast {0}… {1} %", version, pct); }
-                    if (pct >= 100) status.Text = tr("Installing… PhoneCast restarts by itself.");
+                    if (pct >= 0) { bar.Value = Math.Clamp(pct, 0, 100); status.Text = tr("Downloading Pockdoor {0}… {1} %", version, pct); }
+                    if (pct >= 100) status.Text = tr("Installing… Pockdoor restarts by itself.");
                 }));
             }
             catch (Exception e)

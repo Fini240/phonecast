@@ -82,8 +82,8 @@ namespace System.Windows.Forms
     /// on the UI thread it can't wait, so it shows the box and answers OK/Yes/No-at-once (only used for notes there).
     public static class MessageBox
     {
-        public static DialogResult Show(string text, string caption = "PhoneCast", MessageBoxButtons b = MessageBoxButtons.OK, MessageBoxIcon i = MessageBoxIcon.None) => Show(null, text, caption, b, i);
-        public static DialogResult Show(IWin32Window owner, string text, string caption = "PhoneCast", MessageBoxButtons b = MessageBoxButtons.OK, MessageBoxIcon i = MessageBoxIcon.None)
+        public static DialogResult Show(string text, string caption = "Pockdoor", MessageBoxButtons b = MessageBoxButtons.OK, MessageBoxIcon i = MessageBoxIcon.None) => Show(null, text, caption, b, i);
+        public static DialogResult Show(IWin32Window owner, string text, string caption = "Pockdoor", MessageBoxButtons b = MessageBoxButtons.OK, MessageBoxIcon i = MessageBoxIcon.None)
         {
             var (ok, cancel) = b switch
             {

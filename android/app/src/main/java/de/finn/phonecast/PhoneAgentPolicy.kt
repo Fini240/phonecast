@@ -79,7 +79,7 @@ object PhoneAgentPolicy {
     // ---------------- apps ----------------
 
     private val blockedApps = listOf(
-        // PhoneCast itself (its own Allow buttons, pairing, permissions)
+        // Pockdoor itself (its own Allow buttons, pairing, permissions)
         "de.finn.phonecast",
         // notification shade, lock screen, biometric prompts, quick settings; system dialogs and the share sheet
         "com.android.systemui", "android", "com.android.keyguard", "com.android.intentresolver", "com.google.android.intentresolver",

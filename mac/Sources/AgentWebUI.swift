@@ -9,7 +9,7 @@ enum AgentWebUI {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="color-scheme" content="light dark">
-<title>PhoneCast Agents</title>
+<title>Pockdoor Agents</title>
 <style>
 :root{--bg:#f6f6f9;--surface:#fff;--surface2:#eef0f5;--text:#1b1b1f;--text2:#5e6068;--line:#e3e4ea;--accent:#2b5bb5;--onaccent:#fff;--tonal:#dce3f5;--ontonal:#1f2a40;
 --green:#15a34a;--orange:#d97706;--red:#dc2626;--ask:#fff4df;--term:#17181c;--termfg:#d8d8dc;--radius:16px}
@@ -123,8 +123,8 @@ dialog input,dialog select,dialog textarea{width:100%;padding:9px 12px;border-ra
 </head>
 <body>
 <div id="login" hidden>
-  <h1 style="font-size:24px">PhoneCast Agents</h1>
-  <p style="color:var(--text2)">Enter the code shown on the Mac<br>(PhoneCast → Agents → Open in a browser).</p>
+  <h1 style="font-size:24px">Pockdoor Agents</h1>
+  <p style="color:var(--text2)">Enter the code shown on the Mac<br>(Pockdoor → Agents → Open in a browser).</p>
   <input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••">
   <button class="btn primary" id="go">Sign in</button>
   <p id="lerr" style="color:var(--red)"></p>
@@ -241,7 +241,7 @@ function refreshChat(force){const s=cur();if(!s){if(S.open)buildChat();return}if
   $("#keys").hidden=!s.managed||["changes","files"].includes(S.view);
   renderAsk(s);const ta=$("#ta"),ok=canSend(s)||(S.view==="term"&&s.managed);ta.disabled=!ok;
   ta.placeholder=S.view==="term"?"Type into the terminal":s.sub?"Subagents can't be messaged":!ok?"Open in another terminal — read only":w?"Message — interrupts the current turn":!s.managed?"Message — continues this chat on the Mac":"Message";
-  $("#hint").textContent=!canSend(s)&&!s.sub&&s.live?"Started outside PhoneCast's terminal integration. Close it on the Mac to continue here.":"";
+  $("#hint").textContent=!canSend(s)&&!s.sub&&s.live?"Started outside Pockdoor's terminal integration. Close it on the Mac to continue here.":"";
   if(force)renderBody(true)}
 function renderAsk(s){const a=$("#ask"),k=s.ask?JSON.stringify(s.ask):"";if(a.dataset.k===k&&!["changes","files"].includes(S.view))return;a.dataset.k=k;a.innerHTML="";if(!s.ask||["changes","files"].includes(S.view))return;
   const c=el("div","ask");c.append(el("small",null,"Needs you"),el("b",null,s.ask.title));if(s.ask.detail)c.append(el("pre",null,s.ask.detail));
@@ -311,7 +311,7 @@ async function send(){const ta=$("#ta"),text=ta.value.trim(),s=cur();if(!s||(!te
   if(S.view==="term"&&!S.att.length){try{await api("type",{sid:S.open,text,enter:true});ta.value="";localStorage.removeItem("draft."+S.open);loadTerm()}catch(e){toast(e.message)}return}
   const p={sid:S.open,text,images:S.att.filter(a=>a.img).map(a=>a.b64),files:S.att.filter(a=>!a.img).map(a=>({name:a.name,b64:a.b64}))};ta.disabled=true;
   try{const r=await api("send",p);ta.value="";S.att=[];renderThumbs();localStorage.removeItem("draft."+S.open);if(r&&r.sid&&r.sid!==S.open)setTimeout(()=>openChat(r.sid),600);else loadMsgs()}catch(e){toast(e.message)}ta.disabled=false;ta.focus()}
-function commands(a){const s=cur();if(!s)return;if(!s.managed){toast("Commands work in chats running in PhoneCast's terminal.");return}const cmd=(t,term)=>api("command",{sid:S.open,text:t}).then(()=>{if(term){S.view="term";setTimeout(()=>refreshChat(true),900)}}).catch(e=>toast(e.message));
+function commands(a){const s=cur();if(!s)return;if(!s.managed){toast("Commands work in chats running in Pockdoor's terminal.");return}const cmd=(t,term)=>api("command",{sid:S.open,text:t}).then(()=>{if(term){S.view="term";setTimeout(()=>refreshChat(true),900)}}).catch(e=>toast(e.message));
   const it=[["Switch model…",()=>pickModel(s)]];
   if(s.agent==="claude")it.push(["Effort…",()=>menu(a,["low","medium","high","max"].map(l=>[l,()=>cmd("/effort "+l)]))],["Next permission mode (now: "+modeName(s.mode)+")",()=>api("mode",{sid:S.open})],["Compact the conversation",()=>cmd("/compact")],["Usage limits (/usage)",()=>cmd("/usage",1)],["Context (/context)",()=>cmd("/context",1)],["Clear the conversation…",()=>confirm("Start fresh? The conversation stays in the history.")&&cmd("/clear")]);
   else if(s.agent==="codex")it.push(["Compact the conversation",()=>cmd("/compact")],["Status (/status)",()=>cmd("/status",1)],["Approval mode (/approvals)",()=>cmd("/approvals")],["Show the diff (/diff)",()=>cmd("/diff",1)],["New conversation (/new)",()=>confirm("Start a new conversation in this terminal?")&&cmd("/new")]);
@@ -353,7 +353,7 @@ async function newChat(folder,agent){let ag=agent||localStorage.getItem("lastAge
     api("hosts").then(d=>{const hs=(d.hosts||[]).filter(h=>h.up).map(h=>h.host);if(!hs.length)return;if(!hs.includes(host))host="";const l=el("label",null,"Machine");hostBox.append(l);const b=el("div");hostBox.append(b);seg(b,[["This Mac",""],...hs.map(h=>[h.split("@").pop(),h])],()=>host,v=>host=v)}).catch(()=>{})},
   "Start",async()=>{localStorage.setItem("lastAgent",ag);localStorage.setItem("lastFolder",fo.value);localStorage.setItem("lastHost",host);const d=await api("start",{agent:ag,cwd:fo.value.trim()||"~",model:model.value,prompt:pr.value,host});setTimeout(()=>openChat(d.sid),700)})}
 $("#new").onclick=()=>newChat();
-$("#settings").onclick=e=>menu(e.currentTarget,[[(S.tap?"✓ ":"")+"Cost & plan limits (Claude statusline)",async()=>{if(!S.tap&&!confirm("PhoneCast wraps your Claude statusline (it keeps working as before) to read cost and plan limits. ~/.claude/settings.json is backed up first."))return;try{S.tap=await api("tap",{on:!S.tap})}catch(err){toast(err.message)}}],
+$("#settings").onclick=e=>menu(e.currentTarget,[[(S.tap?"✓ ":"")+"Cost & plan limits (Claude statusline)",async()=>{if(!S.tap&&!confirm("Pockdoor wraps your Claude statusline (it keeps working as before) to read cost and plan limits. ~/.claude/settings.json is backed up first."))return;try{S.tap=await api("tap",{on:!S.tap})}catch(err){toast(err.message)}}],
   ["Continue chats after usage limits…",async()=>{const d=await api("recovery");const on=d.global&&d.global.continue;if(confirm("Continue after usage limits is "+(on?"on":"off")+" for all chats. Switch it "+(on?"off":"on")+"?"))await api("recovery",{global:{continue:!on}})}],
   ["Alert when an agent seems stuck…",async()=>{const v=prompt("Minutes without progress before an alert (0 = never)","10");if(v!=null)await api("recovery",{global:{stuckMin:+v>0?+v:100000}})}],
   ["Other machines…",async()=>{const d=await api("hosts");let f;dialog("Other machines",x=>{(d.hosts||[]).forEach(h=>x.append(el("div","sub",(h.up?"● ":"○ ")+h.host+"  "+(h.up?(h.tools||[]).join(", "):"not reachable"))));f=field(x,"SSH targets (user@host, comma separated)",el("input"));f.value=(d.hosts||[]).map(h=>h.host).join(", ")},"Save",()=>api("hosts",{set:f.value.split(/[,\s]+/).filter(Boolean)}).then(()=>toast("Saved")))}],

@@ -489,7 +489,7 @@ object Account {
                 .setPositiveButton(t("Sign out", "Abmelden")) { _, _ -> signOut(a) }
                 .setNegativeButton(tr("Cancel"), null).show()
         }
-        val view: View = u.card(u.title(t("PhoneCast account", "PhoneCast-Konto")), status, codeView, note, err, devBox,
+        val view: View = u.card(u.title(t("Pockdoor account", "Pockdoor-Konto")), status, codeView, note, err, devBox,
             signInBtn, browserBtn, cancelBtn, refreshBtn, activity, shareBox, backup, outBtn)
         private val onChange = { render() }
 
@@ -538,8 +538,8 @@ object Account {
             if (!mine) b.setNeutralButton(t("Sign out…", "Abmelden …")) { _, _ ->
                 if (a.isFinishing || a.isDestroyed) return@setNeutralButton
                 AlertDialog.Builder(a).setTitle(t("Sign out ${d.name}?", "${d.name} abmelden?"))
-                    .setMessage(t("This signs that device out of your PhoneCast account. It does not unpair it and does not stop links that already exist; computers and phones you paired keep working. It can sign in again later.",
-                        "Das Gerät wird von deinem PhoneCast-Konto abgemeldet. Die Kopplung wird nicht gelöst und bestehende Verbindungen laufen weiter. Es kann sich später wieder anmelden."))
+                    .setMessage(t("This signs that device out of your Pockdoor account. It does not unpair it and does not stop links that already exist; computers and phones you paired keep working. It can sign in again later.",
+                        "Das Gerät wird von deinem Pockdoor-Konto abgemeldet. Die Kopplung wird nicht gelöst und bestehende Verbindungen laufen weiter. Es kann sich später wieder anmelden."))
                     .setPositiveButton(t("Sign out", "Abmelden")) { _, _ -> manage(a, d.id, null, null, true) { err -> if (err != null) toast(err) } }
                     .setNegativeButton(tr("Cancel"), null).show()
             }
@@ -621,8 +621,8 @@ object Account {
                 }
                 on -> {
                     status.text = t("Signed in as ${email(a)}", "Angemeldet als ${email(a)}")
-                    note.text = t("Your computers with PhoneCast find this phone through your account. Signing out doesn't unpair anything.",
-                        "Deine Computer mit PhoneCast finden dieses Handy über das Konto. Abmelden löst keine Kopplung.")
+                    note.text = t("Your computers with Pockdoor find this phone through your account. Signing out doesn't unpair anything.",
+                        "Deine Computer mit Pockdoor finden dieses Handy über das Konto. Abmelden löst keine Kopplung.")
                     renderDevices(); renderActivity()
                     shareNote.text = t("Off by default. When on, other devices on your account can see this phone's battery level and network type (Wi-Fi, mobile data) while this screen is open. Turning it off removes them again.",
                         "Standardmäßig aus. Wenn aktiviert, sehen andere Geräte deines Kontos Akkustand und Netzwerkart (WLAN, Mobilfunk) dieses Handys, solange dieser Bildschirm offen ist. Beim Ausschalten werden sie wieder entfernt.")

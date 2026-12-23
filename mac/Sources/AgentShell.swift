@@ -146,7 +146,7 @@ enum AgentShell {
     pa() {
       if [[ $1 == notify ]]; then
         shift
-        [[ -z $PHONECAST_AGENT_ID ]] && { print -u2 "pa notify: only inside a PhoneCast agent session"; return 2; }
+        [[ -z $PHONECAST_AGENT_ID ]] && { print -u2 "pa notify: only inside a Pockdoor agent session"; return 2; }
         mkdir -p "$_pc_dir/notify"
         local f="$_pc_dir/notify/$(date +%s)-$$-$RANDOM.json"
         python3 -c 'import json,sys; print(json.dumps({"id":sys.argv[1],"title":sys.argv[2],"body":sys.argv[3]}))' "$PHONECAST_AGENT_ID" "${1:-Agent}" "${2:-}" >"$f.tmp" && mv "$f.tmp" "$f"

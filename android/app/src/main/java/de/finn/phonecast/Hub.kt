@@ -130,9 +130,11 @@ class HubService : Service() {
     companion object {
         private const val TAG = "PhoneCastHub"
         private const val NOTIF_ID = 2
+        private const val HANDOFF_NOTIF = 8
         private const val CHANNEL = "hub"
         private const val CHANNEL_FILES = "files"
         private const val CHANNEL_CAST = "cast"
+        private const val CHANNEL_HANDOFF = "macPage"
         const val ACTION_SEND_FILES = "de.finn.phonecast.SEND_FILES"
         const val ACTION_SEND_TEXT = "de.finn.phonecast.SEND_TEXT"
         const val EXTRA_URIS = "uris"
@@ -220,6 +222,7 @@ class HubService : Service() {
     private val zipDir get() = java.io.File(cacheDir, "send-zips")
     lateinit var features: Features
         private set
+    private val smsCodes = SmsCodeObserver(this)
     lateinit var extras: Extras
         private set
 
@@ -231,8 +234,11 @@ class HubService : Service() {
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Connection to the Mac", NotificationManager.IMPORTANCE_MIN))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_FILES, "Files from the Mac", NotificationManager.IMPORTANCE_DEFAULT))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_CAST, "Cast requests from the Mac", NotificationManager.IMPORTANCE_HIGH))
+        // high: it pops up as a banner; one short buzz, no sound
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_HANDOFF, tr("Continue from the Mac"), NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); enableVibration(true); vibrationPattern = longArrayOf(0, 60) })
+        listOf("handoff", "handoffLive").forEach { nm.deleteNotificationChannel(it) }   // a channel can't be changed afterwards
         Dimmer.restoreLeftover(this)
-        UpdatePrompt.startBackground(this)   // "PhoneCast X is available" as a notification, every 6 hours
+        UpdatePrompt.startBackground(this)   // "Pockdoor X is available" as a notification, every 6 hours
     }
 
     /** A link from the Mac when no activity may be started from here: a heads-up to tap. */
@@ -245,6 +251,31 @@ class HubService : Service() {
             .setContentText(url)
             .setContentIntent(pi).setAutoCancel(true).build())
     }
+
+    /** The Mac was locked: the page it had open waits here until it's tapped, the Mac is unlocked, or half an hour passed. */
+    fun offerPage(url: String, title: String) {
+        val u = Uri.parse(url)
+        require((u.scheme == "http" || u.scheme == "https") && !u.host.isNullOrEmpty()) { "only web links" }
+        val host = u.host!!.removePrefix("www.")
+        val pi = PendingIntent.getActivity(this, HANDOFF_NOTIF, Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        fun base() = Notification.Builder(this, CHANNEL_HANDOFF).setSmallIcon(R.drawable.ic_stat_phonecast)
+            .setContentTitle(tr("Continue from the Mac"))
+            // a "live update" (Android 16): status bar chip, lock screen and Samsung's Now Bar; must be ongoing
+            .setOngoing(true).setShowWhen(false).apply {
+                extras.putBoolean("android.requestPromotedOngoing", true)
+                if (Build.VERSION.SDK_INT >= 36) try {
+                    Notification.Builder::class.java.getMethod("setShortCriticalText", String::class.java).invoke(this, "Mac")
+                } catch (_: Exception) {}
+            }
+        // a locked phone that hides private content shows the website only, not the page's title
+        getSystemService(NotificationManager::class.java).notify(HANDOFF_NOTIF, base()
+            .setContentText(title.ifBlank { host }).setSubText(host)
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(base().setContentText(host).build())
+            .setContentIntent(pi).setAutoCancel(true).setTimeoutAfter(30 * 60_000L).build())
+    }
+
+    fun withdrawPage() = getSystemService(NotificationManager::class.java).cancel(HANDOFF_NOTIF)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIF_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
@@ -261,6 +292,7 @@ class HubService : Service() {
             features.startCallWatch()
             extras = Extras(this, this)
             extras.start()
+            smsCodes.start()
             Relay.start(this)
         }
         when (intent?.action) {
@@ -300,6 +332,7 @@ class HubService : Service() {
     override fun onDestroy() {
         running = false
         PhoneAgent.stop(this)
+        smsCodes.stop()
         instance = null
         if (::features.isInitialized) features.stopCallWatch()
         Relay.stop()
@@ -315,6 +348,8 @@ class HubService : Service() {
 
     fun send(type: Int, payload: ByteArray = ByteArray(0)) { clients.forEach { it.control(type, payload) } }
     fun sendJson(type: Int, o: JSONObject) = send(type, o.toString().toByteArray())
+    /** A login code: only to Macs, the only ones that show it. */
+    fun sendCode(o: JSONObject) = clients.filter { it.os == "mac" }.forEach { it.control(HubProto.EVENT, o.toString().toByteArray()) }
     /** An agents request to the computer that hosts them ([Agents.host]). */
     /** This phone's own address on the connection [to] came in on (for servers the computer should reach). */
     fun localAddressFor(to: Any?): String? = (to as? Client)?.socket?.let { WebDav.localAddressFor(it) }
@@ -941,6 +976,7 @@ class HubService : Service() {
             o.put("screenOn", getSystemService(android.os.PowerManager::class.java).isInteractive)
         } catch (_: Exception) {}
         o.put("notifications", NotifListener.instance != null)
+        runCatching { android.provider.Telephony.Sms.getDefaultSmsPackage(this) }.getOrNull()?.let { o.put("smsPackage", it) }
         // Do Not Disturb: the Mac stays quiet too
         val filter = getSystemService(NotificationManager::class.java).currentInterruptionFilter
         o.put("dnd", filter != NotificationManager.INTERRUPTION_FILTER_ALL && filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
@@ -981,7 +1017,7 @@ class HubService : Service() {
         val text = transfer ?: if (connected) tr("Connected to {0}", macName ?: "Mac") else tr("Waiting for the Mac")
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(if (connected) R.drawable.ic_stat_phonecast else R.drawable.ic_stat_phonecast_off)
-            .setContentTitle(tr("PhoneCast link"))
+            .setContentTitle(tr("Pockdoor link"))
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)

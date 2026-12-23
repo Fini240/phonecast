@@ -6,9 +6,9 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $url = 'https://github.com/Fini240/phonecast/releases/latest/download/PhoneCast-windows-x64.zip'
 $dir = if ($env:PHONECAST_DIR) { $env:PHONECAST_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\PhoneCast' }
-if (-not [Environment]::Is64BitOperatingSystem) { Write-Host 'PhoneCast needs 64-bit Windows.'; return }
+if (-not [Environment]::Is64BitOperatingSystem) { Write-Host 'Pockdoor needs 64-bit Windows.'; return }
 $zip = Join-Path $env:TEMP ("phonecast-" + [guid]::NewGuid() + ".zip")
-Write-Host 'Downloading PhoneCast...'
+Write-Host 'Downloading Pockdoor...'
 Invoke-WebRequest $url -OutFile $zip -UseBasicParsing
 if (-not $env:PHONECAST_NO_OPEN) { Get-Process PhoneCast -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1 }
 New-Item -ItemType Directory -Force $dir | Out-Null
@@ -18,8 +18,9 @@ Get-ChildItem $dir -Recurse -File | Unblock-File
 $exe = Join-Path $dir 'PhoneCast.exe'
 $shell = New-Object -ComObject WScript.Shell
 foreach ($folder in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))) {
-    $link = $shell.CreateShortcut((Join-Path $folder 'PhoneCast.lnk'))
+    Remove-Item (Join-Path $folder 'PhoneCast.lnk') -ErrorAction SilentlyContinue   # the shortcut from before the rename
+    $link = $shell.CreateShortcut((Join-Path $folder 'Pockdoor.lnk'))
     $link.TargetPath = $exe; $link.WorkingDirectory = $dir; $link.Save()
 }
-Write-Host "PhoneCast is installed in $dir."
+Write-Host "Pockdoor is installed in $dir."
 if (-not $env:PHONECAST_NO_OPEN) { Write-Host 'Starting it: the setup assistant takes you through the rest.'; Start-Process $exe }

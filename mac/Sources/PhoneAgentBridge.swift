@@ -258,7 +258,7 @@ final class PhoneAgentBridge {
                     // no session came of it, or the phone has ended it: the next agent may ask
                     if mine, (op == "start" && !had) || e.message.hasPrefix("No active phone session") || e.message.contains("session ended") || e.message.hasPrefix("The phone disconnected") { self.owner = nil }
                     // an older PhoneCast on the phone doesn't know these requests
-                    self.send(c, ["id": id, "ok": false, "message": e.message.hasPrefix("unknown request") ? "PhoneCast on the phone is too old for this. Update it first." : e.message])
+                    self.send(c, ["id": id, "ok": false, "message": e.message.hasPrefix("unknown request") ? "Pockdoor on the phone is too old for this. Update it first." : e.message])
                 }
             }
         }

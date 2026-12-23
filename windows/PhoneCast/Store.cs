@@ -289,7 +289,7 @@ sealed class Store
     {
         Link.Request("dnd.set", new JsonObject { ["on"] = on }, r =>
         {
-            if (!r.Ok) Banners.Info(tr("Couldn't change Do Not Disturb"), r.Permission ? tr("Allow notification access in the PhoneCast app on the phone.") : r.Error);
+            if (!r.Ok) Banners.Info(tr("Couldn't change Do Not Disturb"), r.Permission ? tr("Allow notification access in the Pockdoor app on the phone.") : r.Error);
         });
     }
 
@@ -359,7 +359,7 @@ sealed class Store
     {
         Link.Request("sms.send", new JsonObject { ["to"] = to, ["text"] = text }, r =>
         {
-            if (!r.Ok) { Banners.Info(tr("The message wasn't sent"), r.Permission ? tr("Allow SMS in the PhoneCast app on the phone.") : r.Error); return; }
+            if (!r.Ok) { Banners.Info(tr("The message wasn't sent"), r.Permission ? tr("Allow SMS in the Pockdoor app on the phone.") : r.Error); return; }
             Delay(1.2, () => { LoadThreads(); if (thread is long t) LoadThread(t); });
         });
         // show it right away; the reload replaces it

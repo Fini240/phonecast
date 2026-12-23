@@ -58,7 +58,7 @@ open class MainActivity : Activity() {
     fun startCast() {
         if (CastService.running) return
         if (!Phone.connected) { Phone.note("Not connected to the phone."); return }
-        if ("view" !in Phone.relays) { Phone.note("Update PhoneCast on the phone first (0.14 or newer passes the headset's view on)."); return }
+        if ("view" !in Phone.relays) { Phone.note("Update Pockdoor on the phone first (0.14 or newer passes the headset's view on)."); return }
         try { startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent(), 8) }
         catch (e: Exception) { Phone.note("This headset can't share its view: ${e.message}") }
     }
@@ -68,7 +68,7 @@ open class MainActivity : Activity() {
     protected open fun layout(): View {
         val root = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(u.bg) }
         val railBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(u.dp(12), u.dp(16), u.dp(12), u.dp(12)); setBackgroundColor(u.surface) }
-        railBox.addView(u.label("PhoneCast", 20f, bold = true).apply { setPadding(u.dp(12), 0, 0, u.dp(14)) })
+        railBox.addView(u.label("Pockdoor", 20f, bold = true).apply { setPadding(u.dp(12), 0, 0, u.dp(14)) })
         for (s in Sec.entries) {
             val t = u.label("${s.glyph}   ${s.label}", 16f).apply {
                 minHeight = u.dp(50); gravity = Gravity.CENTER_VERTICAL; setPadding(u.dp(14), 0, u.dp(14), 0)

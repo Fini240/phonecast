@@ -60,7 +60,7 @@ sealed class MainForm : Form
 
     MainForm()
     {
-        Text = "PhoneCast";
+        Text = "Pockdoor";
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = Ui.Body;
         BackColor = Ui.Bg;
@@ -155,14 +155,14 @@ sealed class MainForm : Form
 
     /// Switching restarts PhoneCast (the other phone's notifications, photos and files are never mixed in): ask when a transfer would be cut.
     bool OkToRestart() => !TransfersRunning ||
-        MessageBox.Show(this, tr("A transfer is still running. PhoneCast restarts to switch phones and it would stop. Continue?"), "PhoneCast", MessageBoxButtons.OKCancel) == DialogResult.OK;
+        MessageBox.Show(this, tr("A transfer is still running. Pockdoor restarts to switch phones and it would stop. Continue?"), "Pockdoor", MessageBoxButtons.OKCancel) == DialogResult.OK;
 
     void SwitchPhone(string id) { if (id != PhoneProfiles.ActiveId && OkToRestart()) PhoneProfiles.Switch(id); }
 
     void AddPhone()
     {
         if (!OkToRestart()) return;
-        if (MessageBox.Show(this, tr("PhoneCast restarts and shows the pairing code (or PIN) for the new phone. The phones you already added stay saved."), "PhoneCast", MessageBoxButtons.OKCancel) == DialogResult.OK)
+        if (MessageBox.Show(this, tr("Pockdoor restarts and shows the pairing code (or PIN) for the new phone. The phones you already added stay saved."), "Pockdoor", MessageBoxButtons.OKCancel) == DialogResult.OK)
             PhoneProfiles.AddAndSwitch();
     }
 
@@ -182,9 +182,9 @@ sealed class MainForm : Form
         bool isActive = id == PhoneProfiles.ActiveId;
         if (isActive && !OkToRestart()) return;
         var text = isActive
-            ? tr("Forget {0}? Its pairing and key maps are removed and PhoneCast restarts. Files already received stay in Downloads.", name)
+            ? tr("Forget {0}? Its pairing and key maps are removed and Pockdoor restarts. Files already received stay in Downloads.", name)
             : tr("Forget {0}? Its pairing and key maps are removed. Files already received stay in Downloads.", name);
-        if (MessageBox.Show(this, text, "PhoneCast", MessageBoxButtons.OKCancel) == DialogResult.OK) PhoneProfiles.Forget(id);
+        if (MessageBox.Show(this, text, "Pockdoor", MessageBoxButtons.OKCancel) == DialogResult.OK) PhoneProfiles.Forget(id);
     }
 
     void OnChanged(string what)
@@ -197,7 +197,7 @@ sealed class MainForm : Form
     void UpdateHeader()
     {
         var s = Store.Shared;
-        phoneName.Text = s.Connected ? s.PhoneName : tr("PhoneCast");
+        phoneName.Text = s.Connected ? s.PhoneName : tr("Pockdoor");
         phoneState.Text = s.Connected
             ? string.Join(" · ", new[] { tr("Connected"), s.PhoneSummary }.Where(x => !string.IsNullOrEmpty(x)))
             : (Settings.Bool("qrPaired") || Settings.Str("pin") != null ? tr("Looking for the phone…") : tr("Not paired yet"));
@@ -259,7 +259,7 @@ sealed class MainForm : Form
             if (!toldTray)
             {
                 toldTray = true; Settings.Set("toldTray", true);
-                Banners.Info(tr("PhoneCast keeps running"), tr("Notifications, calls and the clipboard still come to this PC. Open PhoneCast again from the tray icon."));
+                Banners.Info(tr("Pockdoor keeps running"), tr("Notifications, calls and the clipboard still come to this PC. Open Pockdoor again from the tray icon."));
             }
             return;
         }
@@ -297,13 +297,13 @@ abstract class Section : Panel
     {
         if (!S.Connected)
             return new Placeholder(Glyph.Disconnected, tr("Phone not connected"),
-                tr("Open PhoneCast on the phone. It connects by itself over Wi-Fi, Tailscale or the USB cable."),
+                tr("Open Pockdoor on the phone. It connects by itself over Wi-Fi, Tailscale or the USB cable."),
                 Settings.Bool("qrPaired") || Settings.Str("pin") != null ? null : tr("Pair with QR code"), () => S.Link.ShowPairing());
         if (S.Errors.TryGetValue(section, out var err))
         {
             if (err == "permission")
                 return new Placeholder(Glyph.Lock, tr("Allow {0} on the phone", tr(what)),
-                    tr("Open PhoneCast on the phone → Phone features on the computer, and allow {0}.", tr(perm)), tr("Try again"), () => Shown());
+                    tr("Open Pockdoor on the phone → Phone features on the computer, and allow {0}.", tr(perm)), tr("Try again"), () => Shown());
             return new Placeholder(Glyph.Warning, tr("Couldn't load {0}", tr(what)), err, tr("Try again"), () => Shown());
         }
         return null;

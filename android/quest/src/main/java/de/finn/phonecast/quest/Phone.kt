@@ -472,7 +472,7 @@ class LinkService : Service() {
         super.onCreate()
         Phone.init(this)
         val n = Notification.Builder(this, Notify.CH_LINK).setSmallIcon(R.drawable.ic_stat_phonecast)
-            .setContentTitle("PhoneCast").setContentText("Linked with your phone")
+            .setContentTitle("Pockdoor").setContentText("Linked with your phone")
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(1, n)

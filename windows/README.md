@@ -1,14 +1,14 @@
-# PhoneCast for Windows
+# Pockdoor for Windows
 
-The Windows version of PhoneCast. It works with the same phone app as the Mac version and, since 0.10, does
-what the Mac app does: a PhoneCast window with Overview, Mirror, Notifications, Messages, Calls, Contacts,
+The Windows version of Pockdoor. It works with the same phone app as the Mac version and, since 0.10, does
+what the Mac app does: a Pockdoor window with Overview, Mirror, Notifications, Messages, Calls, Contacts,
 Photos, Files, Apps, Transfers and Settings; the mirror with sound, mouse and keyboard, key map, mouse aiming,
 game controllers and recording; and the phone controlling this PC. It connects over Wi-Fi, Tailscale, the
 internet relay or a USB cable (USB tethering).
 
 ## What it does
 
-- **The PhoneCast window** (tray icon → Open PhoneCast; closing it keeps PhoneCast running in the tray):
+- **The Pockdoor window** (tray icon → Open Pockdoor; closing it keeps Pockdoor running in the tray):
   phone battery, heat, network and storage, this PC's battery/CPU/memory, now playing, Find phone, and the other
   machines you watch; notification history with reply/open/dismiss and per-app banners; SMS and MMS
   conversations (read, reply, new message); call log, dial, answer/decline; contacts; photo and video grid
@@ -18,20 +18,20 @@ internet relay or a USB cable (USB tethering).
   on the phone) and "Browser tab here". ⌘ = Ctrl, ⌥ = Alt, ⌃ = Windows key; ⌘Tab = Alt+Tab, ⌘Q = Alt+F4.
   Turn it off in Settings → Control this PC from the phone.
 - **Stay awake**: the PC doesn't sleep, and a laptop's lid does nothing, for 1, 2 or 8 hours or until turned
-  off (tray, Overview, Settings or the phone's PC tab). Turns itself off on battery at 20 % and when PhoneCast
-  quits; if PhoneCast crashes, a helper puts the lid setting back.
+  off (tray, Overview, Settings or the phone's PC tab). Turns itself off on battery at 20 % and when Pockdoor
+  quits; if Pockdoor crashes, a helper puts the lid setting back.
 - **Continue the phone's website here**: Overview shows the page the phone's browser has open, with **Open on
   PC** (Ctrl+Shift+O, also in the tray). In Samsung Internet the phone reads the full address from the address bar
   the moment you press it.
 - **Browser tab to the phone**: the page open in Chrome, Edge, Brave, Vivaldi, Opera or Firefox opens on the
   phone (tray, or the phone's "Browser tab here").
 - **Phone in File Explorer**: the phone's storage as a drive letter (Files → Open in File Explorer, or the tray).
-  PhoneCast relays Windows' WebDAV client to the phone on 127.0.0.1, so no registry change or admin rights.
+  Pockdoor relays Windows' WebDAV client to the phone on 127.0.0.1, so no registry change or admin rights.
 - **Shared keyboard & mouse with the Mac**: push the pointer over the desktop edge that faces the Mac and this PC's
   keyboard and mouse drive the Mac; the Mac's come over the same way. Direct, encrypted (key from the phone); drag the
   Mac against any edge of any monitor in Settings (or in the Mac's Settings, it's the same arrangement); the ⌘/Ctrl
   swap is set on the Mac. The clipboard is shared too.
-- **Send to → PhoneCast (phone)** in Explorer's right-click menu sends files to the phone's Downloads.
+- **Send to → Pockdoor (phone)** in Explorer's right-click menu sends files to the phone's Downloads.
 - **Phone in a browser** (Settings, off by default): notifications and text messages at
   `http://<this PC>:27190/phone` for an iPad or a school laptop, with a 6-digit code.
 - **Record the mirror** (Ctrl+Shift+R) to `Videos\PhoneCast` as .mp4 (the phone's H.264 as is, sound as AAC).
@@ -49,10 +49,10 @@ Mac-only: the AI agents page (Claude Code and Codex chats run in tmux on the Mac
 1. Download `PhoneCast-windows-x64.zip` from the release and unzip it anywhere (for example to
    `C:\Users\you\PhoneCast`).
 2. Start `PhoneCast.exe`. No .NET or other runtime is needed.
-3. Pair once: **Device → Pair with QR code** (Ctrl+P) shows a code; on the phone open PhoneCast →
+3. Pair once: **Device → Pair with QR code** (Ctrl+P) shows a code; on the phone open Pockdoor →
    Settings → **Scan computer's QR code**, then click Done. (Or use the PIN from the phone app in the
    Connect dialog, Ctrl+K.)
-4. Open PhoneCast on the phone and tap **Start sharing**. The PC connects by itself.
+4. Open Pockdoor on the phone and tap **Start sharing**. The PC connects by itself.
 
 Windows SmartScreen may warn the first time, because the app isn't signed. Click "More info",
 then "Run anyway".
@@ -68,7 +68,7 @@ Besides the mirror, the PC stays linked to the phone over Wi-Fi or Tailscale (th
 - **Files both ways:** drop files on the window or use Link → Send files; files from the phone land in
   `Downloads\PhoneCast`. New screenshots on the phone arrive by themselves (and go on the clipboard).
 - **Calls:** answer or decline from the PC (the call itself stays on the phone).
-- **Web links** shared from the phone ("PhoneCast to Mac") open in the PC's browser.
+- **Web links** shared from the phone ("Pockdoor to Mac") open in the PC's browser.
 
 The phone can be linked to a Mac and a PC at the same time.
 
@@ -79,12 +79,12 @@ The cable uses the phone's **USB tethering**, which works on every Windows PC wi
 1. Plug the phone into the PC.
 2. On the phone, open Settings → Connections → Mobile Hotspot and Tethering → **USB tethering**.
 
-PhoneCast finds the phone on the cable by itself and prefers it to Wi-Fi. The title bar says
+Pockdoor finds the phone on the cable by itself and prefers it to Wi-Fi. The title bar says
 "USB", and the delay is about 2 ms.
 
 Windows gives the tethering connection the same priority as the PC's normal network, so part of
-the PC's internet would go through the phone (mobile data). The first time, PhoneCast offers to
-lower that priority, so the cable is used only for PhoneCast. This needs administrator
+the PC's internet would go through the phone (mobile data). The first time, Pockdoor offers to
+lower that priority, so the cable is used only for Pockdoor. This needs administrator
 permission once.
 
 (The Mac's cable mode, Android Open Accessory, doesn't work on Windows: Windows puts its own MTP

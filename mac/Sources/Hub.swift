@@ -318,7 +318,7 @@ final class Hub: NSObject, NSMenuDelegate {
                         answer(ok ? try? JSONSerialization.data(withJSONObject: o) : nil)
                     }
                 } else {
-                    self.store.linkState = "Not paired yet: scan the QR code in Settings with PhoneCast on the phone"
+                    self.store.linkState = "Not paired yet: scan the QR code in Settings with Pockdoor on the phone"
                     answer(nil)
                 }
             }
@@ -391,7 +391,7 @@ final class Hub: NSObject, NSMenuDelegate {
                 }
                 self.store.linkState = why == "wrong PIN" ? "Wrong PIN (or too many tries: wait 5 minutes) — check Settings"
                     : keyChanged && UserDefaults.standard.string(forKey: "phoneKey") != nil
-                        ? "The phone's key doesn't match the paired one. Reinstalled PhoneCast on the phone? Settings → Forget phone key"
+                        ? "The phone's key doesn't match the paired one. Reinstalled Pockdoor on the phone? Settings → Forget phone key"
                         : "Looking for the phone…"
                 self.screen.stop()
                 self.dropTransfers()
@@ -401,7 +401,7 @@ final class Hub: NSObject, NSMenuDelegate {
                     self.qrRejected = true
                     // the phone may scan the code any moment: forget the refusal after 30 s
                     DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.qrRejected = false }
-                    if pin.isEmpty { self.store.linkState = "Not paired yet: scan the QR code in Settings with PhoneCast on the phone"; self.scheduleRetry(4) }
+                    if pin.isEmpty { self.store.linkState = "Not paired yet: scan the QR code in Settings with Pockdoor on the phone"; self.scheduleRetry(4) }
                     else { self.scheduleRetry(0.5) }
                     return
                 }
@@ -439,7 +439,7 @@ final class Hub: NSObject, NSMenuDelegate {
         }.joined(separator: " ")
         let a = NSAlert()
         a.messageText = tr("Pair with this phone?")
-        a.informativeText = tr("Open PhoneCast on the phone → Settings. Its link key must be exactly:\n\n%@\n\nIf it's different, something else on this network is pretending to be your phone: don't pair.", short)
+        a.informativeText = tr("Open Pockdoor on the phone → Settings. Its link key must be exactly:\n\n%@\n\nIf it's different, something else on this network is pretending to be your phone: don't pair.", short)
         a.addButton(withTitle: tr("Same key, pair")); a.addButton(withTitle: tr("Different / cancel"))
         NSApp.activate(ignoringOtherApps: true)
         let ok = a.runModal() == .alertFirstButtonReturn
@@ -629,6 +629,17 @@ final class Hub: NSObject, NSMenuDelegate {
         case HT.event:
             guard let o = json(p) else { return }
             switch o["e"] as? String {
+            case "code":
+                guard UserDefaults.standard.object(forKey: "loginCodes") as? Bool ?? true,
+                      let code = o["code"] as? String, NativeNotify.validCode(code),
+                      let from = o["from"] as? String, from.count <= 40,
+                      from.rangeOfCharacter(from: .controlCharacters) == nil,
+                      store.allowsNotification(store.phoneStatus["smsPackage"] as? String ?? "sms") else { return }
+                // Package visibility can hide the default SMS app on Android.
+                guard store.phoneStatus["smsPackage"] != nil || !store.mutedApps.contains(where: {
+                    $0.contains("messaging") || $0.hasSuffix(".mms") || $0.hasSuffix(".messages")
+                }) else { return }
+                NativeNotify.shared.loginCode(code, from: from)
             case "call": store.callEvent(o)
             case "media":
                 if let t = o["title"] as? String, !t.isEmpty {
@@ -742,7 +753,7 @@ final class Hub: NSObject, NSMenuDelegate {
         clipCount = pb.changeCount
         guard store.autoClipboard, connected, pb.changeCount != clipFromPhone else { return }
         // skip what password managers mark as secret
-        if pb.types?.contains(NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")) == true { return }
+        if pb.types?.contains(Self.concealed) == true { return }
         if let s = pb.string(forType: .string), !s.isEmpty, s.utf8.count < 1_000_000 { link?.send(HT.clip, Data(s.utf8)) }
         else if pb.types?.contains(.fileURL) != true, let raw = pb.data(forType: .png) ?? pb.data(forType: .tiff) {
             // converting a big copied picture to PNG takes a moment: not on the main thread (the mirror would stutter)
@@ -776,7 +787,18 @@ final class Hub: NSObject, NSMenuDelegate {
         }
     }
 
+    private static let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+
+    static func copyCode(_ code: String) {
+        let item = NSPasteboardItem()
+        guard item.setData(Data(), forType: concealed), item.setString(code, forType: .string) else { return }
+        let pb = NSPasteboard.general
+        pb.prepareForNewContents(with: [.currentHostOnly])
+        pb.writeObjects([item])
+    }
+
     @objc func sendClipboard(_ s: Any?) {
+        guard NSPasteboard.general.types?.contains(Self.concealed) != true else { return }
         guard connected else { Banners.shared.info("Phone not connected", ""); return }
         if NSPasteboard.general.string(forType: .string)?.isEmpty != false, let png = Self.clipboardPNG(NSPasteboard.general) {
             sendClipImage(png); Banners.shared.info("Sent a picture to \(store.phoneName)'s clipboard", ""); return
@@ -847,7 +869,7 @@ final class Hub: NSObject, NSMenuDelegate {
                 DispatchQueue.main.async { self.offerQueue(urls, for: fp); done?() }
                 return
             }
-            Banners.shared.info("Phone not connected", "Open PhoneCast on the phone; it connects by itself."); return
+            Banners.shared.info("Phone not connected", "Open Pockdoor on the phone; it connects by itself."); return
         }
         sendQueue.async {
             for original in urls { self.sendOne(original, over: l, dir: dir, clip: clip) }
@@ -863,7 +885,7 @@ final class Hub: NSObject, NSMenuDelegate {
         }
         let a = NSAlert()
         a.messageText = tr("Phone not connected")
-        a.informativeText = tr("Send %d file(s) when the phone reconnects? They stay on this Mac until then and are skipped if they change. Quitting PhoneCast forgets the queue.", files.count)
+        a.informativeText = tr("Send %d file(s) when the phone reconnects? They stay on this Mac until then and are skipped if they change. Quitting Pockdoor forgets the queue.", files.count)
         a.addButton(withTitle: tr("Send when connected")); a.addButton(withTitle: tr("Cancel"))
         NSApp.activate(ignoringOtherApps: true)
         guard a.runModal() == .alertFirstButtonReturn else { return }
@@ -1020,7 +1042,7 @@ final class Hub: NSObject, NSMenuDelegate {
     static func menuGlyph(lit: Bool) -> NSImage? {
         let img = Bundle.main.image(forResource: lit ? "MenuGlyphOn" : "MenuGlyphOff")
         img?.isTemplate = true                       // follows the menu bar's light/dark colour
-        return img ?? NSImage(systemSymbolName: "smartphone", accessibilityDescription: "PhoneCast")
+        return img ?? NSImage(systemSymbolName: "smartphone", accessibilityDescription: "Pockdoor")
     }
 
     func menuNeedsUpdate(_ m: NSMenu) {
@@ -1040,7 +1062,7 @@ final class Hub: NSObject, NSMenuDelegate {
             _ = act("Cancel queued files", #selector(cancelQueuedFiles(_:)))
         }
         m.addItem(.separator())
-        _ = act("Open PhoneCast", #selector(openMain(_:)))
+        _ = act("Open Pockdoor", #selector(openMain(_:)))
         if connected, let np = store.nowPlaying {
             m.addItem(.separator())
             info("♫ \(np.title)" + (np.artist.isEmpty ? "" : " — \(np.artist)"))
@@ -1085,7 +1107,7 @@ final class Hub: NSObject, NSMenuDelegate {
         m.addItem(.separator())
         for r in store.devices { info(r.name + "   " + (r.ms.map { "● \(Int($0.rounded())) ms" } ?? "○ offline")) }
         m.addItem(.separator())
-        _ = act("Quit PhoneCast", #selector(NSApplication.terminate(_:)), NSApp)
+        _ = act("Quit Pockdoor", #selector(NSApplication.terminate(_:)), NSApp)
     }
 
     @objc func openMain(_ s: Any?) { onOpenMain?() }
@@ -1131,11 +1153,11 @@ final class Hub: NSObject, NSMenuDelegate {
         let on = !store.phoneDnd
         store.phoneStatus["dnd"] = on            // feels instant; the phone's status confirms
         request("dnd.set", ["on": on]) { r in
-            if case .failure(let e) = r { Banners.shared.info("Couldn't change Do Not Disturb", e.permission ? "Turn on notification access in the PhoneCast app on the phone." : e.message) }
+            if case .failure(let e) = r { Banners.shared.info("Couldn't change Do Not Disturb", e.permission ? "Turn on notification access in the Pockdoor app on the phone." : e.message) }
         }
     }
     func ring(_ on: Bool) {
-        guard connected else { Banners.shared.info("Phone not connected", "It can only ring while PhoneCast is connected."); return }
+        guard connected else { Banners.shared.info("Phone not connected", "It can only ring while Pockdoor is connected."); return }
         request("phone.ring", ["on": on]) { [weak self] r in
             if case .failure(let e) = r { Banners.shared.info("Couldn't ring the phone", e.message) }
             else { self?.store.ringing = on }

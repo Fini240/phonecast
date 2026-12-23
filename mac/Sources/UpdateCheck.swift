@@ -98,7 +98,7 @@ final class UpdateCheck: ObservableObject {
             guard Self.run("/usr/bin/ditto", ["-x", "-k", z.path, work.path]) == 0 else { return self.fail("Couldn't unpack the update") }
             let newApp = work.appendingPathComponent("PhoneCast.app")
             guard let b = Bundle(url: newApp), b.bundleIdentifier == Bundle.main.bundleIdentifier,
-                  (b.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) == v else { return self.fail("The download isn't PhoneCast \(v)") }
+                  (b.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) == v else { return self.fail("The download isn't Pockdoor \(v)") }
             if let id = Self.signingIdentity(Bundle.main.bundleURL) {
                 _ = Self.run("/usr/bin/codesign", ["--force", "--deep", "-s", id, newApp.path])
             }
@@ -157,7 +157,7 @@ struct UpdateBanner: View {
             HStack(spacing: 10) {
                 Image(systemName: "arrow.down.circle.fill").font(.title3).foregroundStyle(Color.accentColor)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("PhoneCast \(v) is available").font(.headline)
+                    Text("Pockdoor \(v) is available").font(.headline)
                     Text(up.installing ?? tr("You have %@. The phone app shows its own update button.", UpdateCheck.current))
                         .font(.caption).foregroundStyle(.secondary)
                 }
@@ -210,8 +210,8 @@ private struct UpdateView: View {
         HStack(alignment: .top, spacing: 18) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64)
             VStack(alignment: .leading, spacing: 10) {
-                Text("A new version of PhoneCast is available").font(.system(size: 17, weight: .semibold))
-                Text(tr("PhoneCast %@ is out — you have %@.", up.latest ?? "", UpdateCheck.current)).foregroundStyle(.secondary)
+                Text("A new version of Pockdoor is available").font(.system(size: 17, weight: .semibold))
+                Text(tr("Pockdoor %@ is out — you have %@.", up.latest ?? "", UpdateCheck.current)).foregroundStyle(.secondary)
                 if !up.notes.isEmpty {
                     Text("What's new").font(.system(size: 12, weight: .semibold)).padding(.top, 2)
                     ScrollView {
@@ -237,7 +237,7 @@ private struct UpdateView: View {
                         Button("Install and restart") { up.install() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
                     }
                     .padding(.top, 4)
-                    Text("Takes a few seconds. PhoneCast keeps its pairing and settings; the phone and the PC get their own update.")
+                    Text("Takes a few seconds. Pockdoor keeps its pairing and settings; the phone and the PC get their own update.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }

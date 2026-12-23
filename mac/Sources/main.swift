@@ -142,6 +142,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
         phoneAgent.start()
         UpdateCheck.shared.start()
         AutoLock.shared.start()
+        Handoff.shared.start()
         _ = PhotoCache.shared   // empties the photo cache folder left by the last run
         LidAwake.shared.onChange = { Hub.shared.refreshStatusItem(); Hub.shared.pushStatus() }
         LidAwake.shared.alert = { Banners.shared.info($0, $1) }
@@ -276,8 +277,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
         func item(_ t: String, _ a: Selector?, _ k: String, _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
             let i = NSMenuItem(title: tr(t), action: a, keyEquivalent: k); i.keyEquivalentModifierMask = mods; i.target = self; return i
         }
-        let quit = NSMenuItem(title: "Quit PhoneCast", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        sub("PhoneCast", [quit])
+        let quit = NSMenuItem(title: "Quit Pockdoor", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        sub("Pockdoor", [quit])
         sub("Device", [
             item("Connect…", #selector(showConnect(_:)), "k"),
             // ⇧⌘D, not ⌘D: D is "strafe right" in games, and ⌘ still held after ⌘G disconnected mid-match
@@ -610,10 +611,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
         if view.mode == .game { view.setMode(.normal) }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
-        panel.message = tr("Pick a PhoneCast key map (.phonecast-keys.json). It replaces the map for this screen layout.")
+        panel.message = tr("Pick a Pockdoor key map (.phonecast-keys.json). It replaces the map for this screen layout.")
         guard panel.runModal() == .OK, let url = panel.url, let d = try? Data(contentsOf: url) else { return }
         guard var m = KeyMap.importData(d) else {
-            let a = NSAlert(); a.messageText = tr("That file isn't a PhoneCast key map."); a.runModal(); return
+            let a = NSAlert(); a.messageText = tr("That file isn't a Pockdoor key map."); a.runModal(); return
         }
         m.sens = view.map.sens  // keep your own mouse speed
         view.map = m; m.save(); view.needsDisplay = true
@@ -630,7 +631,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
     @objc func showShortcuts(_ s: Any?) {
         if view.mode == .game { view.setMode(.normal) }
         let a = NSAlert()
-        a.messageText = tr("PhoneCast shortcuts")
+        a.messageText = tr("Pockdoor shortcuts")
         a.informativeText = """
         ⌘F   Full screen on / off
         ⌘1   Fit (whole picture)      ⌘2   Fill (no bars)      ⌘3   Stretch
@@ -814,7 +815,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
         let d = UserDefaults.standard
         let a = NSAlert()
         a.messageText = tr("Connect to your phone")
-        a.informativeText = tr("Open PhoneCast on the phone and tap Start sharing. Phones on this Wi-Fi show up automatically.")
+        a.informativeText = tr("Open Pockdoor on the phone and tap Start sharing. Phones on this Wi-Fi show up automatically.")
         a.addButton(withTitle: tr("Connect")); a.addButton(withTitle: tr("Cancel"))
 
         let popup = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -882,7 +883,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
             if !switching {
                 link?.onState = nil; link?.close(); link = nil
                 stateText = "Connecting…"
-                view.setMessage("Connecting over the USB cable…\n(If the phone asks to open PhoneCast for this USB device, tap OK / Always.)")
+                view.setMessage("Connecting over the USB cable…\n(If the phone asks to open Pockdoor for this USB device, tap OK / Always.)")
                 updateTitle()
             }
             DispatchQueue.global(qos: .userInitiated).async {
@@ -985,7 +986,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
                 case .connecting:
                     self.stateText = "Connecting…"
                     self.view.setMessage(self.viaUSB
-                        ? "Cable connected — waiting for the phone.\nOpen PhoneCast on the phone and tap Start sharing."
+                        ? "Cable connected — waiting for the phone.\nOpen Pockdoor on the phone and tap Start sharing."
                         : "Connecting to \(label)…")
                 case .ready:
                     self.retryDelay = 2
@@ -1157,7 +1158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTo
     static let logStats = ProcessInfo.processInfo.environment["PHONECAST_LOG_STATS"] != nil
     private var lastStatsLog: CFTimeInterval = 0
     private func updateTitle() {
-        var parts = [Recorder.shared.recording ? "● REC" : "PhoneCast"]
+        var parts = [Recorder.shared.recording ? "● REC" : "Pockdoor"]
         if !deviceLabel.isEmpty { parts.append(deviceLabel) }
         if stateText == "Connected" {
             parts.append("\(Int(view.videoSize.width))×\(Int(view.videoSize.height)) · \(fps) fps · \(transport) \(Int(rttMs)) ms · decode \(String(format: "%.1f", view.video.decodeMs)) ms · skipped \(resyncs)")

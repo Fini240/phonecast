@@ -256,7 +256,7 @@ class MainActivity : Activity() {
         val noneCard = u.card(noneStatus.view, later, pair,
             u.quiet("Connection settings") { show("settings"); (pages["settings"] as? ScrollView)?.scrollTo(0, 0) })
         val gettingStarted = u.card(u.title("Before you connect"),
-            u.label("Install PhoneCast on your computer. The QR code is in Settings on the computer.", 15f, secondary = true),
+            u.label("Install Pockdoor on your computer. The QR code is in Settings on the computer.", 15f, secondary = true),
             u.tonal("Get the desktop app") {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/Fini240/phonecast#get-started")))
             })
@@ -301,8 +301,8 @@ class MainActivity : Activity() {
             }
             when {
                 hub == null -> noneStatus.set(u.grey, "Starting…", "")
-                !paired -> noneStatus.set(u.grey, "Connect a computer", "Open PhoneCast on your Mac or PC and scan its QR code.")
-                comps.isEmpty() -> noneStatus.set(u.grey, "No computer connected", "Open PhoneCast on a paired computer to reconnect.")
+                !paired -> noneStatus.set(u.grey, "Connect a computer", "Open Pockdoor on your Mac or PC and scan its QR code.")
+                comps.isEmpty() -> noneStatus.set(u.grey, "No computer connected", "Open Pockdoor on a paired computer to reconnect.")
             }
             pair.text = tr(if (paired) "Pair another computer" else "Scan a computer's QR code")
             u.gone(later, Auth.pairs(this).isEmpty())
@@ -342,13 +342,13 @@ class MainActivity : Activity() {
             val v = Updates.latest
             u.gone(updateCard, v == null)
             if (v != null) {
-                updateText.text = Updates.installing ?: tr("PhoneCast {0} is out (you have {1}). It installs over this app; your pairing stays.", v, Updates.current(this))
+                updateText.text = Updates.installing ?: tr("Pockdoor {0} is out (you have {1}). It installs over this app; your pairing stays.", v, Updates.current(this))
                 updateBtn.isEnabled = Updates.installing == null
                 updateBtn.alpha = if (Updates.installing == null) 1f else 0.5f
             }
         }
         // Keep both screen directions on the left and secondary actions on the right.
-        return u.page2("PhoneCast",
+        return u.page2("Pockdoor",
             left = listOf(computersBox, sharingCard),
             right = listOf(gettingStarted, homeAccount.view, agentCard, pcLink, network, updateCard))
     }
@@ -413,8 +413,8 @@ class MainActivity : Activity() {
             lidHint.text = when {
                 la != null && !la.optBoolean("ready") -> tr("The first time, macOS asks for the password on the Mac. Tap a time while you're at the Mac.")
                 note.isNotEmpty() -> note
-                pc -> tr("No sleep, also not with a laptop's lid closed. Turns itself off on battery below {0} % and when PhoneCast quits.", la?.optInt("min", 20) ?: 20)
-                else -> tr("Turns itself off on battery below {0} %, when the Mac gets too hot, and when PhoneCast quits.", la?.optInt("min", 20) ?: 20)
+                pc -> tr("No sleep, also not with a laptop's lid closed. Turns itself off on battery below {0} % and when Pockdoor quits.", la?.optInt("min", 20) ?: 20)
+                else -> tr("Turns itself off on battery below {0} %, when the Mac gets too hot, and when Pockdoor quits.", la?.optInt("min", 20) ?: 20)
             }
             lidButtons.alpha = if (connected) 1f else 0.5f
 
@@ -433,8 +433,8 @@ class MainActivity : Activity() {
             }
             if (connected) status.set(u.green, hub!!.nameOf(os) ?: if (pc) "PC" else "Mac",
                 st?.optInt("rtt", -1)?.takeIf { it >= 0 }?.let { tr("Connected · {0} ms", it) } ?: "Connected")
-            else if (pc) status.set(u.grey, "PC not connected", "Open PhoneCast on Windows or Linux to reconnect. For a new PC, scan its QR code.")
-            else status.set(u.grey, "Mac not connected", "Open PhoneCast on the Mac.")
+            else if (pc) status.set(u.grey, "PC not connected", "Open Pockdoor on Windows or Linux to reconnect. For a new PC, scan its QR code.")
+            else status.set(u.grey, "Mac not connected", "Open Pockdoor on the Mac.")
             stats.set(if (st == null || !connected) emptyList() else buildList {
                 st.optInt("battery", -1).takeIf { it >= 0 }?.let { add(Ui.Row("Battery", if (st.optBoolean("charging")) tr("{0} % · on power", it) else "$it %")) }
                 if (st.has("cpu")) add(Ui.Row("CPU", "${st.optInt("cpu")} %"))
@@ -755,7 +755,7 @@ class MainActivity : Activity() {
         }
         val dimBtn = u.tonal("Allow changing brightness") { openWriteSettings() }
         updaters += {
-            dim.refresh(if (Dimmer.enabled(this) && !Dimmer.canWrite(this)) "Needs \"Modify system settings\" for PhoneCast" else "Off by default")
+            dim.refresh(if (Dimmer.enabled(this) && !Dimmer.canWrite(this)) "Needs \"Modify system settings\" for Pockdoor" else "Off by default")
             u.gone(dimBtn, !Dimmer.enabled(this) || Dimmer.canWrite(this))
         }
         castCards = mapOf(
@@ -788,7 +788,7 @@ class MainActivity : Activity() {
             val v = Updates.latest
             u.gone(updInstall, v == null)
             if (v != null) {
-                updMsg.text = Updates.installing ?: tr("PhoneCast {0} is out (you have {1}). It installs over this app; your pairing stays.", v, Updates.current(this))
+                updMsg.text = Updates.installing ?: tr("Pockdoor {0} is out (you have {1}). It installs over this app; your pairing stays.", v, Updates.current(this))
                 updInstall.isEnabled = Updates.installing == null
                 updInstall.alpha = if (Updates.installing == null) 1f else 0.5f
             }
@@ -800,7 +800,7 @@ class MainActivity : Activity() {
                 !Prefs.relay(this) -> "Only on the same Wi-Fi, by cable or over Tailscale"
                 System.currentTimeMillis() < Relay.refusedUntil -> "The relay refused this phone (on the Mac: relay/allow.sh)"
                 Relay.online -> "Online: paired computers reach this phone from any network, no Tailscale needed"
-                else -> "Connecting to the PhoneCast relay…"
+                else -> "Connecting to the Pockdoor relay…"
             })
             shots.refresh("Save a copy on connected computers")
             clip.refresh(if (Prefs.autoClip(this) && InputService.instance == null) "Needs Mouse & keyboard (Permissions above)" else "Copy here, paste on connected computers")
@@ -896,7 +896,7 @@ class MainActivity : Activity() {
             castCards.getValue("quality"),
             castCards.getValue("dim"),
             castCards.getValue("shape"),
-            u.card(u.title("Updates"), updMsg.apply { text = tr("PhoneCast {0}", Updates.current(this@MainActivity)) },
+            u.card(u.title("Updates"), updMsg.apply { text = tr("Pockdoor {0}", Updates.current(this@MainActivity)) },
                 updInstall,
                 u.tonal("Check for updates") {
                     updMsg.text = tr("Checking…")
@@ -982,7 +982,7 @@ class MainActivity : Activity() {
 
     private fun openWriteSettings() {
         try { startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName"))) }
-        catch (_: Exception) { toast("Allow \"Modify system settings\" for PhoneCast in Android's settings") }
+        catch (_: Exception) { toast("Allow \"Modify system settings\" for Pockdoor in Android's settings") }
     }
 
     /** Preserve the chosen recipient across recreation while the picker is open. */

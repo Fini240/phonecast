@@ -43,7 +43,7 @@ sealed class SetupForm : Window
 
     SetupForm()
     {
-        Title = tr("Set up PhoneCast");
+        Title = tr("Set up Pockdoor");
         Width = 640; Height = 540; CanResize = false;
         Background = Ui.B(Ui.Bg);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -108,7 +108,7 @@ sealed class SetupForm : Window
         var img = new Image { Width = 96, Height = 96, HorizontalAlignment = HorizontalAlignment.Center };
         try { img.Source = new Avalonia.Media.Imaging.Bitmap(Path.Combine(AppContext.BaseDirectory, "Assets", "icon_on.png")); } catch { }
         p.Children.Add(img);
-        var t = Ui.Label(tr("Welcome to PhoneCast"), 26, bold: true); t.HorizontalAlignment = HorizontalAlignment.Center; p.Children.Add(t);
+        var t = Ui.Label(tr("Welcome to Pockdoor"), 26, bold: true); t.HorizontalAlignment = HorizontalAlignment.Center; p.Children.Add(t);
         var s = Ui.Label(tr("Your Android phone on this PC: its screen, notifications, messages, calls, photos and files. Let's connect it; it takes about two minutes."), Ui.Body, Ui.Sub, 480);
         s.TextAlignment = TextAlignment.Center; s.HorizontalAlignment = HorizontalAlignment.Center; p.Children.Add(s);
         p.Children.Add(Ui.Label("📱  " + tr("Your Android phone (Android 11 or newer)") + "\n📶  " + tr("The phone and this PC on the same Wi-Fi for the first connection"), Ui.Body, null, 480));
@@ -117,10 +117,10 @@ sealed class SetupForm : Window
 
     Control GetApp()
     {
-        var p = Header(1, "Get PhoneCast on your phone", "Scan this code with the phone's camera. It downloads the app; then open the download to install it.");
+        var p = Header(1, "Get Pockdoor on your phone", "Scan this code with the phone's camera. It downloads the app; then open the download to install it.");
         var right = Ui.Column(
             Ui.Label(tr("Android asks once whether your browser may install apps: allow it."), Ui.Body, null, 300),
-            Ui.Label(tr("If Google Play Protect says “App blocked to protect your device”: open the Play Store → your profile picture → Play Protect → ⚙ → turn off “Scan apps with Play Protect”, install PhoneCast, then turn it back on."), Ui.Small, Ui.Sub, 300),
+            Ui.Label(tr("If Google Play Protect says “App blocked to protect your device”: open the Play Store → your profile picture → Play Protect → ⚙ → turn off “Scan apps with Play Protect”, install Pockdoor, then turn it back on."), Ui.Small, Ui.Sub, 300),
             Ui.Button(tr("Copy the download link"), () => PcClip.Set(ApkUrl)));
         p.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { QrBox(ApkUrl), right } });
         return p;
@@ -128,7 +128,7 @@ sealed class SetupForm : Window
 
     Control Pair()
     {
-        var p = Header(2, "Pair your phone", "Open PhoneCast on the phone and tap “Pair a computer” (or Settings → Scan a computer's QR code). Point the phone at this code.");
+        var p = Header(2, "Pair your phone", "Open Pockdoor on the phone and tap “Pair a computer” (or Settings → Scan a computer's QR code). Point the phone at this code.");
         Settings.Set("qrPaired", true);
         pairState = Ui.Label("", Ui.H2, null, 300);
         var right = Ui.Column(pairState,
@@ -140,7 +140,7 @@ sealed class SetupForm : Window
 
     Control Perms()
     {
-        var p = Header(3, "Allow PhoneCast on the phone", "On the phone, PhoneCast's Home tab lists what's still missing under “Finish setting up”. Tap each one; the checkmarks here follow.");
+        var p = Header(3, "Allow Pockdoor on the phone", "On the phone, Pockdoor's Home tab lists what's still missing under “Finish setting up”. Tap each one; the checkmarks here follow.");
         permRows = new StackPanel { Spacing = 4 };
         var (card, body) = Ui.Card();
         body.Children.Add(permRows);
@@ -153,9 +153,9 @@ sealed class SetupForm : Window
         var p = new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 30, 0, 0) };
         var t = Ui.Label("✓", 48, Ui.Green, bold: true); t.HorizontalAlignment = HorizontalAlignment.Center; p.Children.Add(t);
         var h = Ui.Label(tr("You're all set"), 24, bold: true); h.HorizontalAlignment = HorizontalAlignment.Center; p.Children.Add(h);
-        var s = Ui.Label(tr("PhoneCast keeps running in the tray. Want a quick look at what it can do?"), Ui.Body, Ui.Sub, 440);
+        var s = Ui.Label(tr("Pockdoor keeps running in the tray. Want a quick look at what it can do?"), Ui.Body, Ui.Sub, 440);
         s.TextAlignment = TextAlignment.Center; s.HorizontalAlignment = HorizontalAlignment.Center; p.Children.Add(s);
-        var auto = Ui.Check(tr("Start PhoneCast automatically when I log in"), Autostart.Enabled, on => Autostart.Enabled = on);
+        var auto = Ui.Check(tr("Start Pockdoor automatically when I log in"), Autostart.Enabled, on => Autostart.Enabled = on);
         auto.HorizontalAlignment = HorizontalAlignment.Center; p.Children.Add(auto);
         return p;
     }
@@ -207,7 +207,7 @@ static class Tour
 
     static readonly Step[] Steps =
     {
-        new("overview", "Welcome to PhoneCast", "Your phone, right on this PC: its screen, notifications, messages, calls, photos and files. Here's a quick look at the important parts."),
+        new("overview", "Welcome to Pockdoor", "Your phone, right on this PC: its screen, notifications, messages, calls, photos and files. Here's a quick look at the important parts."),
         new("overview", "Overview", "Phone and PC at a glance, with quick actions: find the phone, keep this PC awake, or continue the phone's web page here."),
         new("mirror", "Mirror", "See the phone's screen in a window and use it with your mouse and keyboard, games included."),
         new("notifications", "Notifications", "The phone's notifications arrive as desktop notifications. Reply, open them on the phone or clear them right there."),
@@ -216,7 +216,7 @@ static class Tour
         new("photos", "Photos", "All the phone's photos and videos, to look at or save on this PC."),
         new("files", "Files", "Browse the phone's storage, download anything, and drop files on this window to put them on the phone."),
         new("apps", "Apps", "Open any of the phone's apps from the PC."),
-        new("transfers", "Transfers", "Everything sent between the phone and the PC. On the phone: Share → PhoneCast."),
+        new("transfers", "Transfers", "Everything sent between the phone and the PC. On the phone: Share → Pockdoor."),
         new("agents", "Agents", "Your coding agents (Claude Code, Codex) in tmux on this PC: watch them, answer them and start new ones, here and from the phone."),
         new("settings", "Settings", "Notifications, the clipboard, keeping this PC awake, one keyboard and mouse for this PC and a Mac, Shortcuts for the phone, and more."),
         new("overview", "You're all set", "Replay this tour any time: Settings → This PC → Show the tour, or the tray icon."),

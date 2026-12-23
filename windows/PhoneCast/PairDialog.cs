@@ -21,7 +21,7 @@ sealed class PairDialog : Form
         flow.Controls.Add(new Label
         {
             AutoSize = true, MaximumSize = new Size(380, 0),
-            Text = "On the phone: open PhoneCast → Settings → Scan computer's QR code, and point the camera at this code. " +
+            Text = "On the phone: open Pockdoor → Settings → Scan computer's QR code, and point the camera at this code. " +
                    "Then click Done. No PIN needed afterwards, and both sides check each other.",
         });
         using var gen = new QRCodeGenerator();

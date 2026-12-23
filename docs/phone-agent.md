@@ -1,10 +1,10 @@
 # Agents on the phone
 
-Claude Code, Codex or any other MCP client on the Mac can read and operate the paired phone through PhoneCast. No USB debugging: the phone side is PhoneCast's accessibility service ("Mouse & keyboard").
+Claude Code, Codex or any other MCP client on the Mac can read and operate the paired phone through Pockdoor. No USB debugging: the phone side is Pockdoor's accessibility service ("Mouse & keyboard").
 
 ## Set up
 
-PhoneCast on the phone needs "Mouse & keyboard" and notifications turned on. On the Mac, with PhoneCast running, register the server once, from the PhoneCast repo:
+Pockdoor on the phone needs "Mouse & keyboard" and notifications turned on. On the Mac, with Pockdoor running, register the server once, from the Pockdoor repo:
 
     claude mcp add --scope user phonecast -- python3 "$PWD/tools/phone-agent/phonecast_mcp.py"
 
@@ -22,7 +22,7 @@ Allow has to be tapped on the phone itself: while a question is open, the phone 
 
 The rules are in `PhoneAgentPolicy.kt`, not in the Mac tools, because text on the screen can try to instruct the agent.
 
-- **Never:** PhoneCast, system Settings, the notification shade, lock screen, app installers and stores, permission dialogs, Google Play services, payment, banking, wallet, authenticator and password apps, known payment and bank websites, and every screen with a password or code field, a PIN pad or a request for a PIN, password or code. A screen that can't be read completely counts as one of these.
+- **Never:** Pockdoor, system Settings, the notification shade, lock screen, app installers and stores, permission dialogs, Google Play services, payment, banking, wallet, authenticator and password apps, known payment and bank websites, and every screen with a password or code field, a PIN pad or a request for a PIN, password or code. A screen that can't be read completely counts as one of these.
 - **Only after a yes on the phone for that one press:** anything that may send, post, call, delete, buy, share, sign in or confirm (English and German labels, descriptions and view ids), buttons without a readable label, most presses in an open chat, every press in the phone app, and Enter, unless the keyboard shows its Search key (Android 13 and newer).
 - **Refused:** elements that take no press of their own, and buttons that look the same as others when nothing beside them says which one is meant.
 - **Three refused or ignored questions** end the session.
@@ -35,9 +35,9 @@ The app serves `~/.phonecast/phone-agent.sock` (folder 0700, socket 0600, same u
 
 ## Limits
 
-**These rules limit an agent that uses this tool. They do not contain a program that runs as you on the Mac.** Such a program can use PhoneCast's pairing or the Agents web page (port 27190, sign-in code in `~/.phonecast/agents/web-code`) directly. That way it can control the phone, send text messages, answer notifications and open apps without a session, without a question and without these rules. Stop doesn't end that either. Only give agents that run without permission prompts access to a Mac account you would trust with the phone.
+**These rules limit an agent that uses this tool. They do not contain a program that runs as you on the Mac.** Such a program can use Pockdoor's pairing or the Agents web page (port 27190, sign-in code in `~/.phonecast/agents/web-code`) directly. That way it can control the phone, send text messages, answer notifications and open apps without a session, without a question and without these rules. Stop doesn't end that either. Only give agents that run without permission prompts access to a Mac account you would trust with the phone.
 
-- The phone ignores input from PhoneCast while it asks. It can't tell whether another accessibility app or USB debugging presses Allow.
+- The phone ignores input from Pockdoor while it asks. It can't tell whether another accessibility app or USB debugging presses Allow.
 - A press that is already on its way to an app when you tap Stop still arrives.
 - Any program running as you can open the socket. The name of the agent in the question is what the program says about itself.
 - The rules recognise words. A button that sends something but is called something harmless is pressed without a question, and languages other than English and German are only partly covered.

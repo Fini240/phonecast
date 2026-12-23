@@ -96,7 +96,7 @@ sealed unsafe partial class App
     public App()
     {
         try { if (new FileInfo(LogPath).Length > 4 << 20) File.Delete(LogPath); } catch { }
-        Log($"---- PhoneCast {Version} for Linux starting ({Hypr.DesktopName})");
+        Log($"---- Pockdoor {Version} for Linux starting ({Hypr.DesktopName})");
         ffmpeg.RootPath = Directory.Exists(Path.Combine(AppContext.BaseDirectory, "ffmpeg")) ? Path.Combine(AppContext.BaseDirectory, "ffmpeg") : "/usr/lib";
         FfmpegLinux.Setup();
         dec = new H264Decoder();
@@ -119,7 +119,7 @@ sealed unsafe partial class App
         if (Sdl.SDL_Init(Sdl.INIT_VIDEO | Sdl.INIT_AUDIO | Sdl.INIT_EVENTS | Sdl.INIT_GAMECONTROLLER) != 0) { Log("SDL failed: " + Sdl.Error); Console.Error.WriteLine("SDL failed: " + Sdl.Error); return; }
         int w = Settings.Int("winW", 420), h = Settings.Int("winH", 860);
         int x = Settings.Has("winX") ? Settings.Int("winX") : Sdl.WINDOWPOS_CENTERED, y = Settings.Has("winY") ? Settings.Int("winY") : Sdl.WINDOWPOS_CENTERED;
-        win = Sdl.CreateWindow("PhoneCast", x, y, w, h, Sdl.WINDOW_RESIZABLE | Sdl.WINDOW_HIDDEN);
+        win = Sdl.CreateWindow("Pockdoor", x, y, w, h, Sdl.WINDOW_RESIZABLE | Sdl.WINDOW_HIDDEN);
         Sdl.SDL_SetWindowMinimumSize(win, 200, 200);
         BuildMenu();
         WindowIcon(false);
@@ -593,7 +593,7 @@ sealed unsafe partial class App
 
     void UpdateTitle()
     {
-        var parts = new List<string> { "PhoneCast" };
+        var parts = new List<string> { "Pockdoor" };
         if (deviceLabel != "") parts.Add(deviceLabel);
         if (stateText == "Connected")
         {

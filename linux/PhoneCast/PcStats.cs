@@ -263,7 +263,7 @@ static class ClipboardSync
     static void Send(bool auto)
     {
         var s = Store.Shared;
-        if (!s.Connected) { if (!auto) Banners.Info(tr("The phone isn't linked"), tr("Open PhoneCast on the phone; the link connects by itself.")); return; }
+        if (!s.Connected) { if (!auto) Banners.Info(tr("The phone isn't linked"), tr("Open Pockdoor on the phone; the link connects by itself.")); return; }
         Task.Run(() =>
         {
             try

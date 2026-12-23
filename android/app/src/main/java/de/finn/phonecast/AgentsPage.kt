@@ -197,9 +197,9 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
         banner.removeAllViews()
         when {
             !Agents.connected -> banner.addView(note(tr("Connect an agent host"),
-                tr("Open PhoneCast on your Mac or Linux PC to see your chats.")))
+                tr("Open Pockdoor on your Mac or Linux PC to see your chats.")))
             !Agents.integrationInstalled -> banner.addView(note(tr("Turn on terminal control"),
-                tr("On the Mac: PhoneCast → Agents → Terminal integration. Then claude/codex started in a terminal can be answered from here. Chats are visible either way.")))
+                tr("On the Mac: Pockdoor → Agents → Terminal integration. Then claude/codex started in a terminal can be answered from here. Chats are visible either way.")))
         }
         val p = pins
         val q = query.lowercase()
@@ -630,7 +630,7 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
         val q = Agents.queued(a, s.optString("id"))
         composeHint.text = when {
             q > 0 -> tr(if (q == 1) "{0} message waits for the Mac" else "{0} messages wait for the Mac", q)
-            !canSend && !s.optBoolean("sub") && s.optBoolean("live") -> tr("Started outside PhoneCast's terminal integration. Close it on the Mac to continue here.")
+            !canSend && !s.optBoolean("sub") && s.optBoolean("live") -> tr("Started outside Pockdoor's terminal integration. Close it on the Mac to continue here.")
             else -> ""
         }
         u.gone(composeHint, composeHint.text.isEmpty())
@@ -1143,7 +1143,7 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
 
     private fun commands() {
         val s = current() ?: return
-        if (!s.optBoolean("managed")) { toast(tr("Commands work in chats running in PhoneCast's terminal.")); return }
+        if (!s.optBoolean("managed")) { toast(tr("Commands work in chats running in Pockdoor's terminal.")); return }
         val claude = s.optString("agent") == "claude"
         val items = ArrayList<Pair<String, () -> Unit>>()
         fun cmd(text: String, showTerminal: Boolean = false) {
@@ -1328,7 +1328,7 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
                 2 -> prefs.edit().putBoolean("speakDone", !prefs.getBoolean("speakDone", false)).apply()
                 3 -> {
                     val on = !Agents.tap
-                    if (on) confirm(tr("PhoneCast wraps your Claude statusline (it keeps working as before) to read cost and plan limits. ~/.claude/settings.json is backed up first.")) {
+                    if (on) confirm(tr("Pockdoor wraps your Claude statusline (it keeps working as before) to read cost and plan limits. ~/.claude/settings.json is backed up first.")) {
                         Agents.request("tap", JSONObject().put("on", true)) { d, e -> e?.let(::toast); Agents.setTap(d?.optBoolean("v") == true) }
                     } else Agents.request("tap", JSONObject().put("on", false)) { d, e -> e?.let(::toast); Agents.setTap(d?.optBoolean("v") == true) }
                 }
@@ -1336,7 +1336,7 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
                     if (e != null) { toast(e); return@request }
                     val on = d?.optJSONObject("global")?.optBoolean("continue") ?: false
                     themed().setTitle(tr("Continue after usage limits"))
-                        .setMessage(tr("When a chat stops at a usage limit, PhoneCast sends “continue” a minute after the limit resets. You can change it per chat (⋯ in the chat)."))
+                        .setMessage(tr("When a chat stops at a usage limit, Pockdoor sends “continue” a minute after the limit resets. You can change it per chat (⋯ in the chat)."))
                         .setPositiveButton(tr(if (on) "Turn off for all chats" else "Turn on for all chats")) { _, _ ->
                             Agents.request("recovery", JSONObject().put("global", JSONObject().put("continue", !on))) { _, e2 -> toast(e2 ?: tr("Saved")) }
                         }.setNegativeButton(tr("Close"), null).show()
@@ -1577,7 +1577,7 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
     }
 
     private fun copy(s: String) {
-        a.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("PhoneCast", s))
+        a.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Pockdoor", s))
     }
 
     private fun toast(s: String) = android.widget.Toast.makeText(a, tr(s), android.widget.Toast.LENGTH_LONG).show()

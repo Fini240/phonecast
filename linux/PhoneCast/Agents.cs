@@ -131,7 +131,7 @@ sealed class AgentsSection : Section
             if (s.Agent == "claude") actions.Children.Add(Ui.Button(tr("Mode: {0}", s.Mode ?? "default"), () => Do(() => H.Tmux.Key(s.Id, "btab"))));
         }
         else if (s.CanResume) actions.Children.Add(Ui.Button(tr("Continue here"), () => Do(() => { var t = H.Resume(s.Id); Ui.Post(() => Open(t)); }), glyph: Glyph.Play));
-        else if (s.Live) actions.Children.Add(Ui.Label(tr("Open in a terminal PhoneCast doesn't manage: read-only here."), Ui.Small, Ui.Sub));
+        else if (s.Live) actions.Children.Add(Ui.Label(tr("Open in a terminal Pockdoor doesn't manage: read-only here."), Ui.Small, Ui.Sub));
 
         askBox.Children.Clear();
         if (H.Asks.TryGetValue(s.Id, out var ask))

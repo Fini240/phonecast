@@ -88,7 +88,7 @@ final class Recorder {
 
     private func open(_ fmt: CMFormatDescription, at now: CFTimeInterval) {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        let u = Self.folder.appendingPathComponent("PhoneCast \(f.string(from: Date())).mp4")
+        let u = Self.folder.appendingPathComponent("Pockdoor \(f.string(from: Date())).mp4")
         guard let w = try? AVAssetWriter(outputURL: u, fileType: .mp4) else { finish(reason: "Couldn't create the video file."); return }
         let v = AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: fmt)
         v.expectsMediaDataInRealTime = true

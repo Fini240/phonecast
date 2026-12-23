@@ -70,7 +70,7 @@ static class Updater
             if (r is not { } l) return;
             if (!Newer(l.version, Current))
             {
-                if (!quiet) await Dialogs.Ask("PhoneCast", tr("PhoneCast {0} is the newest version.", Current), tr("OK"));
+                if (!quiet) await Dialogs.Ask("Pockdoor", tr("Pockdoor {0} is the newest version.", Current), tr("OK"));
                 return;
             }
             if (quiet && (Settings.Str("updateSkipped") == l.version || shown.Contains(l.version))) return;
@@ -79,12 +79,12 @@ static class Updater
             if (quiet && Auto && !busy) { App.Log($"update: installing {l.version} by itself"); await Install(l.url, null); return; }
             var notes = await Notes(l.version);
             var body = Ui.Column(
-                Ui.Label(tr("PhoneCast {0} is out (you have {1}).", l.version, Current), Ui.H2),
+                Ui.Label(tr("Pockdoor {0} is out (you have {1}).", l.version, Current), Ui.H2),
                 new ScrollViewer { MaxHeight = 320, Content = new SelectableTextBlock { Text = string.IsNullOrWhiteSpace(notes) ? tr("See what's new on GitHub.") : notes, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 520, FontSize = Ui.Small } },
                 Ui.Check(tr("Install updates automatically"), Auto, on => Auto = on));
-            if (await Dialogs.Ask(tr("Update PhoneCast"), body, tr("Install and restart"), tr("Later")))
+            if (await Dialogs.Ask(tr("Update Pockdoor"), body, tr("Install and restart"), tr("Later")))
             {
-                Banners.Info(tr("Downloading PhoneCast {0}…", l.version), tr("It restarts by itself when it's done."));
+                Banners.Info(tr("Downloading Pockdoor {0}…", l.version), tr("It restarts by itself when it's done."));
                 await Install(l.url, null);
             }
             else Settings.Set("updateSkipped", l.version);
@@ -92,7 +92,7 @@ static class Updater
         catch (Exception e)
         {
             App.Log("update: " + e.Message);
-            if (!quiet) await Dialogs.Ask("PhoneCast", tr("Couldn't check for updates:\n{0}", e.Message), tr("OK"));
+            if (!quiet) await Dialogs.Ask("Pockdoor", tr("Couldn't check for updates:\n{0}", e.Message), tr("OK"));
         }
     }
 

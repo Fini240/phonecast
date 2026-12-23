@@ -89,7 +89,7 @@ object PhoneAgent {
 
     // ---------------- session ----------------
 
-    private fun service() = InputService.instance ?: refuse("setup", "Turn on \"Mouse & keyboard\" in the PhoneCast app on the phone first.")
+    private fun service() = InputService.instance ?: refuse("setup", "Turn on \"Mouse & keyboard\" in the Pockdoor app on the phone first.")
 
     private fun usable(ctx: Context) = ctx.getSystemService(PowerManager::class.java).isInteractive && !ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
@@ -103,7 +103,7 @@ object PhoneAgent {
         nm.createNotificationChannel(NotificationChannel(CHANNEL_LIVE, tr("An AI agent is using this phone"), NotificationManager.IMPORTANCE_LOW))
         // without the questions and the Stop button there is no session
         if (!nm.areNotificationsEnabled() || listOf(CHANNEL_ASK, CHANNEL_LIVE).any { nm.getNotificationChannel(it)?.importance == NotificationManager.IMPORTANCE_NONE })
-            refuse("setup", "Turn on PhoneCast's notifications on the phone first; the user has to be able to say yes and to stop you.")
+            refuse("setup", "Turn on Pockdoor's notifications on the phone first; the user has to be able to say yes and to stop you.")
         val agent = PhoneAgentPolicy.clean(p.optString("agent"), 30).ifEmpty { "AI agent" }
         val reason = PhoneAgentPolicy.clean(p.optString("reason"), 200)
         if (reason.isEmpty()) refuse("failed", "Say what you want to do on the phone (reason).")

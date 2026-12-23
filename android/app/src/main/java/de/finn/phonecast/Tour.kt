@@ -31,13 +31,13 @@ class Tour(
     private data class Step(val tab: String?, val title: String, val text: String)
 
     private val steps = listOf(
-        Step(null, "Welcome to PhoneCast", "Your phone on your Mac and PC: its screen, notifications, messages, calls, photos and files, plus your computers on the phone. Here's a quick look."),
+        Step(null, "Welcome to Pockdoor", "Your phone on your Mac and PC: its screen, notifications, messages, calls, photos and files, plus your computers on the phone. Here's a quick look."),
         Step("home", "Home", "Send files or your clipboard to a named device. View Mac or View PC shows the computer here. Share phone screen goes the other way."),
         Step("mac", "Mac", "Control the Mac from here: its screen, media and volume, lock it, take a screenshot, or keep it awake with the lid closed."),
         Step("pc", "PC", "Control a Windows or Linux PC. If you have a dashboard, open it here for power controls and tools."),
         Step("agents", "Agents", "The AI agent sessions on your computers: follow them and answer from the phone."),
         Step("settings", "Settings", "What the computers may see and do, notification sync, quality and more."),
-        Step(null, "Share and tiles", "Anywhere on the phone: Share → PhoneCast sends files and links to a computer, and the Quick Settings tiles cast the screen or the clipboard."),
+        Step(null, "Share and tiles", "Anywhere on the phone: Share → Pockdoor sends files and links to a computer, and the Quick Settings tiles cast the screen or the clipboard."),
         Step(null, "You're all set", "Replay this tour any time from Settings."),
     )
 

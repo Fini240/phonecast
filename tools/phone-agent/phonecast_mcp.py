@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""MCP server (stdio) that lets an AI agent on this Mac use the paired phone through PhoneCast. No USB debugging.
+"""MCP server (stdio) that lets an AI agent on this Mac use the paired phone through Pockdoor. No USB debugging.
 
-It only passes requests to the PhoneCast app over ~/.phonecast/phone-agent.sock. Whether anything is allowed is
+It only passes requests to the Pockdoor app over ~/.phonecast/phone-agent.sock. Whether anything is allowed is
 decided on the phone. Python 3 standard library only. See docs/phone-agent.md.
 """
 import json
@@ -77,12 +77,12 @@ class Bridge:
         try:
             st = os.lstat(self.path)
             if not stat.S_ISSOCK(st.st_mode) or st.st_uid != os.getuid():
-                raise PhoneError("The PhoneCast socket doesn't belong to this user.")
+                raise PhoneError("The Pockdoor socket doesn't belong to this user.")
             s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             s.settimeout(TIMEOUT)
             s.connect(self.path)
         except OSError:
-            raise PhoneError("PhoneCast isn't running on this Mac, or it is too old for this.") from None
+            raise PhoneError("Pockdoor isn't running on this Mac, or it is too old for this.") from None
         self.sock, self.buf = s, b""
 
     def _gone(self):
@@ -112,7 +112,7 @@ class Bridge:
 
     def call(self, op, params):
         if op == "start" and self.sock and self._gone():
-            self.close()  # PhoneCast hangs up on clients that are silent for long
+            self.close()  # Pockdoor hangs up on clients that are silent for long
         if self.sock is None:
             if op == "stop":
                 return {"stopped": False}
@@ -135,7 +135,7 @@ class Bridge:
                     break
         except (OSError, ValueError):
             self.close()  # never reuse a connection whose answer is unknown; this also ends the session
-            raise PhoneError("The connection to PhoneCast ended, and the phone session with it.") from None
+            raise PhoneError("The connection to Pockdoor ended, and the phone session with it.") from None
         if not r.get("ok"):
             raise PhoneError(str(r.get("message") or "Failed."))
         return r.get("data")
