@@ -18,6 +18,7 @@ internal interface CameraPeer {
 }
 
 private const val CHANNEL = "camera"
+private const val CHANNEL_ASK = "cameraAsk"   // pops up; the running camera stays quiet
 private const val REQUEST = 4710
 private const val LIVE = 4711
 private const val TOKEN = "cameraRequest"
@@ -26,9 +27,9 @@ private const val SWITCH = "switch"
 private const val STOP = "stop"
 
 private fun Context.notifications() = getSystemService(NotificationManager::class.java)
-internal fun Context.liveNotification() = visibleChannel() && notifications().activeNotifications.any { it.id == LIVE }
-private fun Context.visibleChannel() = notifications().areNotificationsEnabled() &&
-    (notifications().getNotificationChannel(CHANNEL)?.importance ?: 0) > 0
+internal fun Context.liveNotification() = visibleChannel(CHANNEL) && notifications().activeNotifications.any { it.id == LIVE }
+private fun Context.visibleChannel(id: String) = notifications().areNotificationsEnabled() &&
+    (notifications().getNotificationChannel(id)?.importance ?: 0) > 0
 
 internal class CameraCall(val context: Context, val peer: CameraPeer, val id: ByteArray) {
     val token = UUID.randomUUID().toString()
@@ -62,13 +63,16 @@ internal object CameraShare {
             session.request(c.request)
             try {
                 ctx.notifications().createNotificationChannel(NotificationChannel(
-                    CHANNEL, tr("Phone camera"), NotificationManager.IMPORTANCE_DEFAULT))
-                check(ctx.visibleChannel())
+                    CHANNEL, tr("Phone camera"), NotificationManager.IMPORTANCE_LOW))
+                ctx.notifications().createNotificationChannel(NotificationChannel(
+                    CHANNEL_ASK, tr("Computers asking for the camera"), NotificationManager.IMPORTANCE_HIGH))
+                check(ctx.visibleChannel(CHANNEL) && ctx.visibleChannel(CHANNEL_ASK))
                 val open = Intent(ctx, CameraConsentActivity::class.java).putExtra(TOKEN, c.token)
                 val tap = PendingIntent.getActivity(ctx, REQUEST, open,
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT)
-                ctx.notifications().notify(REQUEST, Notification.Builder(ctx, CHANNEL)
+                ctx.notifications().notify(REQUEST, Notification.Builder(ctx, CHANNEL_ASK)
                     .setSmallIcon(android.R.drawable.ic_menu_camera).setContentTitle(c.title)
+                    .setContentText(tr("Tap to choose.")).setGroup(CHANNEL_ASK)   // never folded into the other notifications
                     .setContentIntent(tap).setAutoCancel(true).setTimeoutAfter(60_000).build())
                 main.postDelayed({ if (call === c && session.state is CameraState.Pending) end(ctx, c) }, 60_000)
             } catch (_: Exception) { end(ctx, c) }
@@ -118,7 +122,7 @@ class CameraConsentActivity : Activity() {
     private fun start() {
         val c = CameraShare.pending(intent) ?: return finish()
         try {
-            check(visibleChannel())
+            check(visibleChannel(CHANNEL))
             startForegroundService(Intent(this, CameraService::class.java).setAction(START).putExtra(TOKEN, c.token))
             starting = true
         } catch (_: Exception) { CameraShare.end(this, c) }
@@ -146,7 +150,7 @@ class CameraService : Service() {
         try {
             when (intent?.action) {
                 START -> if (CameraShare.pending(intent) === c) {
-                    check(visibleChannel())
+                    check(visibleChannel(CHANNEL))
                     current = c
                     c.service = this
                     startForeground(LIVE, notification(c), ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
@@ -174,7 +178,14 @@ class CameraService : Service() {
         }
         return Notification.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentTitle(tr("Sharing camera with {0}", c.peer.pairedName.orEmpty().take(64)))
-            .setOngoing(true).setOnlyAlertOnce(true)
+            .setOngoing(true).setOnlyAlertOnce(true).setGroup(CHANNEL).setShowWhen(false)
+            // a "live update" (Android 16) like the page from the Mac: stays apart from the other notifications, so Stop is one tap away
+            .apply {
+                extras.putBoolean("android.requestPromotedOngoing", true)
+                if (Build.VERSION.SDK_INT >= 36) try {
+                    Notification.Builder::class.java.getMethod("setShortCriticalText", String::class.java).invoke(this, tr("Camera"))
+                } catch (_: Exception) {}
+            }
             .addAction(action(STOP, tr("Stop"))).addAction(action(SWITCH, tr("Switch camera")))
             .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
             .build()

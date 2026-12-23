@@ -50,6 +50,7 @@ final class CameraWindow: NSWindow {
     private static var current: CameraWindow?
     private let receiver = CameraReceiver()
     private weak var link: HubLink?
+    private let hint = NSTextField(wrappingLabelWithString: tr("Tap the request on your phone to start its camera."))
 
     static func open() {
         guard let link = Hub.shared.link, link.ready else { return }
@@ -66,6 +67,16 @@ final class CameraWindow: NSWindow {
         w.contentView?.wantsLayer = true
         let r = w.receiver
         w.contentView?.layer?.addSublayer(r.sink.layer)
+        w.hint.textColor = .white
+        w.hint.font = .systemFont(ofSize: 15)
+        w.hint.alignment = .center
+        w.hint.translatesAutoresizingMaskIntoConstraints = false
+        if let v = w.contentView {
+            v.addSubview(w.hint)
+            NSLayoutConstraint.activate([w.hint.centerXAnchor.constraint(equalTo: v.centerXAnchor),
+                                         w.hint.centerYAnchor.constraint(equalTo: v.centerYAnchor),
+                                         w.hint.widthAnchor.constraint(lessThanOrEqualToConstant: 420)])
+        }
         r.geometry = { [weak w] width, height, turns in
             DispatchQueue.main.async { w?.fit(width, height, turns) }
         }
@@ -85,6 +96,7 @@ final class CameraWindow: NSWindow {
     }
 
     private func fit(_ width: Int, _ height: Int, _ turns: Int) {
+        hint.isHidden = true
         let portrait = turns % 2 == 1
         let size = CGSize(width: portrait ? height : width, height: portrait ? width : height)
         let visible = screen?.visibleFrame ?? frame

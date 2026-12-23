@@ -126,7 +126,7 @@
             android:windowSoftInputMode="adjustNothing"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard" />
 
-        <activity android:name=".CameraConsentActivity" android:exported="false"
+        <activity android:name=".CameraConsentActivity" android:exported="false" android:taskAffinity=""
             android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service android:name=".CameraService" android:exported="false"
             android:foregroundServiceType="camera" />

@@ -24,6 +24,9 @@ private val DE = mapOf(
     "Start camera" to "Kamera starten",
     "Sharing camera with {0}" to "Kamera wird mit {0} geteilt",
     "Switch camera" to "Kamera wechseln",
+    "Computers asking for the camera" to "Computer, die nach der Kamera fragen",
+    "Camera" to "Kamera",
+    "Tap to choose." to "Zum Auswählen tippen.",
     // 0.18.1: transfer history and share target
     "Transfer history" to "Übertragungsverlauf",
     "Keep a list of sent and received files" to "Liste gesendeter und empfangener Dateien führen",
