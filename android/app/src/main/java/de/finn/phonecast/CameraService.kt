@@ -92,6 +92,7 @@ internal object CameraShare {
         ctx.notifications().notify(REQUEST, Notification.Builder(ctx, CHANNEL_ASK)
             .setSmallIcon(android.R.drawable.ic_menu_camera).setContentTitle(c.title)
             .setContentText(tr("Tap to choose.")).setGroup(CHANNEL_ASK)   // never folded into the other notifications
+            .setVisibility(CaptureService.questionVisibility(ctx))
             .setContentIntent(tap).setAutoCancel(true).setTimeoutAfter(60_000).build())
     }
 

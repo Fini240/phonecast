@@ -140,7 +140,7 @@ object PhoneAgent {
                 .setContentTitle(title).setContentText(body)
                 .setStyle(Notification.BigTextStyle().bigText(body))
                 .setCategory(Notification.CATEGORY_REMINDER).setGroup(CHANNEL_ASK)
-                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setVisibility(CaptureService.questionVisibility(hub))
                 .setLocalOnly(true)                              // not on a watch or another device
                 .setDeleteIntent(answer(false))
                 .setTimeoutAfter(AgentGate.ANSWER_MS)

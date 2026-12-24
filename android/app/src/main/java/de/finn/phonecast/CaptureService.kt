@@ -40,6 +40,11 @@ class CaptureService : Service(), StreamServer.Listener {
         @Volatile var stoppedByLock = false
         /** …and a computer was watching at that moment: only then may the unlock skip Android's question (AutoAllow). */
         @Volatile var watchedAtLock = false
+
+        /** Android blanks private notifications while the screen is shared, buttons included: our own questions must
+         *  stay readable then. Private on the lock screen and while another app is the one sharing. */
+        fun questionVisibility(c: android.content.Context) =
+            if (instance != null && !AutoAllow.locked(c)) Notification.VISIBILITY_PUBLIC else Notification.VISIBILITY_PRIVATE
     }
 
     private val thread = HandlerThread("pc-display").apply { start() }
