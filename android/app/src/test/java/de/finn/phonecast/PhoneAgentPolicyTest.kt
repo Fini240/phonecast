@@ -22,6 +22,17 @@ class PhoneAgentPolicyTest {
     private fun allow(x: UiNode, pkg: String = shop, vararg more: UiNode) = assertTrue("allow ${x.own} ${x.viewId}", tap(x, pkg, "Example", *more) is Verdict.Allow)
     private fun confirm(x: UiNode, pkg: String = shop, vararg more: UiNode) = assertTrue("confirm ${x.own} ${x.viewId}", tap(x, pkg, "Example", *more) is Verdict.Confirm)
 
+    // ---- pressing in a web page ----
+
+    @Test fun webPresses() {
+        fun web(x: UiNode) = P.webPress(x.also { UiNode("w", 7, shop, "android.webkit.WebView").add(it) })
+        assertEquals(PhoneAgentPolicy.WebPress.APP, P.webPress(n("Send")))
+        assertEquals(PhoneAgentPolicy.WebPress.KEY, web(n("Send")))
+        assertEquals(PhoneAgentPolicy.WebPress.KEY, web(n("Read more", cls = "android.view.View")))
+        assertEquals(PhoneAgentPolicy.WebPress.FOCUS, web(n("name", edit = true, cls = "android.widget.EditText")))
+        for (c in listOf("CheckBox", "RadioButton", "Switch", "SeekBar", "Spinner", "EditText", "")) assertEquals(c, PhoneAgentPolicy.WebPress.NONE, web(n("x", cls = "android.widget.$c")))
+    }
+
     // ---- blocked apps, sites and screens ----
 
     @Test fun blockedApps() {

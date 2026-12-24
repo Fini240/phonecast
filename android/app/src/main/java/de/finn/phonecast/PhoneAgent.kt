@@ -422,9 +422,40 @@ object PhoneAgent {
         val box = PhoneAgentPolicy.receiver(n) ?: refuse("blocked", "That element can't be pressed. Use one marked tap.")
         // a text field without a yes only gets the cursor; its click could do anything
         val a = if (box.editable && !asked) AccessibilityNodeInfo.ACTION_FOCUS else AccessibilityNodeInfo.ACTION_CLICK
+        if (PhoneAgentPolicy.inWeb(box)) return webPress(op, ref(p), box, asked)
         // a field that has the cursor already doesn't take the focus again
         if (!op.act { (a == AccessibilityNodeInfo.ACTION_FOCUS && live(box).isFocused) || live(box).performAction(a) }) refuse("failed", "The app didn't take the press. Read the screen again.")
         return JSONObject().put("done", true).put("asked", asked)
+    }
+
+    /** [PhoneAgentPolicy.webPress]: focus exactly this element, look again that it is still the approved one, then the OK key. */
+    private fun webPress(op: AgentOp, ref: String, box: UiNode, asked: Boolean): JSONObject {
+        val how = PhoneAgentPolicy.webPress(box)
+        val i = live(box)
+        if (how == PhoneAgentPolicy.WebPress.NONE || Build.VERSION.SDK_INT < 33 || i.isCheckable)
+            refuse("failed", "The browser doesn't let apps press this kind of element. Ask the user to press it.")
+        val done = JSONObject().put("done", true).put("asked", asked)
+        if (!i.isFocused) op.act { i.performAction(AccessibilityNodeInfo.ACTION_FOCUS) }
+        val end = SystemClock.uptimeMillis() + 1200
+        while (!(i.refresh() && i.isFocused)) {
+            if (SystemClock.uptimeMillis() > end) refuse("failed", "The browser doesn't let apps press this element, so nothing was pressed. Ask the user to press it.")
+            Thread.sleep(60)
+        }
+        if (how == PhoneAgentPolicy.WebPress.FOCUS) return done
+        // a page may react to the focus: the element has to say what it said when it was allowed
+        val svc = service()
+        val s = capture(svc)
+        val n = PhoneAgentPolicy.resolve(snap, ref, s)
+        val now = PhoneAgentPolicy.receiver(n)
+        val v = PhoneAgentPolicy.tap(s, n); check(v)
+        if (now == null || now.key != box.key || PhoneAgentPolicy.labels(now) != PhoneAgentPolicy.labels(box) || (v is Verdict.Confirm && !asked))
+            refuse("stale", "The page changed, so nothing was pressed. Read the screen again.")
+        val sent = op.act {
+            svc.rootInActiveWindow?.windowId == box.win && svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) == i &&
+                svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_DPAD_CENTER)
+        }
+        if (!sent) refuse("stale", "Something else came to the front, so nothing was pressed. Read the screen again.")
+        return done
     }
 
     private fun type(hub: HubService, p: JSONObject, who: Any, op: AgentOp): JSONObject {

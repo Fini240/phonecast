@@ -465,6 +465,24 @@ object PhoneAgentPolicy {
         return found
     }
 
+    // ---------------- pressing in a web page ----------------
+
+    enum class WebPress { APP, FOCUS, KEY, NONE }
+    fun inWeb(n: UiNode) = generateSequence(n) { it.parent }.any { it.cls == "android.webkit.WebView" }
+
+    /**
+     * Chrome (seen with 159) says yes to an app's click and drops it. The page still takes the focus and Android's OK key, which goes
+     * to the focused element and never to a place on the screen. That key is Enter to the page, and Enter in a field or on
+     * a checkbox sends the whole form: fields only get the cursor, and the others aren't pressed at all.
+     */
+    fun webPress(n: UiNode): WebPress = when {
+        !inWeb(n) -> WebPress.APP
+        n.editable -> WebPress.FOCUS
+        n.checked || n.cls.substringAfterLast('.') !in keyPressed -> WebPress.NONE
+        else -> WebPress.KEY
+    }
+    private val keyPressed = setOf("Button", "ImageButton", "ToggleButton", "View", "TextView", "Image", "ImageView")
+
     /** Requests of a computer that press something or bring something to the front: refused while a question is open. */
     fun movesScreen(request: String): Boolean = request in setOf("app.open", "url.open", "web.url", "call.dial")
 
