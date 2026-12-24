@@ -172,7 +172,7 @@ def run(bridge, name, a, agent):
         return show_screen(bridge.call("screen", {}))
     if name == "phone_tap":
         d = bridge.call("tap", {"ref": str(a["ref"])})
-        return "Pressed%s. Read the screen again." % (" (the user allowed it)" if d.get("asked") else "")
+        return "Press sent%s. Not every app reacts to it: read the screen to see whether it worked before you say it did." % (" (the user allowed it)" if d.get("asked") else "")
     if name == "phone_type":
         d = bridge.call("type", {"ref": str(a["ref"]), "text": str(a["text"]), "append": a.get("append") is True, "enter": a.get("enter") is True})
         if d.get("enter") is False:
