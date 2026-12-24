@@ -39,6 +39,8 @@ With the switch in Settings on, the app serves `~/.phonecast/phone-agent.sock` (
 
 - The phone ignores input from Pockdoor while it asks. It can't tell whether another accessibility app or USB debugging presses Allow.
 - With "Show the screen without asking" or "Use the camera without asking" on (phone settings, off by default), a program on the Mac can also start the mirror or the camera without a tap. An agent's phone session still asks every time.
+- **Web pages:** Chrome ignores presses from apps, so Pockdoor puts the focus on the button and sends Android's OK key (Android 13 and newer). It doesn't press checkboxes, switches, sliders and lists on a page, because that key could send the whole form, nor elements that can't take the focus. The agent is told to ask you. After a press it is told "sent", not "worked".
+- Some apps hide screens from tools like this one (Gmail's compose window), so an agent can't use those.
 - A press that is already on its way to an app when you tap Stop still arrives.
 - Any program running as you can open the socket. The name of the agent in the question is what the program says about itself.
 - The rules recognise words. A button that sends something but is called something harmless is pressed without a question, and languages other than English and German are only partly covered.
