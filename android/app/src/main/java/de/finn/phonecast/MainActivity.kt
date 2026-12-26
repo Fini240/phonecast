@@ -54,8 +54,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         dashWeb = DashWeb(this)
-        Strata.init(this)
-        learnDashboard()
+        // 0.26.0 had a Strata tab; its copy of the chats goes with it
+        java.io.File(filesDir, "strata").deleteRecursively(); deleteSharedPreferences("strata")
         pcSub = savedInstanceState?.getString("pcSub") ?: "windows"
         filesTo = savedInstanceState?.getString("filesTo")
         filesName = savedInstanceState?.getString("filesName")
@@ -64,7 +64,6 @@ class MainActivity : Activity() {
         HubService.start(this)
         resumeIfAsked(intent)
         openAgentIfAsked(intent)
-        openStrataIfAsked(intent)
         // opened from the "PhoneCast X is available" notification
         if (intent?.getBooleanExtra(UpdatePrompt.EXTRA, false) == true) { intent.removeExtra(UpdatePrompt.EXTRA); UpdatePrompt.maybeShow(this, u, force = true) }
     }
@@ -91,14 +90,6 @@ class MainActivity : Activity() {
         if (intent.getBooleanExtra(UpdatePrompt.EXTRA, false)) { intent.removeExtra(UpdatePrompt.EXTRA); UpdatePrompt.maybeShow(this, u, force = true) }
         resumeIfAsked(intent)
         openAgentIfAsked(intent)
-        openStrataIfAsked(intent)
-    }
-
-    /** A tapped "your answer is there" notification: that chat. */
-    private fun openStrataIfAsked(i: Intent?) {
-        val id = i?.getStringExtra(Strata.EXTRA_CHAT) ?: return
-        i.removeExtra(Strata.EXTRA_CHAT)
-        show("strata"); strata?.openChat(id)
     }
 
     /** Opened to share the screen right away (Quick Settings tile, the Mac's "Mirror phone", after unlock). */
@@ -111,8 +102,6 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume(); LauncherIcon.appVisible = true
         agents?.visible(current == "agents")
-        strata?.visible(current == "strata")
-        Strata.sync()      // the offline copy follows whenever the app is opened, not only its tab
         // a new version: the pop-up (once per version) as soon as the check has an answer
         // (not on top of the first-open tour)
         val prompt = { if (tour?.running != true && Tour.seen(this)) UpdatePrompt.maybeShow(this, u) }
@@ -120,13 +109,11 @@ class MainActivity : Activity() {
         prompt()
         tick()
     }
-    override fun onPause() { super.onPause(); LauncherIcon.appVisible = false; ui.removeCallbacksAndMessages(null); agents?.visible(false); strata?.visible(false) }
-    override fun onDestroy() { agents?.destroy(); strata?.destroy(); super.onDestroy() }
+    override fun onPause() { super.onPause(); LauncherIcon.appVisible = false; ui.removeCallbacksAndMessages(null); agents?.visible(false) }
+    override fun onDestroy() { agents?.destroy(); super.onDestroy() }
 
     /** The Agents tab (AgentsPage.kt); rebuilt with the rest of the UI. */
     private var agents: AgentsPage? = null
-    /** The Strata tab (StrataPage.kt), there when the dashboard has Strata. */
-    private var strata: StrataPage? = null
 
     private lateinit var u: Ui
     /** The dashboard's Chat/Builder/Studio pages inside the PC tab; outlives UI rebuilds. */
@@ -145,7 +132,7 @@ class MainActivity : Activity() {
         // folding/unfolding or dark mode: rebuild so the columns and colours match
         val nowWide = newConfig.screenWidthDp >= 600
         val nowDark = (newConfig.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-        if (nowWide != u.wide || nowDark != u.dark) { updaters.clear(); pages.clear(); tabViews.clear(); pcHolder = null; agents?.destroy(); strata?.destroy(); buildUi() }
+        if (nowWide != u.wide || nowDark != u.dark) { updaters.clear(); pages.clear(); tabViews.clear(); pcHolder = null; agents?.destroy(); buildUi() }
     }
 
     private fun buildUi() {
@@ -161,8 +148,6 @@ class MainActivity : Activity() {
         pages["pc"] = pcContainer()
         agents = AgentsPage(this, u)
         pages["agents"] = agents!!.view
-        strata = StrataPage(this, u)
-        pages["strata"] = strata!!.view
         pages["settings"] = settingsPage()
         pages.values.forEach { content.addView(it, FrameLayout.LayoutParams(-1, -1)) }
 
@@ -175,7 +160,6 @@ class MainActivity : Activity() {
         for ((id, icon, name) in listOf(
             Triple("home", R.drawable.ic_tab_home, "Home"), Triple("mac", R.drawable.ic_tab_mac, "Mac"),
             Triple("pc", R.drawable.ic_tab_pc, "PC"), Triple("agents", R.drawable.ic_tab_agents, "Agents"),
-            Triple("strata", R.drawable.ic_tab_strata, "Strata"),
             Triple("settings", R.drawable.ic_tab_settings, "Settings"),
         )) {
             val tab = LinearLayout(this).apply {
@@ -192,7 +176,6 @@ class MainActivity : Activity() {
                 addView(TextView(this@MainActivity).apply { text = if (id == "settings" && !rail) settingsTabLabel() else tr(name); textSize = 12f; maxLines = 1; setAutoSizeTextTypeUniformWithConfiguration(10, 12, 1, TypedValue.COMPLEX_UNIT_SP); gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) })
             }
             tabViews[id] = tab
-            if (id == "strata") u.gone(tab, !Strata.known)
             if (rail) bar.addView(tab, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
             else bar.addView(tab, LinearLayout.LayoutParams(0, -2, 1f))
         }
@@ -234,7 +217,7 @@ class MainActivity : Activity() {
     private var tour: Tour? = null
 
     private fun show(target: String) {
-        val id = if (target in pages && (target != "strata" || Strata.known)) target else "home"
+        val id = if (target in pages) target else "home"
         if (id == "pc" && current != id && pcSub in listOf("windows", "control")) {
             showPc(if (Dashboard.base.isNotEmpty() && HubService.instance?.has("windows") != true) "control" else "windows")
         }
@@ -242,7 +225,6 @@ class MainActivity : Activity() {
         if (target == "home") (pages[id] as? ScrollView)?.scrollTo(0, 0)
         pages.forEach { (k, v) -> v.visibility = if (k == id) View.VISIBLE else View.GONE }
         agents?.visible(id == "agents")
-        strata?.visible(id == "strata")
         tabViews.forEach { (k, t) ->
             val on = k == id
             t.isSelected = on
@@ -548,7 +530,6 @@ class MainActivity : Activity() {
         // inside a dashboard view: back in the page first, then back to the controls
         if (current == "pc" && pcSub !in listOf("control", "windows")) { if (!dashWeb.back(pcSub)) showPc("control"); return }
         if (current == "agents" && agents?.back() == true) return
-        if (current == "strata" && strata?.back() == true) return
         if (current != "home") { show("home"); return }
         @Suppress("DEPRECATION") super.onBackPressed()
     }
@@ -946,28 +927,12 @@ class MainActivity : Activity() {
 
     // ---- refresh ----
 
-    private var statTries = 0
-
-    /** The dashboard's address: set here, or told by a linked Mac and remembered, so it also works while the Mac is off. */
-    private fun learnDashboard() {
-        val hub = HubService.instance
-        val told = hub?.dashboardBase
-        if (told != null) { if (told != Prefs.dashboardTold(this)) Prefs.setDashboardTold(this, told) }
-        else if (hub?.macStatus != null) Prefs.setDashboardTold(this, "")      // the Mac is here and has none
-        Dashboard.base = Prefs.dashboard(this).ifEmpty { Prefs.dashboardTold(this) }.trimEnd('/')
-    }
-
     private fun tick() {
         // the PC tab: for a Windows PC with PhoneCast (linked now or before) and/or a Hermes dashboard (set here or on the Mac)
-        learnDashboard()
-        // ask once in a while even off the PC tab, so the Strata tab appears by itself
-        if (Dashboard.base.isNotEmpty() && Dashboard.stats == null && ++statTries % 20 == 1) Dashboard.poll()
-        Strata.onStats(Dashboard.stats)
-        tabViews["strata"]?.let { u.gone(it, !Strata.known) }
+        Dashboard.base = Prefs.dashboard(this).ifEmpty { HubService.instance?.dashboardBase ?: "" }.trimEnd('/')
         if (pcSeg?.view?.visibility == View.VISIBLE != Dashboard.base.isNotEmpty()) showPc(pcSub)
         updaters.forEach { it() }
         if (current == "agents") agents?.tick()
-        if (current == "strata") strata?.tick()
         ui.removeCallbacksAndMessages(null)
         ui.postDelayed({ tick() }, 1000)
     }
@@ -1115,7 +1080,6 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (dashWeb.onPermission(requestCode, grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)) return
-        if (requestCode == Voice.REQ_MIC && current == "strata") { strata?.onPermission(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED); return }
         if (requestCode == Voice.REQ_MIC) { agents?.onPermission(requestCode, grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED); return }
         if (requestCode == REQ_PERMS) askCapture()
         if (requestCode == REQ_FEATURES) HubService.instance?.features?.startCallWatch()
@@ -1138,7 +1102,6 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (dashWeb.onResult(requestCode, resultCode, data)) return
         if (agents?.onResult(requestCode, resultCode, data) == true) return
-        if (strata?.onResult(requestCode, resultCode, data) == true) return
         if (requestCode == REQ_FILES) {
             if (resultCode != RESULT_OK || data == null) return
             val uris = ArrayList<Uri>()

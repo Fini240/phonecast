@@ -16,9 +16,13 @@ import android.net.Uri
 import android.provider.MediaStore
 import android.text.Editable
 import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.TextUtils
 import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -472,7 +476,6 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
     private var termBusy = false
     private var diffPath: String? = null
     private val voice = Voice(a)
-    private val md = Markdown(a, u)
     private lateinit var changesBtn: ImageView
     private val usageRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val modeChip = TextView(a)
@@ -747,8 +750,63 @@ class AgentsPage(private val a: Activity, private val u: Ui) {
             "system" -> u.label(text, 12.5f, secondary = true).apply {
                 gravity = Gravity.CENTER; setPadding(dp(12), gap, dp(12), dp(2))
             }
-            else -> md.view(text).apply { setPadding(dp(2), gap, dp(2), 0) }
+            else -> markdown(text).apply { setPadding(dp(2), gap, dp(2), 0) }
         }
+    }
+
+    /** Assistant text: paragraphs, headings, lists, **bold**, `code` and fenced code blocks (copy on long press). */
+    private fun markdown(src: String): View {
+        val box = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
+        val parts = src.split("```")
+        parts.forEachIndexed { i, part ->
+            if (i % 2 == 1) {
+                val code = part.substringAfter('\n', part).trimEnd()
+                box.addView(HorizontalScrollView(a).apply {
+                    background = pill(if (u.dark) 0xFF101114.toInt() else 0xFFE8E9EE.toInt(), 14)
+                    addView(u.mono(code).apply { setTextColor(u.text); textSize = 12.5f; setPadding(dp(12), dp(10), dp(12), dp(10)); setTextIsSelectable(false)
+                        setOnLongClickListener { copy(code); true } })
+                }, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(6), 0, dp(6)) })
+            } else if (part.isNotBlank()) {
+                box.addView(u.label("", 15f).apply {
+                    setText(inline(part.trim('\n'))); setTextIsSelectable(true); setLineSpacing(0f, 1.2f)
+                })
+            }
+        }
+        return box
+    }
+
+    private fun inline(t: String): CharSequence {
+        val sb = SpannableStringBuilder()
+        val codeBg = if (u.dark) 0x33FFFFFF else 0x14000000
+        t.lines().forEachIndexed { li, raw ->
+            if (li > 0) sb.append('\n')
+            var line = raw
+            var heading = 0
+            Regex("^(#{1,4})\\s+").find(line)?.let { heading = it.groupValues[1].length; line = line.substring(it.range.last + 1) }
+            Regex("^(\\s*)[-*]\\s+").find(line)?.let { line = it.groupValues[1] + "•  " + line.substring(it.range.last + 1) }
+            val start = sb.length
+            var i = 0
+            while (i < line.length) {
+                when {
+                    line.startsWith("**", i) && line.indexOf("**", i + 2) > i + 2 -> {
+                        val e = line.indexOf("**", i + 2); val s = sb.length
+                        sb.append(line, i + 2, e); sb.setSpan(StyleSpan(Typeface.BOLD), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); i = e + 2
+                    }
+                    line[i] == '`' && line.indexOf('`', i + 1) > i + 1 -> {
+                        val e = line.indexOf('`', i + 1); val s = sb.length
+                        sb.append(line, i + 1, e)
+                        sb.setSpan(TypefaceSpan("monospace"), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        sb.setSpan(BackgroundColorSpan(codeBg), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); i = e + 1
+                    }
+                    else -> { sb.append(line[i]); i++ }
+                }
+            }
+            if (heading > 0) {
+                sb.setSpan(StyleSpan(Typeface.BOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                sb.setSpan(RelativeSizeSpan(if (heading == 1) 1.25f else 1.12f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        return sb
     }
 
     private var recoveryChat: Boolean? = null
