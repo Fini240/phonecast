@@ -120,6 +120,10 @@ object Prefs {
     fun dashboard(c: Context): String = p(c).getString("dashboard", "") ?: ""
     fun setDashboard(c: Context, v: String) = p(c).edit().putString("dashboard", v).apply()
 
+    /** The address a linked Mac last told us. */
+    fun dashboardTold(c: Context): String = p(c).getString("dashboardTold", "") ?: ""
+    fun setDashboardTold(c: Context, v: String) = p(c).edit().putString("dashboardTold", v).apply()
+
     /** The PC's network card address for Wake-on-LAN ("" = not set). */
     fun pcMac(c: Context): String = p(c).getString("pcMac", "") ?: ""
     fun setPcMac(c: Context, v: String) = p(c).edit().putString("pcMac", v).apply()

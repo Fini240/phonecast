@@ -516,6 +516,11 @@ agents on other machines, and Codex subagents. Those stay Mac features.
   Settings; it shows that PC's stats and passes on wake / sleep / boot / lights requests to the dashboard.
   Since 0.3.1 it also has the dashboard's own Chat, Builder and Studio pages as tabs (phone and Mac), drawn
   in Pockdoor's colours. They need a dashboard with the `?embed=` views (hermes-dashboard 5eaabc3 or newer).
+- **Strata tab** (phone, since 0.26.0): only appears when that dashboard runs Strata, a local language model on the PC.
+  Chats with streamed answers, thinking, web search, pictures and text files, dictation, and a choice of the installed
+  models. The dashboard runs the answer, so it goes on with the phone locked, and a notification tells when it's done. A message wakes a
+  sleeping PC and loads the model; it asks first before restarting a running Windows or taking the GPU of a PC that is
+  already on. Every chat is also kept on the phone and stays readable and searchable without the PC or a connection.
 - **Accessibility access:** this permission lets Pockdoor tap and type on your phone, so only install
   builds you trust.
 
