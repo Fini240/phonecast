@@ -594,6 +594,7 @@ private val DE = mapOf(
     "The PC is running Windows. Strata needs Linux." to "Auf dem PC läuft Windows. Strata braucht Linux.",
     "The GPU is making a video." to "Die Grafikkarte rechnet gerade ein Video.",
     "{0} is loading" to "{0} lädt",
+    "{0} is loaded." to "{0} ist geladen.",
     "{0} is ready" to "{0} ist bereit",
     "Unload" to "Entladen",
     "Unload Strata?" to "Strata entladen?",

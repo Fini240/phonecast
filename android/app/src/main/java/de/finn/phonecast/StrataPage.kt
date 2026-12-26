@@ -70,7 +70,9 @@ class StrataPage(private val a: Activity, private val u: Ui) {
 
     fun back(): Boolean { if (!u.wide && open != null) { openChat(null); return true }; return false }
 
-    fun openChat(id: String?) {
+    fun openChat(chat: String?) {
+        // unfolded there is always a chat beside the list
+        val id = chat ?: if (u.wide) Strata.newId() else null
         if (id != open) { attached.clear(); renderThumbs(); editing = null }
         open = id
         prefs.edit().putString("open", id).apply()
@@ -501,7 +503,7 @@ class StrataPage(private val a: Activity, private val u: Ui) {
         if (l.need != null && !l.active) {
             liveBox.removeAllViews(); liveBody = null
             val windows = l.need == "windows"
-            liveBox.addView(u.card(u.label(l.detail, 15f, bold = true),
+            liveBox.addView(u.card(u.label("", 15f, bold = true).apply { text = if (l.detail.endsWith(" is loaded.")) tr("{0} is loaded.", l.detail.removeSuffix(" is loaded.")) else tr(l.detail) },
                 u.label(if (windows) "To answer, the PC restarts into Linux. Anything unsaved in Windows may be lost." else "To answer, Strata takes the whole GPU. A game, a render or a training running there would suffer.", 14f, secondary = true),
                 u.primary(if (windows) "Restart into Linux" else "Load the model") { Strata.send(id, null, allow = if (windows) listOf("windows", "engine") else listOf("engine")) },
                 u.quiet("Not now") { Strata.live.remove(id); renderMessages(); refreshList() }))
@@ -687,8 +689,6 @@ class StrataPage(private val a: Activity, private val u: Ui) {
                 addView(chatPane, LinearLayout.LayoutParams(0, -1, 0.6f))
             } else { addView(listPane, LinearLayout.LayoutParams(-1, -1)); addView(chatPane, LinearLayout.LayoutParams(-1, -1)) }
         }, FrameLayout.LayoutParams(-1, -1))
-        // unfolded there is always a chat beside the list
-        if (u.wide && open == null) open = Strata.newId()
         Strata.listen(listener)
         openChat(open)
     }
