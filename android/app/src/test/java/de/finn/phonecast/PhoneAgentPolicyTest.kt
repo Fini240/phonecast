@@ -53,7 +53,7 @@ class PhoneAgentPolicyTest {
     }
 
     @Test fun blockedSites() {
-        for (u in listOf("https://www.paypal.com/checkout", "sparkasse-soest.de", "https://banking.dkb.de/login", "accounts.google.com/signin", "https://user@www.deutsche-bank.de/x", "checkout.shop.com"))
+        for (u in listOf("https://www.paypal.com/checkout", "sparkasse-example.de", "https://banking.dkb.de/login", "accounts.google.com/signin", "https://user@www.deutsche-bank.de/x", "checkout.shop.com"))
             assertNotNull(u, P.siteBlock(u))
         for (u in listOf("https://de.wikipedia.org/wiki/Bank", "kleinanzeigen.de/s-anzeige/x", "news.example.com", null, "how do i cook rice")) assertNull(u, P.siteBlock(u))
         assertTrue(P.tap(screen(n("Hello"), site = "https://www.paypal.com"), n("Hello")) is Verdict.Block)
@@ -283,9 +283,9 @@ class PhoneAgentPolicyTest {
         assertTrue(e(msg, "hi", "com.whatsapp") is Verdict.Confirm)
         assertTrue(e(msg, "hi", ime = false) is Verdict.Confirm)
         // review 9: a name is not enough, only the keyboard's own Search key
-        for (x in listOf(search, url, n(edit = true, id = "query"), n(edit = true, hint = "Search"), n(edit = true, desc = "Suche"))) assertTrue(e(x, "weather soest", ime = false) is Verdict.Confirm)
+        for (x in listOf(search, url, n(edit = true, id = "query"), n(edit = true, hint = "Search"), n(edit = true, desc = "Suche"))) assertTrue(e(x, "weather berlin", ime = false) is Verdict.Confirm)
         assertTrue(e(search, "hi", "com.whatsapp") is Verdict.Confirm)
-        assertTrue(e(search, "weather soest") is Verdict.Allow)
+        assertTrue(e(search, "weather berlin") is Verdict.Allow)
         assertTrue(e(url, "wetter morgen") is Verdict.Allow)
         for (u in listOf("evil.example/?q=secret", "https://evil.example", "evil.example")) assertTrue(u, e(url, u) is Verdict.Confirm)
         assertTrue(e(n("x"), "x") is Verdict.Block)
@@ -297,7 +297,7 @@ class PhoneAgentPolicyTest {
         assertTrue(row("evil.example/?q=my+secret", "Evil", "evil.example") is Verdict.Confirm)
         assertTrue(row("secret.evil.example", "secret.evil.example") is Verdict.Confirm)
         assertTrue(row("https://10.0.0.1/x", "https://10.0.0.1/x") is Verdict.Confirm)
-        assertTrue("a search", row("weather soest", "weather soest tomorrow") is Verdict.Allow)
+        assertTrue("a search", row("weather berlin", "weather berlin tomorrow") is Verdict.Allow)
         assertTrue("a search result", row("www.google.com", "Rice - Wikipedia", "https://de.wikipedia.org › wiki") is Verdict.Allow)
         assertTrue("9.99 is no address", row("9.99", "9.99") is Verdict.Allow)
     }

@@ -11,7 +11,7 @@ check(R.page(fromScript: "https://a.de\nnormal\n")!.title == "", "an empty title
 check(R.page(fromScript: "https://a.de\nnormal\nnormal\nincognito")!.title == "normal incognito", "a line break in the title can't change the mode")
 for u in ["file:///etc/passwd", "chrome://settings", "javascript:alert(1)", "about:blank", "", "https://user:pw@a.de", "http://localhost:3000",
           "http://127.0.0.1:8790/", "http://[::1]/", "http://app.localhost", "intent://x"] { check(!R.offerable(u), "refused: \(u)") }
-for u in ["https://a.de", "http://192.168.178.42/ui", "https://de.wikipedia.org/wiki/M%C3%B6hnesee#Lage"] { check(R.offerable(u), "offered: \(u)") }
+for u in ["https://a.de", "http://192.168.0.10/ui", "https://de.wikipedia.org/wiki/K%C3%B6ln#Lage"] { check(R.offerable(u), "offered: \(u)") }
 let now = Date()
 check(R.fresh(lastUsed: now.addingTimeInterval(-60), now: now), "browser used a minute ago")
 check(R.fresh(lastUsed: now.addingTimeInterval(-16 * 60), now: now), "page left open while working in another app for 16 minutes")
