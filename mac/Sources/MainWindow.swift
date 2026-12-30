@@ -270,6 +270,7 @@ struct OverviewView: View {
                             Row("Mac screen on the phone", store.phoneControlsMac ? "in use" : "not in use")
                         }
                         LidAwakeCard()
+                        SmoothWifiCard()
                         Panel(title: "Devices", symbol: "point.3.connected.trianglepath.dotted") {
                             ForEach(store.devices) { d in
                                 HStack {
@@ -1427,6 +1428,7 @@ struct SettingsView: View {
                 }
             }.topic(.thisMac)
             LidAwakeSection().topic(.awake)
+            SmoothWifiSection().topic(.smoothWifi)
             DeskSection().topic(.desk)
             Section("Phone") {
                 ForEach([("notifications", "Notifications"), ("sms", "Messages"), ("calls", "Calls"), ("callControl", "Answer & dial"),
@@ -1496,18 +1498,18 @@ struct SettingsView: View {
 
 /// The topics of the Settings page, listed in its sidebar (click to jump; follows the scrolling).
 enum SettingsTopic: String, CaseIterable, Hashable {
-    case pair, routines, webcam, notifications, clipboard, thisMac, awake, desk, phone, away, security, autolock, pc, devices, phoneAgent, advanced
+    case pair, routines, webcam, notifications, clipboard, thisMac, awake, smoothWifi, desk, phone, away, security, autolock, pc, devices, phoneAgent, advanced
     var title: String {
         switch self {
         case .pair: "Pair a phone"; case .routines: "Battery alerts"; case .webcam: "Webcam"; case .notifications: "Notifications"; case .clipboard: "Clipboard"; case .thisMac: "This Mac"
-        case .awake: "Stay awake"; case .desk: "Keyboard & mouse"; case .phone: "Phone"; case .away: "Away from home"
+        case .awake: "Stay awake"; case .smoothWifi: "Smooth Wi-Fi"; case .desk: "Keyboard & mouse"; case .phone: "Phone"; case .away: "Away from home"
         case .security: "Security"; case .autolock: "Auto-lock"; case .pc: "PC dashboard"; case .devices: "Devices"; case .phoneAgent: "AI agents"; case .advanced: "Advanced"
         }
     }
     var symbol: String {
         switch self {
         case .pair: "qrcode"; case .routines: "battery.75percent"; case .webcam: "web.camera"; case .notifications: "bell"; case .clipboard: "doc.on.clipboard"; case .thisMac: "laptopcomputer"
-        case .awake: "cup.and.saucer"; case .desk: "keyboard"; case .phone: "iphone"; case .away: "globe"
+        case .awake: "cup.and.saucer"; case .smoothWifi: "wifi"; case .desk: "keyboard"; case .phone: "iphone"; case .away: "globe"
         case .security: "lock.shield"; case .autolock: "lock"; case .pc: "pc"; case .devices: "dot.radiowaves.left.and.right"; case .phoneAgent: "sparkles"; case .advanced: "wrench.and.screwdriver"
         }
     }
@@ -1634,6 +1636,60 @@ struct LidAwakeSection: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             if la.ready { Button("Remove the permission") { la.removeRule() } }
+        }
+    }
+}
+
+/// Overview card: no Wi-Fi lag spikes while gaming (AwdlGuard.swift), by button or by itself.
+struct SmoothWifiCard: View {
+    @ObservedObject private var g = AwdlGuard.shared
+    var body: some View {
+        Panel(title: "Smooth Wi-Fi for games", symbol: g.active ? "wifi" : "wifi.exclamationmark") {
+            Text(g.summary).font(.callout).foregroundStyle(g.active ? Color.green : Color.secondary)
+            HStack {
+                if g.active { Button("Turn off") { g.turnOff() } } else { Button("Turn on") { g.turnOn() } }
+                Toggle("By itself when a game opens", isOn: Binding(get: { g.forGames }, set: { g.forGames = $0 })).toggleStyle(.checkbox)
+            }.controlSize(.small)
+            if g.active { Text("AirDrop, AirPlay to this Mac, Sidecar and Universal Control are paused.").font(.caption).foregroundStyle(.secondary) }
+            if !g.lastNote.isEmpty { Text(g.lastNote).font(.caption).foregroundStyle(.orange) }
+            if !g.ready { Text("The first time, macOS asks for your password once.").font(.caption).foregroundStyle(.tertiary) }
+        }
+    }
+}
+
+/// Settings → Smooth Wi-Fi for games (AwdlGuard.swift, GameWatch.swift).
+struct SmoothWifiSection: View {
+    @ObservedObject private var g = AwdlGuard.shared
+    @ObservedObject private var watch = GameWatch.shared
+    var body: some View {
+        Section("Smooth Wi-Fi for games") {
+            HStack {
+                Image(systemName: g.active ? "wifi" : "wifi.exclamationmark").foregroundStyle(g.active ? .green : .secondary)
+                Text(g.summary)
+                Spacer()
+                if g.active { Button("Turn off") { g.turnOff() } } else { Button("Turn on") { g.turnOn() } }
+            }
+            if !g.lastNote.isEmpty { Text(g.lastNote).font(.caption).foregroundStyle(.orange) }
+            Toggle(isOn: Binding(get: { g.forGames }, set: { g.forGames = $0 })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Turn on by itself when a game opens")
+                    Text("GeForce NOW, Roblox, Moonlight, Steam games, Minecraft and other apps macOS lists as games. Off again when you close the game. For games in the browser use the button.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            ForEach(watch.extras.sorted { $0.value < $1.value }, id: \.key) { key, name in
+                HStack { Text(verbatim: name); Spacer(); Button("Remove") { watch.remove(key) } }
+            }
+            Button("Add another app…") {
+                let p = NSOpenPanel()
+                p.directoryURL = URL(fileURLWithPath: "/Applications"); p.allowedContentTypes = [.application]
+                if p.runModal() == .OK, let u = p.url { watch.add(u) }
+            }
+            DisclosureGroup("How it works") {
+                Text("AirDrop's radio (AWDL) makes the Mac leave your Wi-Fi's channel for a moment every few seconds, and a game or game stream stutters each time. This switches that radio off while you play. AirDrop, AirPlay to this Mac, Sidecar and Universal Control are paused meanwhile. It comes back when the game or Pockdoor closes. The first time, macOS asks for your password once to allow exactly that command.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if g.ready { Button("Remove the permission") { g.removeRule() } }
         }
     }
 }

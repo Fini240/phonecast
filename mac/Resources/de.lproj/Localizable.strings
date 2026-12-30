@@ -591,3 +591,18 @@
 "Let AI agents on this Mac ask to use the phone" = "KI-Agenten auf diesem Mac dürfen fragen, ob sie das Handy benutzen können";
 "The phone asks you each time, and Stop on the phone ends it at once. Sending, buying and deleting ask again; banking, password and settings apps stay closed to it. This only limits agents that use Pockdoor's tool: another program on this Mac could still use the phone through the mirror." = "Das Handy fragt jedes Mal, und „Stopp“ am Handy beendet es sofort. Senden, Kaufen und Löschen fragen noch einmal nach; Banking-, Passwort- und Einstellungs-Apps bleiben gesperrt. Das begrenzt nur Agenten, die Pockdoors Werkzeug benutzen: Ein anderes Programm auf diesem Mac könnte das Handy trotzdem über die Spiegelung bedienen.";
 "Open System Settings" = "Systemeinstellungen öffnen";
+
+/* Smooth Wi-Fi for games (AwdlGuard.swift, GameWatch.swift) */
+"Smooth Wi-Fi for games" = "Ruckelfreies WLAN zum Spielen";
+"Smooth Wi-Fi" = "Ruckelfreies WLAN";
+"Off: AirDrop's radio can cause short lag spikes" = "Aus: der AirDrop-Funk kann kurze Ruckler verursachen";
+"Paused until the game is closed or the PC is gone" = "Pausiert, bis das Spiel zu ist oder der PC weg ist";
+"On while %@ is open" = "An, solange %@ offen ist";
+"On while the PC is connected" = "An, solange der PC verbunden ist";
+"By itself when a game opens" = "Von selbst, wenn ein Spiel aufgeht";
+"Turn on by itself when a game opens" = "Von selbst einschalten, wenn ein Spiel aufgeht";
+"AirDrop, AirPlay to this Mac, Sidecar and Universal Control are paused." = "AirDrop, AirPlay auf diesen Mac, Sidecar und Universal Control sind pausiert.";
+"GeForce NOW, Roblox, Moonlight, Steam games, Minecraft and other apps macOS lists as games. Off again when you close the game. For games in the browser use the button." = "GeForce NOW, Roblox, Moonlight, Steam-Spiele, Minecraft und andere Apps, die macOS als Spiele führt. Geht wieder aus, wenn du das Spiel schließt. Für Spiele im Browser nimm den Knopf.";
+"Remove" = "Entfernen";
+"Add another app…" = "Weitere App hinzufügen…";
+"AirDrop's radio (AWDL) makes the Mac leave your Wi-Fi's channel for a moment every few seconds, and a game or game stream stutters each time. This switches that radio off while you play. AirDrop, AirPlay to this Mac, Sidecar and Universal Control are paused meanwhile. It comes back when the game or Pockdoor closes. The first time, macOS asks for your password once to allow exactly that command." = "Der AirDrop-Funk (AWDL) lässt den Mac alle paar Sekunden kurz den Kanal deines WLANs verlassen, und das Spiel oder der Spiele-Stream ruckelt jedes Mal. Das hier schaltet diesen Funk aus, solange du spielst. AirDrop, AirPlay auf diesen Mac, Sidecar und Universal Control sind so lange pausiert. Er kommt zurück, wenn das Spiel oder Pockdoor zugeht. Beim ersten Mal fragt macOS einmal nach deinem Passwort, um genau diesen Befehl zu erlauben.";

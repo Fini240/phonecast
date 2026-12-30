@@ -1108,6 +1108,8 @@ final class Hub: NSObject, NSMenuDelegate {
         off.state = la.on ? .off : .on; lid.addItem(off)
         let lidItem = NSMenuItem(title: tr("Stay awake with lid closed"), action: nil, keyEquivalent: "")
         lidItem.state = la.on ? .on : .off; lidItem.submenu = lid; m.addItem(lidItem)
+        let wifi = act("Smooth Wi-Fi for games", #selector(toggleSmoothWifi(_:)))
+        wifi.state = AwdlGuard.shared.active ? .on : .off; wifi.toolTip = AwdlGuard.shared.summary
         m.addItem(.separator())
         for r in store.devices { info(r.name + "   " + (r.ms.map { "● \(Int($0.rounded())) ms" } ?? "○ offline")) }
         m.addItem(.separator())
@@ -1132,6 +1134,7 @@ final class Hub: NSObject, NSMenuDelegate {
     }
     @objc func lidAwakeOn(_ s: Any?) { LidAwake.shared.enable(minutes: (s as? NSMenuItem)?.representedObject as? Int ?? 0) }
     @objc func lidAwakeOff(_ s: Any?) { LidAwake.shared.disable() }
+    @objc func toggleSmoothWifi(_ s: Any?) { let g = AwdlGuard.shared; g.active ? g.turnOff() : g.turnOn() }
     @objc func toggleMute(_ s: Any?) { store.muteAll.toggle() }
 
     // MARK: v0.3: media control + find my phone
