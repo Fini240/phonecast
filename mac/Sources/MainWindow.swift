@@ -67,11 +67,12 @@ struct MainView: View {
 
     var body: some View {
         NavigationSplitView {
+            ScrollViewReader { scroller in
             List(selection: Binding(get: { nav.section }, set: { if let s = $0 { nav.section = s } })) {
                 // like LinkMyMac: the app, a card for the phone, quick controls, then the pages
                 SidebarBrand()
-                SidebarPhoneCard().tourTarget("phone")
-                SidebarQuickControls().tourTarget("quick")
+                SidebarPhoneCard().tourTarget("phone").id("phone")
+                SidebarQuickControls().tourTarget("quick").id("quick")
                 // grouped by what you do: the phone itself, its files, talking, your computers; Settings last
                 Section(tr("Navigation")) { rows([.overview, .mirror]) }
                 Section(tr("Files & media")) { rows([.photos, .files, .apps, .transfers]) }
@@ -99,6 +100,12 @@ struct MainView: View {
                 // the list scrolls underneath: a frosted backing with a hairline keeps the button readable
                 .background(.ultraThinMaterial)
                 .overlay(alignment: .top) { Divider() }
+            }
+            // the tour's pages further down the list are out of sight in a normal window
+            .onReceive(Tour.shared.$step) { i in
+                guard let i, let t = Tour.shared.steps[i].target, t == "phone" || t == "quick" || Pane(rawValue: t).map({ $0 != .settings }) == true else { return }
+                DispatchQueue.main.async { scroller.scrollTo(t, anchor: t == "phone" || t == "quick" ? .top : .center) }
+            }
             }
             .navigationSplitViewColumnWidth(min: 220, ideal: 240)
         } detail: {
@@ -225,6 +232,7 @@ struct OverviewView: View {
     @EnvironmentObject var nav: MainWindowController.Nav
 
     var body: some View {
+        ScrollViewReader { scroller in
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 UpdateBanner()
@@ -236,7 +244,7 @@ struct OverviewView: View {
                                 let s = store.phoneStatus
                                 Row("Link", store.rttMs >= 0 ? "\(Int(store.rttMs.rounded())) ms round trip" : "—")
                                 if let b = s["battery"] as? Int {
-                                    BarRow("Battery", Double(b) / 100, "\(b) %" + ((s["charging"] as? Bool ?? false) ? " · charging" : ""),
+                                    BarRow("Battery", Double(b) / 100, "\(b) %" + ((s["charging"] as? Bool ?? false) ? tr(" · charging") : ""),
                                            tint: b <= 15 ? .red : b <= 30 ? .orange : .green)
                                 } else { Row("Battery", "—") }
                                 if let c = phoneChargeText(s) { Row("Charging", c) }
@@ -252,7 +260,7 @@ struct OverviewView: View {
                                 Text(tr(store.linkState)).foregroundStyle(.secondary)
                             }
                             Divider().padding(.vertical, 4)
-                            PhoneActions()
+                            PhoneActions().tourTarget("actions").id("actions")
                         }
                         if store.connected, let np = store.nowPlaying { NowPlayingCard(np: np) }
                     }
@@ -261,7 +269,7 @@ struct OverviewView: View {
                         Panel(title: Host.current().localizedName ?? "This Mac", symbol: "laptopcomputer") {
                             let m = store.macStats
                             if let b = m["battery"] as? Int {
-                                BarRow("Battery", Double(b) / 100, "\(b) %" + ((m["charging"] as? Bool ?? false) ? " · on power" : ""),
+                                BarRow("Battery", Double(b) / 100, "\(b) %" + ((m["charging"] as? Bool ?? false) ? tr(" · on power") : ""),
                                        tint: b <= 15 ? .red : b <= 30 ? .orange : .green)
                             } else { Row("Battery", "—") }
                             if let c = m["cpu"] as? Int { BarRow("CPU", Double(c) / 100, "\(c) %", tint: c > 85 ? .orange : .accentColor) } else { Row("CPU", "—") }
@@ -269,8 +277,8 @@ struct OverviewView: View {
                             Row("Heat", m["thermal"] as? String ?? "—")
                             Row("Mac screen on the phone", store.phoneControlsMac ? "in use" : "not in use")
                         }
-                        LidAwakeCard()
-                        SmoothWifiCard()
+                        LidAwakeCard().tourTarget("awake").id("awake")
+                        SmoothWifiCard().tourTarget("smoothWifi").id("smoothWifi")
                         Panel(title: "Devices", symbol: "point.3.connected.trianglepath.dotted") {
                             ForEach(store.devices) { d in
                                 HStack {
@@ -286,6 +294,12 @@ struct OverviewView: View {
                 }
             }
             .padding(20)
+        }
+        // the tour points at cards that may sit below the fold
+        .onReceive(Tour.shared.$step) { i in
+            guard let i, let t = Tour.shared.steps[i].target, ["actions", "awake", "smoothWifi"].contains(t) else { return }
+            DispatchQueue.main.async { scroller.scrollTo(t, anchor: .center) }
+        }
         }
     }
 }
@@ -1560,9 +1574,14 @@ final class SettingsScroll {
 }
 
 private struct ScrollFinder: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { let v = NSView(); find(v); return v }
-    func updateNSView(_ v: NSView, context: Context) { find(v) }
-    private func find(_ v: NSView) { DispatchQueue.main.async { if let s = v.enclosingScrollView { SettingsScroll.shared.view = s } } }
+    /// Looks once it's really in the window: coming from another page, that's later than makeNSView, and asking
+    /// too early found nothing, so clicks in the sidebar did nothing (until 0.27.0).
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); find() }
+        func find() { if window != nil, let s = enclosingScrollView { SettingsScroll.shared.view = s } }
+    }
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ v: Probe, context: Context) { v.find() }
 }
 
 struct SettingsIndex: View {
@@ -1582,6 +1601,7 @@ struct SettingsIndex: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(t == current ? Color.primary : Color.secondary)
+                    .tourTarget("topic." + t.rawValue)
                 }
             }
             .padding(10)

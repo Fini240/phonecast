@@ -293,7 +293,7 @@ final class Hub: NSObject, NSMenuDelegate {
             return pinned == fp
         }
         link = l
-        if !store.connected { store.linkState = "Connecting to \(label)…" }
+        if !store.connected { store.linkState = tr("Connecting to %@…", label) }
         var usedQR = false
         let hello: (Data?, String?, @escaping (Data?) -> Void) -> Void = { [weak self] nonce, fp, answer in
             DispatchQueue.main.async {

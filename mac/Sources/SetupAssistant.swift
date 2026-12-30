@@ -60,6 +60,7 @@ private struct SetupView: View {
     @State private var screenOK = CGPreflightScreenCaptureAccess()
     @State private var notifOK = NativeNotify.shared.allowed
     @State private var help = false
+    @ObservedObject private var wifi = AwdlGuard.shared
     private let steps = 6
 
     var body: some View {
@@ -252,6 +253,10 @@ private struct SetupView: View {
                 .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 420)
             Toggle("Open Pockdoor automatically when I log in", isOn: Binding(get: { login }, set: { Hub.loginEnabled = $0; login = Hub.loginEnabled }))
                 .toggleStyle(.switch).padding(.top, 4)
+            Toggle("Smooth Wi-Fi while a game is open", isOn: Binding(get: { wifi.forGames }, set: { wifi.forGames = $0 }))
+                .toggleStyle(.switch)
+            Text("Stops short lag spikes in GeForce NOW, Roblox and other games by pausing AirDrop's radio while you play. macOS asks for your password once.")
+                .font(.caption).multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 420).fixedSize(horizontal: false, vertical: true)
             Button("Close") { close() }.buttonStyle(.plain).foregroundStyle(.secondary).padding(.top, 6)
         }
         .frame(maxWidth: .infinity)

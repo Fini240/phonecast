@@ -19,24 +19,28 @@ final class Tour: ObservableObject {
              text: "One click for Do Not Disturb, ringing the phone, mirroring and the clipboard, and, with a Windows PC linked, which computer your keyboard and mouse drive."),
         Step(target: Pane.overview.rawValue, pane: .overview, title: "Overview",
              text: "Phone and Mac at a glance, with quick actions: send files or the clipboard, find the phone, or continue the phone's web page here."),
+        Step(target: "actions", pane: .overview, title: "Phone camera",
+             text: "The phone's camera in a window here, front or back. It can also be your webcam in video calls: Settings → Webcam says how."),
+        Step(target: "awake", pane: .overview, title: "Stay awake with lid closed",
+             text: "Close the MacBook and still reach it from the phone. It turns itself off when the battery gets low or the Mac too hot."),
+        Step(target: "smoothWifi", pane: .overview, title: "Smooth Wi-Fi for games",
+             text: "Short lag spikes in GeForce NOW, Roblox or other games? They often come from AirDrop's radio. Pockdoor can switch it off while you play, by itself if you tick the box."),
         Step(target: Pane.mirror.rawValue, pane: .mirror, title: "Mirror",
              text: "See the phone's screen in a window and use it with your mouse and keyboard, games included."),
-        Step(target: Pane.notifications.rawValue, pane: .notifications, title: "Notifications",
-             text: "The phone's notifications arrive as normal Mac notifications. Reply, open them on the phone or clear them right there."),
-        Step(target: Pane.messages.rawValue, pane: .messages, title: "Messages",
-             text: "Read and write the phone's text messages on this Mac."),
-        Step(target: Pane.calls.rawValue, pane: .calls, title: "Calls",
-             text: "See who's calling and answer or decline here; you talk on the phone or its headset."),
         Step(target: Pane.photos.rawValue, pane: .photos, title: "Photos",
              text: "All the phone's photos and videos. New ones show up by themselves, and you can drag any photo into a folder or a chat."),
         Step(target: Pane.files.rawValue, pane: .files, title: "Files",
              text: "Browse the phone's storage, download anything, and drop files here to put them on the phone."),
-        Step(target: Pane.apps.rawValue, pane: .apps, title: "Apps",
-             text: "Open any of the phone's apps from the Mac."),
         Step(target: Pane.transfers.rawValue, pane: .transfers, title: "Transfers",
              text: "Everything sent between the phone and the Mac. On the phone: Share → Pockdoor to Mac."),
+        Step(target: Pane.notifications.rawValue, pane: .notifications, title: "Notifications",
+             text: "The phone's notifications arrive as normal Mac notifications. Reply or clear them right there. Login codes sent by text show up too: click one to copy it."),
+        Step(target: Pane.messages.rawValue, pane: .messages, title: "Messages and calls",
+             text: "Read and write the phone's text messages here. Under Calls you see who's calling and answer or decline; you talk on the phone or its headset."),
         Step(target: Pane.agents.rawValue, pane: .agents, title: "Agents",
              text: "The AI agent sessions on this Mac: follow and answer them from the phone or any browser."),
+        Step(target: "topic.away", pane: .settings, title: "Away from home",
+             text: "Phone and Mac also find each other over the internet, encrypted end to end. It's already on; you can turn it off here."),
         Step(target: Pane.settings.rawValue, pane: .settings, title: "Settings",
              text: "Notifications, the clipboard, keeping the Mac awake, one keyboard and mouse for this Mac and a Windows PC, and more. The list on the left takes you to each topic."),
         Step(target: nil, pane: .overview, title: "You're all set",
@@ -45,7 +49,13 @@ final class Tour: ObservableObject {
 
     @Published private(set) var step: Int?
     /// Where each target sits in the window (global coordinates), reported by `.tourTarget`.
-    var frames: [String: CGRect] = [:]
+    private(set) var frames: [String: CGRect] = [:]
+    /// A page that just opened or scrolled moves its targets: draw the frame again if it's the one being shown.
+    func report(_ id: String, _ f: CGRect) {
+        guard frames[id] != f else { return }
+        frames[id] = f
+        if let s = step, steps[s].target == id { DispatchQueue.main.async { self.objectWillChange.send() } }
+    }
     private var keys: Any?
 
     var seen: Bool { UserDefaults.standard.integer(forKey: "tourSeen") >= Self.version }
@@ -95,8 +105,8 @@ extension View {
     func tourTarget(_ id: String) -> some View {
         background(GeometryReader { g in
             Color.clear
-                .onAppear { Tour.shared.frames[id] = g.frame(in: .global) }
-                .onChange(of: g.frame(in: .global)) { _, f in Tour.shared.frames[id] = f }
+                .onAppear { Tour.shared.report(id, g.frame(in: .global)) }
+                .onChange(of: g.frame(in: .global)) { _, f in Tour.shared.report(id, f) }
         })
     }
 }
@@ -146,7 +156,7 @@ struct TourOverlay: View {
         let arrow: CGFloat = 12
         // next to the highlighted part (right of it; left if there's no room), else in the middle
         let right = hole.map { $0.maxX + arrow + 8 + bubbleW < size.width } ?? true
-        let x: CGFloat = hole.map { right ? $0.maxX + arrow + 8 : $0.minX - arrow - 8 - bubbleW } ?? (size.width - bubbleW) / 2
+        let x: CGFloat = hole.map { right ? $0.maxX + arrow + 8 : max(12, $0.minX - arrow - 8 - bubbleW) } ?? (size.width - bubbleW) / 2
         let top: CGFloat = 60   // the window's title bar draws above this overlay
         let cy = hole.map { min(max($0.midY, bubbleH / 2 + top), size.height - bubbleH / 2 - 14) } ?? size.height / 2
         let tipY = hole.map { min(max($0.midY - (cy - bubbleH / 2), 18), bubbleH - 18) }

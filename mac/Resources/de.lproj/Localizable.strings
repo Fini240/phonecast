@@ -606,3 +606,33 @@
 "Remove" = "Entfernen";
 "Add another app…" = "Weitere App hinzufügen…";
 "AirDrop's radio (AWDL) makes the Mac leave your Wi-Fi's channel for a moment every few seconds, and a game or game stream stutters each time. This switches that radio off while you play. AirDrop, AirPlay to this Mac, Sidecar and Universal Control are paused meanwhile. It comes back when the game or Pockdoor closes. The first time, macOS asks for your password once to allow exactly that command." = "Der AirDrop-Funk (AWDL) lässt den Mac alle paar Sekunden kurz den Kanal deines WLANs verlassen, und das Spiel oder der Spiele-Stream ruckelt jedes Mal. Das hier schaltet diesen Funk aus, solange du spielst. AirDrop, AirPlay auf diesen Mac, Sidecar und Universal Control sind so lange pausiert. Er kommt zurück, wenn das Spiel oder Pockdoor zugeht. Beim ersten Mal fragt macOS einmal nach deinem Passwort, um genau diesen Befehl zu erlauben.";
+
+/* Tour and setup 0.27.1 */
+"The phone's camera in a window here, front or back. It can also be your webcam in video calls: Settings → Webcam says how." = "Die Kamera des Handys hier in einem Fenster, vorne oder hinten. Sie kann auch deine Webcam in Videoanrufen sein: wie, steht unter Einstellungen → Webcam.";
+"Close the MacBook and still reach it from the phone. It turns itself off when the battery gets low or the Mac too hot." = "Das MacBook zuklappen und trotzdem vom Handy aus erreichen. Schaltet sich selbst aus, wenn der Akku leer wird oder der Mac zu heiß.";
+"Short lag spikes in GeForce NOW, Roblox or other games? They often come from AirDrop's radio. Pockdoor can switch it off while you play, by itself if you tick the box." = "Kurze Ruckler in GeForce NOW, Roblox oder anderen Spielen? Oft kommen sie vom AirDrop-Funk. Pockdoor kann ihn ausschalten, solange du spielst, mit dem Häkchen auch von selbst.";
+"The phone's notifications arrive as normal Mac notifications. Reply or clear them right there. Login codes sent by text show up too: click one to copy it." = "Die Mitteilungen des Handys kommen als normale Mac-Mitteilungen. Direkt dort antworten oder sie entfernen. Auch Anmeldecodes per SMS erscheinen: anklicken kopiert sie.";
+"Messages and calls" = "Nachrichten und Anrufe";
+"Read and write the phone's text messages here. Under Calls you see who's calling and answer or decline; you talk on the phone or its headset." = "SMS des Handys hier lesen und schreiben. Unter Anrufe siehst du, wer anruft, und kannst annehmen oder ablehnen; gesprochen wird am Handy oder seinem Headset.";
+"Phone and Mac also find each other over the internet, encrypted end to end. It's already on; you can turn it off here." = "Handy und Mac finden sich auch über das Internet, Ende-zu-Ende verschlüsselt. Das ist schon an; hier kannst du es ausschalten.";
+"Smooth Wi-Fi while a game is open" = "Ruckelfreies WLAN, solange ein Spiel offen ist";
+"Stops short lag spikes in GeForce NOW, Roblox and other games by pausing AirDrop's radio while you play. macOS asks for your password once." = "Stoppt kurze Ruckler in GeForce NOW, Roblox und anderen Spielen, indem der AirDrop-Funk beim Spielen pausiert. macOS fragt einmal nach deinem Passwort.";
+
+/* Texts that were still English */
+"Reload all photos (new ones also appear by themselves)" = "Alle Fotos neu laden (neue erscheinen auch von selbst)";
+"Click an app to open it on the phone and show it here. Right-click: open it in its own window (needs USB debugging, see Settings → Advanced)." = "App anklicken, um sie auf dem Handy zu öffnen und hier zu zeigen. Rechtsklick: in einem eigenen Fenster öffnen (braucht USB-Debugging, siehe Einstellungen → Erweitert).";
+"They go to the phone's Downloads/PhoneCast folder. From the phone: Share → “Pockdoor to Mac”; files land in ~/Downloads." = "Sie landen auf dem Handy im Ordner Downloads/PhoneCast. Vom Handy: Teilen → „Pockdoor to Mac“; die Dateien landen in ~/Downloads.";
+"Screen Recording" = "Bildschirmaufnahme";
+"lets the phone see this Mac" = "damit das Handy diesen Mac sehen kann";
+"Accessibility" = "Bedienungshilfen";
+"lets the phone click and type on this Mac" = "damit das Handy auf diesem Mac klicken und tippen kann";
+"Phone's link key" = "Verbindungsschlüssel des Handys";
+"With USB debugging (or Wireless debugging) on, Pockdoor can do what Android only lets a computer's debugger do: open phone apps in their own Mac windows, show the phone's camera in a window, play the phone's microphone on the Mac, and turn the phone's screen really off while it's mirrored. Uses scrcpy (brew install scrcpy)." = "Mit eingeschaltetem USB-Debugging (oder Debugging über WLAN) kann Pockdoor, was Android sonst nur dem Debugger eines Computers erlaubt: Handy-Apps in eigenen Mac-Fenstern öffnen, die Handykamera in einem Fenster zeigen, das Handymikrofon auf dem Mac abspielen und den Handybildschirm beim Spiegeln wirklich ausschalten. Nutzt scrcpy (brew install scrcpy).";
+"Apps: right-click an app → “Open in its own window”. Closing the window puts the app back on the phone." = "Apps: Rechtsklick auf eine App → „In eigenem Fenster öffnen“. Schließt du das Fenster, ist die App wieder auf dem Handy.";
+"On the phone: Developer options → Wireless debugging → Pair device with pairing code. Enter the address and code shown there." = "Auf dem Handy: Entwickleroptionen → Debugging über WLAN → Gerät über einen Kopplungscode koppeln. Adresse und Code von dort eingeben.";
+"Address under Wireless debugging (IP:port)" = "Adresse unter Debugging über WLAN (IP:Port)";
+"Pockdoor asks the phone to share its screen. Tap “Start now” on the phone once. Faster on the phone: the “Cast to Mac” Quick Settings tile." = "Pockdoor bittet das Handy, seinen Bildschirm zu teilen. Tippe auf dem Handy einmal auf „Jetzt starten“. Schneller am Handy: die Schnelleinstellungs-Kachel „Cast to Mac“.";
+"Open the mirror window to see and control it with mouse and keyboard." = "Öffne das Spiegelfenster, um es zu sehen und mit Maus und Tastatur zu bedienen.";
+"Notifications from the phone show up here and as banners." = "Mitteilungen vom Handy erscheinen hier und als Banner.";
+"Allow notification access in the Pockdoor app on the phone." = "Erlaube den Benachrichtigungszugriff in der Pockdoor-App auf dem Handy.";
+"Connecting to %@…" = "Verbinde mit %@…";
